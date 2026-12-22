@@ -5,7 +5,14 @@ import {
   useState,
   type ComponentRef,
 } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { router, useFocusEffect, useScrollToTop } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import Svg, {
@@ -242,6 +249,7 @@ function ResultMark({
 export default function Stats() {
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const [stage, setStage] = useState(0);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   useScrollToTop(scroll);
@@ -319,6 +327,12 @@ export default function Stats() {
       params: { ...filter, title: "対局の一覧", ...extra },
     });
   const rows = statRows(visible, dimension);
+  // 桁が増えても幅が狭くても、「勝」「敗」と1行に収める
+  const digits = Math.max(String(t.w).length, String(t.l).length);
+  const scoreSize = Math.min(
+    58,
+    Math.floor(((width - 36 - 115) / 2 - 26) / (digits * 0.74)),
+  );
   // 勝敗が決まった対局がなければ、どちらの陣地でもない色にする
   const decided = t.w + t.l > 0;
   const field = decided ? (
@@ -395,7 +409,10 @@ export default function Stats() {
                   onPress={() => open({ result: "win", title: "勝った対局" })}
                   style={({ pressed }) => [s.side, pressed && { opacity: 0.6 }]}
                 >
-                  <Text style={font("display", 58, 1.1)}>
+                  <Text
+                    numberOfLines={1}
+                    style={font("display", scoreSize, 1.1)}
+                  >
                     {t.w}
                     <Text style={font("display", 22, 1.1)}>勝</Text>
                   </Text>
@@ -429,7 +446,10 @@ export default function Stats() {
                     pressed && { opacity: 0.6 },
                   ]}
                 >
-                  <Text style={font("display", 58, 1.1)}>
+                  <Text
+                    numberOfLines={1}
+                    style={font("display", scoreSize, 1.1)}
+                  >
                     {t.l}
                     <Text style={font("display", 22, 1.1)}>敗</Text>
                   </Text>

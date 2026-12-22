@@ -140,7 +140,7 @@ export function StageScroll({
       <KomaScatter width={width} height={insets.top + 250} />
       <PageHeader title={title} />
       {/* 送ったシートが見出しの下で切れるときも、角を丸いまま見せる */}
-      <View style={[s.body, { backgroundColor: undefined }]}>
+      <View style={[s.body, { backgroundColor: "transparent" }]}>
         <ScrollView
           bounces={false}
           keyboardShouldPersistTaps="handled"
@@ -167,11 +167,15 @@ export function MascotHero({
   title?: string;
   detail: string;
 }) {
+  const { width } = useWindowDimensions();
   return (
     <View style={s.mascotHero}>
       <View style={{ flex: 1, paddingBottom: 20, gap: 8 }}>
         {title ? (
-          <Text accessibilityRole="header" style={font("display", 22, 1.4)}>
+          <Text
+            accessibilityRole="header"
+            style={font("display", width < 380 ? 19 : 22, 1.4)}
+          >
             {title}
           </Text>
         ) : null}

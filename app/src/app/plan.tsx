@@ -26,7 +26,7 @@ export default function Plan() {
       hero={
         <MascotHero
           image="onb-5"
-          height={154}
+          height={144}
           title={copy.heading}
           detail={
             COACH_ENABLED
@@ -42,16 +42,13 @@ export default function Plan() {
         {[["できること", "無料", "有料"], ...rows].map((row, i) => (
           <View key={row[0]} style={[s.row, i > 1 && s.rule]}>
             {row.map((text, j) => (
-              <View
-                key={j}
-                style={[s.cell, j === 0 && { alignItems: "flex-start" }]}
-              >
+              <View key={j} style={[s.cell, j === 0 && s.name]}>
                 {text === "✓" ? (
                   <View accessibilityLabel="使えます" style={s.check}>
                     <Icon name="check" size={14} strokeWidth={3.4} />
                   </View>
                 ) : i === 2 && j > 0 ? (
-                  <Text style={[font(700, 12, 1.5), { textAlign: "center" }]}>
+                  <Text style={[font(700, 11.5, 1.5), { textAlign: "center" }]}>
                     <Text style={font(900, 14, 1.5)}>
                       {text.split("\n").slice(0, 2).join("\n")}
                     </Text>
@@ -114,17 +111,17 @@ const s = StyleSheet.create({
     top: 0,
     bottom: 0,
     right: 0,
-    width: "34%",
+    width: "32%",
     borderRadius: radius.card,
     backgroundColor: colors.you,
   },
   row: { flexDirection: "row", minHeight: 50 },
   rule: { borderTopWidth: 1.5, borderColor: colors.hair },
+  name: { width: "36%", paddingLeft: 4, alignItems: "flex-start" },
   cell: {
-    width: "33%",
-    flexGrow: 1,
+    width: "32%",
     paddingVertical: 12,
-    paddingHorizontal: 6,
+    paddingHorizontal: 3,
     alignItems: "center",
     justifyContent: "center",
   },

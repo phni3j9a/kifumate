@@ -1,13 +1,26 @@
 # kifumate アプリ
 
-Expo SDK **58.0.25** / React Native / TypeScript / expo-router で作った、端末内で動く棋譜管理アプリです。画面と固定ライト配色は [UIモック](../mock/README.md) のポップ案に準拠しています。
+Expo SDK **58.0.25** / React Native / TypeScript / expo-router で作った、端末内で動く棋譜管理アプリです。画面の構成・文言・配色が固定ライトであることは [UIモック](../mock/README.md) の決定に従い、見た目はアプリ側で「陣取り」の考え方に作り直しています（下の節）。
 
-見た目の決まりと部品はモックの `mock/src/app/app.css`（`.vc`）に1対1で対応させています。画面側で色や形を直書きせず、次を使います。
+### 見た目の考え方：陣取り
 
-- `src/components/theme.ts`：色・書体（Zen Maru Gothic 500/700/900）・線・角丸・影のトークンと `font(太さ, 大きさ, 行の高さ, 色)`。
-- `src/components/ui.tsx`：ボタン・チップ・切り替え・カード・行・入力欄・空の状態・お知らせカードなど（かっこ内にモックのクラス名）。
-- `src/components/overlay.tsx`：知らせ（`toast`）・シート（`Sheet` / `MenuRow`）・確認ダイアログ（`ask`）。モックの `core.js` と同じく、それぞれ1種類。
-- `src/components/icons.tsx`：モックの SVG アイコン。`board.tsx`・`graph.tsx`：盤・駒・形勢グラフ。
+将棋は陣地の取り合いなので、**黄＝あなた・青＝相手** の2色の領土を、画面全体の共通言語にしています。
+
+- **境目は「＼」に傾ける。** 盤と同じで、手前（下）が自分、奥（上）が相手の側になる。対局画面の舞台（勝率）、一覧の見出し（通算の勝率）、戦績、紹介の進み具合、対戦カードは、どれも同じ境目で分ける。
+- **形勢は積み上げの塗り。** 下の黄が自分、上の青が相手。大きいグラフも、一覧のカードの背景も同じ読み方にする。
+- **画面は「色の舞台」の上に「角の丸い白いシート」を重ねる。** 舞台には名前と主役、シートには中身を置く。
+- **墨の枠と落ち影は、押せるものだけに付ける。** 説明やまとめは、枠のない淡い面（`Card`）に平らに置く。
+- **駒の五角形を印に使う。** 勝ち・自分は上向きの黄、負け・相手は下向きの青。色だけに頼らず、向きと文字でも区別できるようにする。
+- **色の面の上の字は必ず `ink`。** 黄・青・ミントの上に `ink2` を置くとコントラストが足りない。青 `#9DB8FF` は、黄との色覚差と墨の字の読みやすさを計算して選んだ値。
+- **動きは意味のあるところだけ。** 1手の進む・戻るで駒が滑る、形勢が変わると境目が動く、勝った対局の終局で駒が1度だけ舞う。OSの「視差効果を減らす」では、どれも動かさない（`use-reduce-motion.ts`）。
+
+画面側で色や形を直書きせず、次を使います。
+
+- `src/components/theme.ts`：色・書体・線・角丸・影のトークンと `font(太さ, 大きさ, 行の高さ, 色)`。本文と駒は Zen Maru Gothic（500/700/900）、見出しと大きな数字は Dela Gothic One（`"display"`。☗☖の字がないので、その2つには使わない）。
+- `src/components/ui.tsx`：ボタン・チップ・切り替え・面・行・入力欄・空の状態・お知らせカードなど。
+- `src/components/stage.tsx`：舞台とシート（`Body`・`StageScroll`・`MascotHero`・`EmptyStage`）。`territory.tsx`：斜めの境目（`Territory`・`SeamFill`・`ShareBar`）。`koma.tsx`：駒形。`matchup.tsx`：先後の対戦カード。`ridge.tsx`・`game-card.tsx`：形勢を背景にした一覧のカード。`tab-bar.tsx`：浮いたタブと「取り込む」。`player-bar.tsx`：盤の下の操作列。`celebration.tsx`：勝ったときの駒。
+- `src/components/overlay.tsx`：知らせ（`toast`）・シート（`Sheet` / `MenuRow`）・確認ダイアログ（`ask`）。それぞれ1種類。
+- `src/components/icons.tsx`：SVG アイコン。`board.tsx`・`graph.tsx`：盤・駒・形勢グラフ。
 
 ## 開発・実行
 
@@ -98,7 +111,7 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 npm run build:android
 
 ### 見た目・権限
 
-通常アイコンとAndroidアダプティブアイコンは `assets/mascot-kit/00-app/app-icon.png` の1024px素材を使います。アダプティブアイコンの前景はこの素材を1080px中央に760pxで置いたもの（表示域720pxに少しのはみ出し）、背景色は素材の黄色 `#FEBF02` で、円・角丸どちらのマスクでも通常アイコンと同じ見え方になります。起動画面は `01-onboarding/01-welcome.png` から作り、共通のクリーム色。フォント読み込みまで起動画面を保ちます。
+通常アイコンとAndroidアダプティブアイコンは `assets/mascot-kit/00-app/app-icon.png` の1024px素材を使います。アダプティブアイコンの前景はこの素材を1080px中央に760pxで置いたもの（表示域720pxに少しのはみ出し）、背景色は素材の黄色 `#FEBF02` で、円・角丸どちらのマスクでも通常アイコンと同じ見え方になります。起動画面は `01-onboarding/01-welcome.png` から作り、背景は最初の画面の舞台と同じ黄色 `#FFD23F`。フォント読み込みまで起動画面を保ちます。
 
 棋譜のファイル選択はOSのファイル選択画面を使い、ストレージ全体・メディア・マイク・画面への重ね表示・振動・未使用の生体認証の権限はブロックします。Androidの自動バックアップも無効（トークンだけ復元できない状態との不整合を避けるため）。実際のAPKの権限は `aapt dump permissions <APK>`、署名と版は `apksigner verify --print-certs <APK>`／`aapt dump badging <APK>` で確認してください。
 
@@ -167,11 +180,11 @@ AIコーチは招待版のみで提供します。ストア版では表示・通
 
 文字コードは **[encoding-japanese 2.5.0](https://github.com/polygonplanet/encoding.js)**（MIT、npm 最終更新 2026-11-02）。ネイティブの文字デコーダーの対応範囲に依存せず、同じコードで Shift_JIS と UTF-8 を処理できるためです。両ライセンス原文は `src/assets/*-LICENSE.txt`、著作権表示とMIT全文は設定内のライセンス画面にもあります。
 
-見た目をモックに合わせるため、盤・駒・アイコン・グラフをモックのSVGどおりに描く **react-native-svg 15.16.0**（MIT、Expo SDK 58 の対応版・Expo Go 同梱）と、モックの書体 **@expo-google-fonts/zen-maru-gothic 0.4.2**（Zen Maru Gothic、OFL-1.1。500/700/900 だけ読み込む）を使います。フォントのライセンス原文は `src/assets/zen-maru-gothic-OFL.txt` とライセンス画面にあります。
+盤・駒・アイコン・グラフ・斜めの境目を描く **react-native-svg 15.16.0**（MIT、Expo SDK 58 の対応版・Expo Go 同梱）と、本文の書体 **@expo-google-fonts/zen-maru-gothic 0.4.2**（Zen Maru Gothic、OFL-1.1。500/700/900 だけ読み込む）、見出しの書体 **@expo-google-fonts/dela-gothic-one 0.4.1**（Dela Gothic One、OFL-1.1）を使います。フォントのライセンス原文は `src/assets/zen-maru-gothic-OFL.txt`・`src/assets/dela-gothic-one-OFL.txt` とライセンス画面にあります。動きは React Native 標準の `Animated` だけで、アニメーション用のライブラリは足していません。
 
 端末トークンは **expo-secure-store ~58.0.3**（SDK 58 / Expo Go対応）の Android Keystore / iOS Keychain に保存する。Keychainは `WHEN_UNLOCKED_THIS_DEVICE_ONLY` とし、バックアップで別端末へ移さない。
 
-これ以外の実行依存は Expo の標準機能・Router とその必須パッケージ・アイコンです。別の状態管理・DBラッパー・UIキットは追加していません。マスコットはこのリポジトリの `mock/assets/mascot/` から使用分のみ取り込んでいます。
+これ以外の実行依存は Expo の標準機能・Router とその必須パッケージ・アイコンです。別の状態管理・DBラッパー・UIキットは追加していません。マスコットはこのリポジトリの `mock/assets/mascot/` から使用分のみ取り込んでいます。例外は一覧の先頭からのぞく `src/assets/peek.webp` で、`assets/mascot-kit/06-layout/04-peek-bottom.png` の余白を切り、高さ297pxに縮めたものです。
 
 ## 検証
 
@@ -191,6 +204,8 @@ node scripts/check-product-names.mjs dist  # 配布バンドル・アセット�
 - スクリーンショット：`.local/screenshots/web/` と `.local/screenshots/android/`（gitignore 済み）。
 
 ### モックとの見比べ（`npm run compare`）
+
+> アプリの見た目はモックから離れたため、いまは画素の一致ではなく、**画面・状態・文言の抜けがないか**を見るために使います。
 
 モック（`../mock/dist/app-pop.standalone.html`）とアプリの Web 表示を、同じ画面・同じ状態・同じ大きさで撮って横に並べます。Chromium（`npx playwright install chromium`）が要ります。開発サーバー（8081）が動いていなければ自分で起動します。
 
@@ -231,7 +246,7 @@ Web はブラウザのサイトデータ削除・プライベートブラウズ�
 
 - 棋譜一覧に無料プランの週残数ボタンを表示し、プラン画面へ移動できます。クイック絞り込みと条件変更・解除で一覧の先頭に戻ります。検索文字の入力だけでは先頭へ戻しません。棋譜・戦績・設定は選択中のタブを押し直すと先頭へ戻ります。
 - 取り込みでは、確認済みのプランと一致する今週の残数だけを表示します。選択した解析枠が残っていて別の解析が動いていれば順番待ちを案内し、精密枠だけが尽きていればふつうの解析への切り替えを案内します。自分以外の対局も保存・再生・解析でき、戦績には含めません。
-- 学習プロフィールの目標欄は共通入力を使い、フォーカス時にミントの輪を表示します。通常の通知は画面中央付近のコンパクトな幅で折り返し、操作付きの通知は従来どおり下に表示します。
+- 学習プロフィールの目標欄は共通入力を使い、フォーカス時にミントの輪を表示します。通知はどちらも画面の下、タブのすぐ上に出ます。
 
 ### PR #5 レビュー修正の確認
 

@@ -1062,7 +1062,12 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
                   ) : (
                     evalHelp
                   )}
-                  <Text style={font(900, 15, 1.2)}>{evaluationLabel}</Text>
+                  <Text
+                    numberOfLines={1}
+                    style={[font(900, 15, 1.2), { flexShrink: 0 }]}
+                  >
+                    {evaluationLabel}
+                  </Text>
                   {current?.deep && (
                     // 幅が足りないときはこの補足から縮め、おすすめの手へのリンクを切らない
                     <Text

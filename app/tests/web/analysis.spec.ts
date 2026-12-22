@@ -83,6 +83,8 @@ test("精密の2段目を表示し、完了後とオフライン再起動後に�
     await button(page, "棋譜を開く").click();
     await page.getByRole("button", { name: /^30 / }).click();
     await button(page, "閉じる").click();
+    // 手順の一覧にも同じ評価値があるので、送り出しが終わるまで待つ
+    await expect(button(page, "閉じる")).toHaveCount(0);
   };
   await showDeepPly();
   const graph = page.getByRole("slider", { name: /形勢グラフ/ });

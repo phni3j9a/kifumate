@@ -82,6 +82,8 @@ const statsGames: MockGame[] = [
 ];
 test.beforeEach(async ({ page }) => {
   await fakeAnalysis(page);
+  // 時計を止めると動きも途中で止まるので、動きのない「視差効果を減らす」で確かめる
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.clock.setFixedTime(new Date("2026-11-16T12:00:00Z"));
 });
 test("戦績の空・集計・先後と期間・内訳・該当棋譜への移動", async ({ page }) => {

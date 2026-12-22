@@ -215,7 +215,8 @@ test("AIコーチ：プロフィール保存・伏せ字・非同期の離脱と
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect(band).toBeAttached();
   await button(page, "AIコーチを閉じる").click();
-  await expect.poll(motionListeners).toBe(baseline);
+  // 考え中の表示に加えて、開いている間だけのシート自身の購読も解除する
+  await expect.poll(motionListeners).toBe(baseline - 1);
   const gets = coach.gets;
   await page.waitForTimeout(3700);
   expect(coach.gets).toBe(gets);
