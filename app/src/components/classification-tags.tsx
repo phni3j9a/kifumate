@@ -11,7 +11,7 @@ import {
 } from "../core/stats";
 import type { Game } from "../storage/repository";
 import { Chip } from "./ui";
-import { colors, font, line } from "./theme";
+import { colors, font, radius } from "./theme";
 export function Tag({
   name,
   mark,
@@ -27,20 +27,19 @@ export function Tag({
     <View
       style={[
         s.tag,
-        large && { minHeight: 22, paddingHorizontal: 8 },
-        other && { backgroundColor: colors.sky },
+        large && { minHeight: 28, paddingHorizontal: 11 },
         name === unclassified && !other && s.un,
       ]}
     >
       {mark && (
-        <Text style={[font(700, 9.5, 1.2, colors.ink2), { marginRight: 3 }]}>
+        <Text style={[font(700, 10.5, 1.2, colors.ink2), { marginRight: 3 }]}>
           {mark}
         </Text>
       )}
       <Text
         style={font(
           700,
-          large ? 11.5 : 11,
+          large ? 13 : 11.5,
           1.2,
           name === unclassified ? colors.ink2 : colors.ink,
         )}
@@ -136,25 +135,21 @@ export function TagFilterGroups({
   );
 }
 const s = StyleSheet.create({
+  // 色の面（一覧の風景や Card）の上に置くので、白を透かす
   tag: {
     flexDirection: "row",
     alignItems: "center",
-    minHeight: 20,
-    paddingHorizontal: 7,
-    borderRadius: 6,
-    backgroundColor: colors.sand,
+    minHeight: 22,
+    paddingHorizontal: 9,
+    borderRadius: radius.pill,
+    backgroundColor: "rgba(255,255,255,0.78)",
   },
-  un: {
-    backgroundColor: "transparent",
-    borderWidth: line.thin,
-    borderStyle: "dashed",
-    borderColor: colors.dash,
-  },
+  un: { backgroundColor: "rgba(255,255,255,0.4)" },
   label: {
-    ...font(900, 12, 1.3),
-    marginTop: 14,
-    marginHorizontal: 2,
-    marginBottom: 7,
+    ...font(900, 14, 1.3),
+    marginTop: 20,
+    marginHorizontal: 4,
+    marginBottom: 9,
   },
-  options: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  options: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
 });

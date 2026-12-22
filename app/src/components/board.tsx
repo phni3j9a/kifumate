@@ -1,4 +1,14 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { memo, useEffect, useState, type PropsWithChildren } from "react";
+import {
+  Animated,
+  Easing,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 import Svg, {
   Circle,
   ClipPath,
@@ -17,20 +27,19 @@ import {
   type Move,
   type PieceType,
 } from "tsshogi";
+import { GraphMarkIcon } from "./graph-mark";
+import { KOMA } from "./koma";
 import { colors, font, fonts, line, shadow } from "./theme";
+import { useReduceMotion } from "./use-reduce-motion";
+import type { Mark } from "../analysis/display";
 
-// モック game.js の boardSVG() と同じ座標系（1マス 100×108、右に段の文字、上に筋の数字）。
+// 1マス 100×108。右に段の文字、上に筋の数字。墨の枠の中に白い盤面を置く。
 const CW = 100,
   CH = 108,
-  OX = 10,
+  OX = 12,
   OY = 38,
   BW = OX + 900 + 34,
   BH = OY + 972 + 12;
-const VBX = -4,
-  VBY = -4,
-  VBW = BW + 8,
-  VBH = BH + 20;
-const PIECE = "M50 9L79 25L89 99L11 99L21 25Z";
 const RANKS = "一二三四五六七八九";
 // 盤の上の字と、駒ごとの大きさ（歩は小さく、玉は大きく）
 const faces: Record<PieceType, [string, number, boolean]> = {
@@ -70,8 +79,8 @@ function Face({
   return (
     <Svg width={width} height={height} viewBox="0 0 100 108" aria-hidden>
       <Path
-        d={PIECE}
-        fill={mine ? colors.white : colors.oppPiece}
+        d={KOMA}
+        fill={mine ? colors.youPiece : colors.oppPiece}
         stroke={colors.ink}
         strokeWidth={7}
         strokeLinejoin="round"
@@ -87,6 +96,229 @@ function Face({
         {faceOf(type, color)}
       </SvgText>
     </Svg>
+  );
+}
+
+const pieceFill = (type: PieceType, mine: boolean) =>
+  type === "king"
+    ? mine
+      ? colors.youKing
+      : colors.oppKing
+    : mine
+      ? colors.youPiece
+      : colors.oppPiece;
+/** 盤の上の駒1枚（100×108 の中）。相手の駒は逆さまに置く */
+const Piece = memo(function Piece({
+  type,
+  color,
+  mine,
+  x = 0,
+  y = 0,
+  lift = false,
+}: {
+  type: PieceType;
+  color: Color;
+  mine: boolean;
+  x?: number;
+  y?: number;
+  lift?: boolean;
+}) {
+  const [, scale, promoted] = faces[type];
+  const turn =
+    (mine ? "" : "rotate(180 50 54) ") +
+    (scale !== 1
+      ? `translate(${(50 * (1 - scale)).toFixed(2)} ${(58 * (1 - scale)).toFixed(2)}) scale(${scale})`
+      : "");
+  const edge = {
+    stroke: colors.ink,
+    strokeWidth: 3.6,
+    strokeLinejoin: "round" as const,
+  };
+  return (
+    <G transform={`translate(${x} ${y})`}>
+      <Path
+        d={KOMA}
+        fill={colors.ink}
+        {...edge}
+        transform={`translate(0 ${lift ? 8 : 6}) ${turn}`}
+      />
+      <G transform={`translate(0 ${lift ? -9 : 0}) ${turn}`}>
+        <Path d={KOMA} {...edge} fill={pieceFill(type, mine)} />
+        <SvgText
+          x={50}
+          y={centered(64, 54)}
+          textAnchor="middle"
+          fontFamily={fonts[900]}
+          fontSize={54}
+          fill={promoted ? colors.promoted : colors.ink}
+        >
+          {faceOf(type, color)}
+        </SvgText>
+      </G>
+    </G>
+  );
+});
+
+/** 盤に出ている手から、すべらせる駒を決める。1手進む・1手戻るのときだけ動かす */
+type Slide = {
+  id: number;
+  at: Square;
+  from: Square | null;
+};
+function slideOf(
+  before: string[],
+  after: string[],
+  last: Move | null,
+  undone: Move | null,
+): Omit<Slide, "id"> | null {
+  const changed = Square.all.filter((_, i) => before[i] !== after[i]);
+  const has = (sq: Square) => changed.some((c) => c.equals(sq));
+  if (last && has(last.to)) {
+    if (last.from instanceof Square) {
+      if (changed.length === 2 && has(last.from))
+        return { at: last.to, from: last.from };
+    } else if (changed.length === 1) return { at: last.to, from: null };
+  }
+  if (
+    undone?.from instanceof Square &&
+    changed.length === 2 &&
+    has(undone.from) &&
+    has(undone.to)
+  )
+    return { at: undone.from, from: undone.to };
+  return null;
+}
+function useSlide(position: ImmutablePosition, last: Move | null) {
+  const squares = Square.all.map((sq) => {
+    const p = position.board.at(sq);
+    return p ? `${p.color}${p.type}` : "";
+  });
+  const key = squares.join();
+  const [state, setState] = useState<{
+    key: string;
+    squares: string[];
+    last: Move | null;
+    slide: Slide | null;
+  }>({ key, squares, last, slide: null });
+  if (state.key === key) return state.slide;
+  const slide = slideOf(state.squares, squares, last, state.last);
+  const next = {
+    key,
+    squares,
+    last,
+    slide: slide && { ...slide, id: (state.slide?.id ?? 0) + 1 },
+  };
+  setState(next);
+  return next.slide;
+}
+/** 指した駒。元のマスから持ち上がって進み、置いたところで沈む。打った駒は上から降りる */
+function MovingPiece({
+  dx,
+  dy,
+  drop,
+  still,
+  children,
+}: PropsWithChildren<{
+  dx: number;
+  dy: number;
+  drop: boolean;
+  still: boolean;
+}>) {
+  const [t] = useState(() => new Animated.Value(still ? 1 : 0));
+  useEffect(() => {
+    if (still) {
+      t.setValue(1);
+      return;
+    }
+    const animation = Animated.timing(t, {
+      toValue: 1,
+      duration: drop ? 170 : 150 + Math.min(90, Math.hypot(dx, dy) * 0.4),
+      easing: Easing.bezier(0.35, 0, 0.2, 1),
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [t, drop, still, dx, dy]);
+  const to = (from: number) =>
+    t.interpolate({ inputRange: [0, 1], outputRange: [from, 0] });
+  return (
+    <Animated.View
+      style={{
+        width: "100%",
+        height: "100%",
+        opacity: drop
+          ? t.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 1, 1] })
+          : 1,
+        transform: [
+          { translateX: to(dx) },
+          { translateY: to(dy) },
+          {
+            scale: t.interpolate({
+              inputRange: [0, 0.6, 1],
+              outputRange: drop ? [1.7, 1.25, 1] : [1.04, 1.18, 1],
+            }),
+          },
+        ],
+      }}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+/** 駒を置いた後に出るもの。矢印は薄いところから、印は弾んで出る */
+function Appear({
+  children,
+  pop = false,
+  still,
+  style,
+}: PropsWithChildren<{
+  pop?: boolean;
+  still: boolean;
+  style: StyleProp<ViewStyle>;
+}>) {
+  const [t] = useState(() => new Animated.Value(still ? 1 : 0));
+  useEffect(() => {
+    if (still) {
+      t.setValue(1);
+      return;
+    }
+    const animation = Animated.sequence([
+      Animated.delay(pop ? 150 : 90),
+      pop
+        ? Animated.spring(t, {
+            toValue: 1,
+            speed: 22,
+            bounciness: 16,
+            useNativeDriver: true,
+          })
+        : Animated.timing(t, {
+            toValue: 1,
+            duration: 160,
+            useNativeDriver: true,
+          }),
+    ]);
+    animation.start();
+    return () => animation.stop();
+  }, [t, pop, still]);
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        style,
+        pop
+          ? {
+              opacity: t.interpolate({
+                inputRange: [0, 0.2],
+                outputRange: [0, 1],
+                extrapolate: "clamp",
+              }),
+              transform: [{ scale: t }],
+            }
+          : { opacity: t },
+      ]}
+    >
+      {children}
+    </Animated.View>
   );
 }
 
@@ -118,8 +350,12 @@ export function Board({
   /** 終局した局面では王手の印を出さない */
   over?: boolean;
   arrow?: Move | null;
-  mark?: string;
+  mark?: Mark;
 }) {
+  const still = useReduceMotion();
+  const slide = useSlide(position, last);
+  const [width, setWidth] = useState(0);
+  const cell = (width * CW) / BW;
   const flip = bottom === Color.WHITE;
   const top = flip ? Color.BLACK : Color.WHITE;
   const xy = (sq: Square): [number, number] =>
@@ -132,8 +368,7 @@ export function Board({
       ? position.board.findKing(position.color)
       : undefined;
 
-  function arrowSVG() {
-    if (!arrow || selected || promotion.length) return null;
+  function arrowSVG(arrow: Move) {
     const [tx, ty] = xy(arrow.to),
       ex = tx + 50,
       ey = ty + 54;
@@ -144,8 +379,8 @@ export function Board({
           <G transform={`translate(${tx} ${ty})`} opacity={0.5}>
             <G transform={mine ? undefined : "rotate(180 50 54)"}>
               <Path
-                d={PIECE}
-                fill={mine ? colors.white : colors.oppPiece}
+                d={KOMA}
+                fill={mine ? colors.youPiece : colors.oppPiece}
                 stroke={colors.ink}
                 strokeWidth={3.4}
               />
@@ -224,57 +459,41 @@ export function Board({
       </G>
     );
   }
-  function piece(sq: Square, lift: boolean) {
+  const hero = slide;
+  const pieceAt = (sq: Square, lift = false) => {
     const p = position.board.at(sq)!;
     const [x, y] = xy(sq);
-    const [, scale, promoted] = faces[p.type];
-    const mine = p.color === bottom;
-    const turn =
-      (mine ? "" : "rotate(180 50 54) ") +
-      (scale !== 1
-        ? `translate(${(50 * (1 - scale)).toFixed(2)} ${(58 * (1 - scale)).toFixed(2)}) scale(${scale})`
-        : "");
-    const edge = {
-      stroke: colors.ink,
-      strokeWidth: 3.4,
-      strokeLinejoin: "round" as const,
-    };
     return (
-      <G key={`${sq.file}${sq.rank}`} transform={`translate(${x} ${y})`}>
-        <Path
-          d={PIECE}
-          fill={colors.ink}
-          {...edge}
-          transform={`translate(0 6) ${turn}`}
-        />
-        <G transform={`translate(0 ${lift ? -7 : 0}) ${turn}`}>
-          <Path
-            d={PIECE}
-            {...edge}
-            fill={
-              p.type === "king"
-                ? mine
-                  ? colors.you
-                  : colors.oppKing
-                : mine
-                  ? colors.white
-                  : colors.oppPiece
-            }
-          />
-          <SvgText
-            x={50}
-            y={centered(64, 52)}
-            textAnchor="middle"
-            fontFamily={fonts[900]}
-            fontSize={52}
-            fill={promoted ? colors.promoted : colors.ink}
-          >
-            {faceOf(p.type, p.color)}
-          </SvgText>
-        </G>
-      </G>
+      <Piece
+        key={`${sq.file}${sq.rank}`}
+        type={p.type}
+        color={p.color}
+        mine={p.color === bottom}
+        x={x}
+        y={y}
+        lift={lift}
+      />
     );
-  }
+  };
+  /** マスの上に重ねる View の位置 */
+  const box = (sq: Square) => {
+    const [x, y] = xy(sq);
+    return {
+      position: "absolute" as const,
+      left: `${(x / BW) * 100}%` as const,
+      top: `${(y / BH) * 100}%` as const,
+      width: `${(CW / BW) * 100}%` as const,
+      height: `${(CH / BH) * 100}%` as const,
+    };
+  };
+  const tone =
+    mark === "悪手"
+      ? "rgba(255,100,100,0.4)"
+      : mark === "好手"
+        ? "rgba(25,198,165,0.36)"
+        : mark
+          ? "rgba(255,163,71,0.42)"
+          : "rgba(31,35,68,0.13)";
   function tray(color: Color) {
     // 飛・角・金・銀・桂・香・歩の順（tsshogi の counts の並び）
     const pieces = position.hand(color).counts.filter((p) => p.count > 0);
@@ -295,7 +514,7 @@ export function Board({
                     s.hk,
                     selected === p.type &&
                       position.color === color && {
-                        backgroundColor: colors.you,
+                        backgroundColor: colors.mint,
                       },
                   ]}
                 >
@@ -347,232 +566,269 @@ export function Board({
     <View style={s.mid}>
       {tray(top)}
       <View style={s.board}>
-        <Svg
-          width="100%"
-          height="100%"
-          viewBox={`${VBX} ${VBY} ${VBW} ${VBH}`}
+        <View
           accessibilityRole="image"
           accessibilityLabel={label}
+          style={StyleSheet.absoluteFill}
+          onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
         >
-          <Defs>
-            <ClipPath id="sfc">
-              <Rect x={OX} y={OY} width={900} height={972} rx={12} />
-            </ClipPath>
-          </Defs>
-          <Rect x={0} y={12} width={BW} height={BH} rx={34} fill={colors.ink} />
-          <Rect
-            x={0}
-            y={0}
-            width={BW}
-            height={BH}
-            rx={34}
-            fill="#FFCB6B"
-            stroke={colors.ink}
-            strokeWidth={5}
-          />
-          <G clipPath="url(#sfc)">
-            <Rect x={OX} y={OY} width={900} height={972} fill="#FFF3D1" />
-            <Rect x={OX} y={OY} width={900} height={CH * 3} fill="#FFF9E8" />
+          <Svg width="100%" height="100%" viewBox={`0 0 ${BW} ${BH}`}>
+            <Defs>
+              <ClipPath id="sfc">
+                <Rect x={OX} y={OY} width={900} height={972} rx={10} />
+              </ClipPath>
+            </Defs>
             <Rect
-              x={OX}
-              y={OY + CH * 6}
-              width={900}
-              height={CH * 3}
-              fill="#FFE9B6"
-            />
-            {last?.from instanceof Square && (
-              <Rect
-                x={xy(last.from)[0] + 9}
-                y={xy(last.from)[1] + 9}
-                width={CW - 18}
-                height={CH - 18}
-                rx={10}
-                fill="none"
-                stroke="rgba(36,40,70,0.42)"
-                strokeWidth={4}
-                strokeDasharray="12 9"
-              />
-            )}
-            {last && (
-              <Rect
-                x={xy(last.to)[0]}
-                y={xy(last.to)[1]}
-                width={CW}
-                height={CH}
-                fill="rgba(36,40,70,0.15)"
-              />
-            )}
-            {king && (
-              <Rect
-                x={xy(king)[0]}
-                y={xy(king)[1]}
-                width={CW}
-                height={CH}
-                fill="rgba(255,100,100,0.45)"
-              />
-            )}
-            {picked && (
-              <Rect
-                x={xy(picked)[0]}
-                y={xy(picked)[1]}
-                width={CW}
-                height={CH}
-                fill={colors.you}
-              />
-            )}
-          </G>
-          {Array.from({ length: 8 }, (_, i) => (
-            <G key={i} stroke={colors.ink} strokeWidth={1.6} opacity={0.3}>
-              <Line
-                x1={OX + (i + 1) * CW}
-                y1={OY}
-                x2={OX + (i + 1) * CW}
-                y2={OY + 972}
-              />
-              <Line
-                x1={OX}
-                y1={OY + (i + 1) * CH}
-                x2={OX + 900}
-                y2={OY + (i + 1) * CH}
-              />
-            </G>
-          ))}
-          <Rect
-            x={OX}
-            y={OY}
-            width={900}
-            height={972}
-            rx={12}
-            fill="none"
-            stroke={colors.ink}
-            strokeWidth={3.5}
-          />
-          {[
-            [3, 3],
-            [6, 3],
-            [3, 6],
-            [6, 6],
-          ].map(([i, j]) => (
-            <Circle
-              key={`${i}${j}`}
-              cx={OX + i! * CW}
-              cy={OY + j! * CH}
-              r={8}
+              x={0}
+              y={0}
+              width={BW}
+              height={BH}
+              rx={36}
               fill={colors.ink}
-              opacity={0.6}
             />
-          ))}
-          {Array.from({ length: 9 }, (_, i) => (
-            <G
-              key={i}
-              fontFamily={fonts[900]}
-              fontSize={26}
-              fill={colors.ink}
-              textAnchor="middle"
-            >
-              <SvgText
-                x={xy(new Square(i + 1, 1))[0] + 50}
-                y={centered(OY / 2 + 1, 26)}
-              >
-                {i + 1}
-              </SvgText>
-              <SvgText
-                x={OX + 900 + 17}
-                y={centered(xy(new Square(1, i + 1))[1] + 54, 26)}
-              >
-                {RANKS[i]}
-              </SvgText>
+            <G clipPath="url(#sfc)">
+              <Rect
+                x={OX}
+                y={OY}
+                width={900}
+                height={972}
+                fill={colors.white}
+              />
+              {/* 上の3段は相手の陣、下の3段は自分の陣 */}
+              <Rect
+                x={OX}
+                y={OY}
+                width={900}
+                height={CH * 3}
+                fill={colors.oppPale}
+              />
+              <Rect
+                x={OX}
+                y={OY + CH * 6}
+                width={900}
+                height={CH * 3}
+                fill={colors.youPale}
+              />
+              {last && (
+                <Rect
+                  x={xy(last.to)[0]}
+                  y={xy(last.to)[1]}
+                  width={CW}
+                  height={CH}
+                  fill={tone}
+                />
+              )}
+              {king && (
+                <Rect
+                  x={xy(king)[0]}
+                  y={xy(king)[1]}
+                  width={CW}
+                  height={CH}
+                  fill="rgba(255,100,100,0.5)"
+                />
+              )}
+              {picked && (
+                <Rect
+                  x={xy(picked)[0]}
+                  y={xy(picked)[1]}
+                  width={CW}
+                  height={CH}
+                  fill={colors.mint}
+                />
+              )}
             </G>
-          ))}
-          {squares
-            .filter((sq) => !picked?.equals(sq))
-            .map((sq) => piece(sq, false))}
-          {picked && position.board.at(picked) && piece(picked, true)}
-          {moves.map((m) => {
-            const [x, y] = xy(m.to);
-            return position.board.at(m.to) ? (
+            {Array.from({ length: 8 }, (_, i) => (
+              <G key={i} stroke={colors.ink} strokeWidth={1.8} opacity={0.24}>
+                <Line
+                  x1={OX + (i + 1) * CW}
+                  y1={OY}
+                  x2={OX + (i + 1) * CW}
+                  y2={OY + 972}
+                />
+                <Line
+                  x1={OX}
+                  y1={OY + (i + 1) * CH}
+                  x2={OX + 900}
+                  y2={OY + (i + 1) * CH}
+                />
+              </G>
+            ))}
+            {[
+              [3, 3],
+              [6, 3],
+              [3, 6],
+              [6, 6],
+            ].map(([i, j]) => (
               <Circle
-                key={m.usi}
-                cx={x + 50}
-                cy={y + 54}
-                r={45}
-                fill="none"
-                stroke={colors.coral}
-                strokeWidth={8}
-              />
-            ) : (
-              <Circle
-                key={m.usi}
-                cx={x + 50}
-                cy={y + 54}
-                r={15}
-                fill={colors.mint}
-                stroke={colors.ink}
-                strokeWidth={3}
-              />
-            );
-          })}
-          {arrowSVG()}
-          {mark && last && (
-            <G
-              transform={`translate(${xy(last.to)[0] + 85} ${xy(last.to)[1] + 17})`}
-            >
-              <Circle
-                r={21}
-                fill={
-                  mark === "悪手"
-                    ? colors.coral
-                    : mark === "好手"
-                      ? colors.mint
-                      : colors.orange
-                }
-                stroke={colors.ink}
-                strokeWidth={4}
-              />
-              <SvgText
-                textAnchor="middle"
-                y={9}
-                fontFamily={fonts[900]}
-                fontSize={28}
+                key={`${i}${j}`}
+                cx={OX + i! * CW}
+                cy={OY + j! * CH}
+                r={7}
                 fill={colors.ink}
+                opacity={0.55}
+              />
+            ))}
+            {Array.from({ length: 9 }, (_, i) => (
+              <G
+                key={i}
+                fontFamily={fonts[900]}
+                fontSize={26}
+                fill={colors.white}
+                opacity={0.8}
+                textAnchor="middle"
               >
-                {mark === "悪手" ? "×" : mark === "好手" ? "◎" : "△"}
-              </SvgText>
-            </G>
-          )}
-          {king &&
-            (() => {
-              const [x, y] = xy(king);
-              const bx = Math.max(OX + 6, Math.min(OX + 900 - 90, x + 8));
-              const by = y > OY + 20 ? y - 26 : y + CH - 8;
-              return (
-                <G>
-                  <Rect
-                    x={bx}
-                    y={by}
-                    width={84}
-                    height={36}
-                    rx={18}
-                    fill={colors.coral}
-                    stroke={colors.ink}
-                    strokeWidth={3.4}
+                <SvgText
+                  x={xy(new Square(i + 1, 1))[0] + 50}
+                  y={centered(OY / 2, 26)}
+                >
+                  {i + 1}
+                </SvgText>
+                <SvgText
+                  x={OX + 900 + 17}
+                  y={centered(xy(new Square(1, i + 1))[1] + 54, 26)}
+                >
+                  {RANKS[i]}
+                </SvgText>
+              </G>
+            ))}
+            {/* 駒が離れたマスには、駒の形の跡を残す */}
+            {last?.from instanceof Square && !position.board.at(last.from) && (
+              <Path
+                d={KOMA}
+                transform={`translate(${xy(last.from)[0]} ${xy(last.from)[1]}) ${last.color === bottom ? "" : "rotate(180 50 54) "}translate(8 9) scale(0.84)`}
+                fill="rgba(31,35,68,0.05)"
+                stroke="rgba(31,35,68,0.42)"
+                strokeWidth={4}
+                strokeDasharray="11 9"
+                strokeLinejoin="round"
+              />
+            )}
+            {squares
+              .filter((sq) => !picked?.equals(sq) && !hero?.at.equals(sq))
+              .map((sq) => pieceAt(sq))}
+          </Svg>
+          {hero && position.board.at(hero.at) && (
+            // 選んでいる間は、上の層に持ち上げた駒を描く。外すと動きがもう一度始まるので、消さずに隠す
+            <View
+              style={[box(hero.at), picked?.equals(hero.at) && { opacity: 0 }]}
+            >
+              <MovingPiece
+                key={hero.id}
+                still={still || !width}
+                drop={!hero.from}
+                dx={
+                  hero.from
+                    ? ((xy(hero.from)[0] - xy(hero.at)[0]) / CW) * cell
+                    : 0
+                }
+                dy={
+                  hero.from
+                    ? ((xy(hero.from)[1] - xy(hero.at)[1]) / CW) * cell
+                    : 0
+                }
+              >
+                <Svg width="100%" height="100%" viewBox={`0 0 ${CW} ${CH}`}>
+                  <Piece
+                    type={position.board.at(hero.at)!.type}
+                    color={position.board.at(hero.at)!.color}
+                    mine={position.board.at(hero.at)!.color === bottom}
                   />
-                  <SvgText
-                    x={bx + 42}
-                    y={centered(by + 18, 23)}
-                    textAnchor="middle"
-                    fontFamily={fonts[900]}
-                    fontSize={23}
-                    fill={colors.ink}
-                  >
-                    王手
-                  </SvgText>
-                </G>
+                </Svg>
+              </MovingPiece>
+            </View>
+          )}
+          <Svg
+            width="100%"
+            height="100%"
+            viewBox={`0 0 ${BW} ${BH}`}
+            style={StyleSheet.absoluteFill}
+          >
+            {picked && position.board.at(picked) && pieceAt(picked, true)}
+            {moves.map((m) => {
+              const [x, y] = xy(m.to);
+              return position.board.at(m.to) ? (
+                <Circle
+                  key={m.usi}
+                  cx={x + 50}
+                  cy={y + 54}
+                  r={45}
+                  fill="none"
+                  stroke={colors.coral}
+                  strokeWidth={9}
+                />
+              ) : (
+                <Circle
+                  key={m.usi}
+                  cx={x + 50}
+                  cy={y + 54}
+                  r={17}
+                  fill={colors.mint}
+                  stroke={colors.ink}
+                  strokeWidth={4}
+                />
               );
-            })()}
-        </Svg>
+            })}
+            {king &&
+              (() => {
+                const [x, y] = xy(king);
+                const bx = Math.max(OX + 6, Math.min(OX + 900 - 96, x + 4));
+                const by = y > OY + 20 ? y - 28 : y + CH - 10;
+                return (
+                  <G>
+                    <Rect
+                      x={bx}
+                      y={by}
+                      width={92}
+                      height={40}
+                      rx={20}
+                      fill={colors.coral}
+                      stroke={colors.ink}
+                      strokeWidth={4}
+                    />
+                    <SvgText
+                      x={bx + 46}
+                      y={centered(by + 20, 26)}
+                      textAnchor="middle"
+                      fontFamily={fonts[900]}
+                      fontSize={26}
+                      fill={colors.ink}
+                    >
+                      王手
+                    </SvgText>
+                  </G>
+                );
+              })()}
+          </Svg>
+          {arrow && !selected && !promotion.length && (
+            <Appear
+              key={`${label}${arrow.usi}`}
+              still={still}
+              style={StyleSheet.absoluteFill}
+            >
+              <Svg width="100%" height="100%" viewBox={`0 0 ${BW} ${BH}`}>
+                {arrowSVG(arrow)}
+              </Svg>
+            </Appear>
+          )}
+          {mark && last && width > 0 && (
+            <Appear
+              key={`${label}${mark}`}
+              pop
+              still={still}
+              style={{
+                position: "absolute",
+                left: Math.min(
+                  width - 27,
+                  ((xy(last.to)[0] + 90) / BW) * width - 14,
+                ),
+                top: ((xy(last.to)[1] + 12) / BW) * width - 14,
+              }}
+            >
+              <GraphMarkIcon kind={mark} size={28} />
+            </Appear>
+          )}
+        </View>
         {Square.all.map((sq) => {
-          const [x, y] = xy(sq);
           const p = position.board.at(sq);
           const target = moves.some((m) => m.to.equals(sq));
           return (
@@ -582,13 +838,7 @@ export function Board({
               accessibilityRole="button"
               accessibilityLabel={`${sq.file}${RANKS[sq.rank - 1]} ${p ? (p.color === Color.BLACK ? "先手" : "後手") + standardPieceName(p.type) : "空"}${target ? " 移動できる" : ""}`}
               onPress={() => onSquare(sq)}
-              style={{
-                position: "absolute",
-                left: `${((x - VBX) / VBW) * 100}%`,
-                top: `${((y - VBY) / VBH) * 100}%`,
-                width: `${(CW / VBW) * 100}%`,
-                height: `${(CH / VBH) * 100}%`,
-              }}
+              style={box(sq)}
             />
           );
         })}
@@ -599,8 +849,8 @@ export function Board({
             style={[
               s.prm,
               {
-                left: `${Math.max(22, Math.min(78, ((askAt[0] + 50 - VBX) / VBW) * 100))}%`,
-                top: `${Math.max(12, Math.min(88, ((askAt[1] + 54 - VBY) / VBH) * 100))}%`,
+                left: `${Math.max(22, Math.min(78, ((askAt[0] + 50) / BW) * 100))}%`,
+                top: `${Math.max(12, Math.min(88, ((askAt[1] + 54) / BH) * 100))}%`,
               },
             ]}
           >
@@ -672,19 +922,17 @@ const s = StyleSheet.create({
     gap: 3,
     paddingVertical: 3,
     borderWidth: line.thin,
-    borderStyle: "solid", // Android は trayNone の破線を外しても実線に戻らない
     borderColor: colors.ink,
     borderRadius: 9,
     backgroundColor: colors.white,
   },
   trayNone: {
-    borderStyle: "dashed",
-    borderColor: "rgba(36,40,70,0.4)",
-    backgroundColor: "transparent",
+    borderColor: "transparent",
+    backgroundColor: colors.veil,
   },
   // 縦書きの「なし」（writing-mode の代わりに1字ずつ改行。1字の送りは縦の字幅＋.2em で 10.7px）
   none: {
-    ...font(700, 8.5, 10.7 / 8.5, colors.ink2),
+    ...font(700, 8.5, 10.7 / 8.5),
     textAlign: "center",
     paddingVertical: 3,
   },
@@ -714,7 +962,7 @@ const s = StyleSheet.create({
     borderRadius: 6,
     backgroundColor: colors.ink,
   },
-  board: { flex: 1, aspectRatio: VBW / VBH },
+  board: { flex: 1, aspectRatio: BW / BH },
   prm: {
     position: "absolute",
     zIndex: 3,
@@ -724,7 +972,7 @@ const s = StyleSheet.create({
     backgroundColor: colors.white,
     borderWidth: line.ol,
     borderColor: colors.ink,
-    borderRadius: 14,
+    borderRadius: 18,
     boxShadow: shadow.card,
     transform: [{ translateX: "-50%" }, { translateY: "-50%" }],
   },
@@ -735,7 +983,7 @@ const s = StyleSheet.create({
     paddingTop: 5,
     paddingHorizontal: 6,
     paddingBottom: 4,
-    borderRadius: 9,
+    borderRadius: 12,
     borderWidth: line.thin,
     borderColor: "transparent",
   },

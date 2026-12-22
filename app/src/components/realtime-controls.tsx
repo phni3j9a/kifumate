@@ -45,14 +45,14 @@ export function RealtimeToggle({
             : "リアルタイム解析をオンにしました。次に指した手から評価値が出ます",
         );
       }}
-      style={s.toggle}
+      style={({ pressed }) => [s.toggle, pressed && { opacity: 0.6 }]}
     >
-      <Icon name="bolt" size={12} strokeWidth={2.2} />
-      <Text style={font(700, 11, 1.2, colors.ink2)}>
+      <Icon name="bolt" size={13} strokeWidth={2.4} />
+      <Text style={font(700, 12, 1.2)}>
         リアルタイム解析{label ? " " : ""}
-        <Text style={font(900, 11, 1.2)}>{label}</Text>
+        <Text style={font(900, 12, 1.2)}>{label}</Text>
       </Text>
-      {state.paid !== true && <Icon name="lock" size={11} />}
+      {state.paid !== true && <Icon name="lock" size={13} strokeWidth={2.2} />}
     </Pressable>
   );
 }
@@ -74,11 +74,15 @@ export function DeepReadButton({
       accessibilityHint={locked ? "有料プランの案内を開きます" : undefined}
       hitSlop={{ top: 12, bottom: 12, left: 4, right: 4 }}
       onPress={state.hold ? end : locked ? realtimeInfo : start}
-      style={[s.toggle, state.hold && { backgroundColor: colors.mintSoft }]}
+      style={({ pressed }) => [
+        s.toggle,
+        state.hold && { backgroundColor: colors.mint },
+        pressed && { opacity: 0.6 },
+      ]}
     >
-      {!state.hold && <Icon name="bolt" size={12} strokeWidth={2.2} />}
-      <Text style={font(900, 11, 1.2)}>{label}</Text>
-      {locked && <Icon name="lock" size={11} />}
+      {!state.hold && <Icon name="bolt" size={13} strokeWidth={2.4} />}
+      <Text style={font(900, 12, 1.2)}>{label}</Text>
+      {locked && <Icon name="lock" size={13} strokeWidth={2.2} />}
     </Pressable>
   );
 }
@@ -86,13 +90,14 @@ const s = StyleSheet.create({
   toggle: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 3,
-    height: 19,
+    gap: 4,
+    height: 24,
     marginLeft: "auto",
-    paddingLeft: 5,
-    paddingRight: 7,
+    paddingLeft: 8,
+    paddingRight: 10,
     borderWidth: line.thin,
-    borderColor: colors.dash,
+    borderColor: colors.ink,
     borderRadius: radius.pill,
+    backgroundColor: colors.white,
   },
 });

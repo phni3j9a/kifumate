@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -13,21 +14,25 @@ import {
   Animated,
   Easing,
   Modal,
+  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
+  type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ensureVisibleY } from "../core/scroll";
 import { Icon, type IconName } from "./icons";
-import { colors, font, line, radius, shadow } from "./theme";
+import { Koma } from "./koma";
+import { colors, font, line, radius } from "./theme";
 import { Button, MascotImage, RoundButton, type Mascot } from "./ui";
+import { useReduceMotion } from "./use-reduce-motion";
 
-// モックの core.js と同じく、知らせ（toast）・シート・確認ダイアログは1種類ずつ。
+// 知らせ（toast）・シート・確認ダイアログは1種類ずつ。
 
-/* ---------- 知らせ（.toast）。label を付けると下に出て、操作を1つ添える（.toast.act） ---------- */
+/* ---------- 知らせ。盤を隠さないように画面の下に出す。label を付けると、操作を1つ添える ---------- */
 type Toast = { text: string; label?: string; onPress?: () => void };
 let current: { toast: Toast | null; top: string } = { toast: null, top: "" };
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -76,72 +81,126 @@ export function ToastHost() {
   }, [id]);
   const t = state.toast;
   if (!t || state.top !== id) return null;
-  if (!t.label)
-    return (
-      <View pointerEvents="none" style={s.toastArea}>
-        <View accessibilityLiveRegion="polite" style={[s.toast, s.toastPlain]}>
-          <Text
-            style={[
-              font(700, 11.5, 1.45, colors.white),
-              { textAlign: "center" },
-            ]}
-          >
-            {t.text}
-          </Text>
-        </View>
-      </View>
-    );
   return (
     <View
       pointerEvents="box-none"
-      style={[s.toastActArea, { bottom: 128 + insets.bottom }]}
+      style={[s.toastArea, { bottom: 104 + insets.bottom }]}
     >
-      <View accessibilityLiveRegion="polite" style={[s.toast, s.toastAct]}>
-        <Text
-          numberOfLines={1}
-          style={[font(700, 11.5, 1.45, colors.white), { flexShrink: 1 }]}
+      <Rise key={t.text} style={s.toastBox}>
+        <View
+          accessibilityLiveRegion="polite"
+          pointerEvents={t.label ? "auto" : "none"}
+          style={[s.toast, !!t.label && s.toastAct]}
         >
-          {t.text}
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            hideToast();
-            t.onPress?.();
-          }}
-          style={s.toastButton}
-        >
-          <Text style={font(900, 12)}>{t.label}</Text>
-        </Pressable>
-      </View>
+          <Text
+            numberOfLines={t.label ? 1 : undefined}
+            style={[font(700, 13.5, 1.5, colors.white), { flexShrink: 1 }]}
+          >
+            {t.text}
+          </Text>
+          {t.label && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                hideToast();
+                t.onPress?.();
+              }}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              style={({ pressed }) => [
+                s.toastButton,
+                pressed && { opacity: 0.7 },
+              ]}
+            >
+              <Text style={font(900, 13)}>{t.label}</Text>
+            </Pressable>
+          )}
+        </View>
+      </Rise>
     </View>
   );
 }
 
-export function useSlideUp(visible: boolean) {
-  const [y] = useState(() => new Animated.Value(0));
+const glide = Easing.bezier(0.2, 0.85, 0.25, 1);
+/** 下から少し上がって出る。from は出始めの大きさ */
+function Rise({
+  children,
+  style,
+  from = 1,
+  distance = 22,
+}: PropsWithChildren<{
+  style?: ViewStyle;
+  from?: number;
+  distance?: number;
+}>) {
+  const reduce = useReduceMotion();
+  const [t] = useState(() => new Animated.Value(reduce ? 1 : 0));
   useEffect(() => {
-    if (!visible) return;
-    let live = true;
-    // モックの c-up（28px 下から .2s）。「視差効果を減らす」設定のときは動かさない。
-    void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
-      if (!live || reduce) return;
-      y.setValue(28);
-      Animated.timing(y, {
-        toValue: 0,
-        duration: 200,
-        easing: Easing.out(Easing.ease),
-        useNativeDriver: true,
-      }).start();
+    if (reduce) {
+      t.setValue(1);
+      return;
+    }
+    const animation = Animated.timing(t, {
+      toValue: 1,
+      duration: 240,
+      easing: glide,
+      useNativeDriver: true,
     });
-    return () => {
-      live = false;
-    };
-  }, [visible, y]);
+    animation.start();
+    return () => animation.stop();
+  }, [reduce, t]);
+  return (
+    <Animated.View
+      pointerEvents="box-none"
+      style={[
+        style,
+        {
+          opacity: t,
+          transform: [
+            {
+              translateY: t.interpolate({
+                inputRange: [0, 1],
+                outputRange: [distance, 0],
+              }),
+            },
+            {
+              scale: t.interpolate({
+                inputRange: [0, 1],
+                outputRange: [from, 1],
+              }),
+            },
+          ],
+        },
+      ]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+/** 画面の下からせり上がる位置。「視差効果を減らす」設定のときは動かさない */
+export function useSlideUp(visible: boolean, distance = 420) {
+  const reduce = useReduceMotion();
+  const [y] = useState(() => new Animated.Value(0));
+  useLayoutEffect(() => {
+    if (!visible || reduce) {
+      y.setValue(0);
+      return;
+    }
+    y.setValue(distance);
+    const animation = Animated.timing(y, {
+      toValue: 0,
+      duration: 300,
+      easing: glide,
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [visible, reduce, distance, y]);
   return y;
 }
 
-/* ---------- 下から出るシート（.shw / .shb）。高さは既定で画面の58%、auto は中身に合わせる ---------- */
+/* ---------- 下から出るシート。高さは既定で画面の58%、auto は中身に合わせる。見出しを下へ引いても閉じる ---------- */
+const SHEET_TRAVEL = 520;
 export function Sheet({
   visible,
   title,
@@ -162,7 +221,47 @@ export function Sheet({
   scrollRow?: { y: number; height: number } | null;
 }>) {
   const insets = useSafeAreaInsets();
-  const y = useSlideUp(visible);
+  const reduce = useReduceMotion();
+  const y = useSlideUp(visible, SHEET_TRAVEL);
+  const latest = useRef({ onClose, reduce, closing: false });
+  useEffect(() => {
+    latest.current = { onClose, reduce, closing: false };
+  }, [onClose, reduce, visible]);
+  // 利用者が閉じるときだけ、下へ送ってから閉じる
+  const [dismiss] = useState(() => () => {
+    const now = latest.current;
+    if (now.closing) return;
+    if (now.reduce) return now.onClose();
+    now.closing = true;
+    Animated.timing(y, {
+      toValue: SHEET_TRAVEL,
+      duration: 170,
+      easing: Easing.in(Easing.quad),
+      useNativeDriver: true,
+    }).start(() => latest.current.onClose());
+  });
+  const [drag] = useState(() =>
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) =>
+        g.dy > 6 && g.dy > Math.abs(g.dx) * 1.5,
+      onPanResponderMove: (_, g) => y.setValue(Math.max(0, g.dy)),
+      onPanResponderRelease: (_, g) => {
+        if (g.dy > 90 || g.vy > 0.7) dismiss();
+        else
+          Animated.spring(y, {
+            toValue: 0,
+            bounciness: 4,
+            useNativeDriver: true,
+          }).start();
+      },
+      onPanResponderTerminate: () =>
+        Animated.spring(y, {
+          toValue: 0,
+          bounciness: 0,
+          useNativeDriver: true,
+        }).start(),
+    }),
+  );
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [viewport, setViewport] = useState(0);
   const [contentHeight, setContentHeight] = useState(0);
@@ -190,15 +289,28 @@ export function Sheet({
       transparent
       animationType="none"
       statusBarTranslucent
-      onRequestClose={onClose}
+      onRequestClose={dismiss}
     >
       <View style={{ flex: 1, justifyContent: "flex-end" }}>
-        <Pressable
-          focusable={false}
-          aria-hidden
-          onPress={onClose}
-          style={s.scrim}
-        />
+        <Animated.View
+          style={[
+            s.scrim,
+            {
+              opacity: y.interpolate({
+                inputRange: [0, SHEET_TRAVEL],
+                outputRange: [1, 0],
+                extrapolate: "clamp",
+              }),
+            },
+          ]}
+        >
+          <Pressable
+            focusable={false}
+            aria-hidden
+            onPress={dismiss}
+            style={{ flex: 1 }}
+          />
+        </Animated.View>
         <Animated.View
           accessibilityViewIsModal
           style={[
@@ -207,15 +319,16 @@ export function Sheet({
             { paddingBottom: insets.bottom, transform: [{ translateY: y }] },
           ]}
         >
-          <View style={s.shh}>
+          <View {...drag.panHandlers} style={s.shh}>
+            <View style={s.grip} />
             <Text
               accessibilityRole="header"
               numberOfLines={1}
-              style={[font(900, 15), { flex: 1 }]}
+              style={[font("display", 18, 1.3), { flex: 1 }]}
             >
               {title}
             </Text>
-            <RoundButton icon="x" label="閉じる" onPress={onClose} />
+            <RoundButton icon="x" label="閉じる" onPress={dismiss} />
           </View>
           <ScrollView
             ref={scroll}
@@ -251,7 +364,7 @@ export function Sheet({
     </Modal>
   );
 }
-/** シートの中のメニュー行（.mn2）。tone は丸の色（on＝選択中、danger＝削除） */
+/** シートの中のメニュー行。tone は駒の色（on＝選択中、danger＝削除） */
 export function MenuRow({
   icon,
   label,
@@ -272,35 +385,41 @@ export function MenuRow({
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={[
+      style={({ pressed }) => [
         s.mn2,
-        !first && {
-          borderTopWidth: line.thin,
-          borderTopColor: colors.hair,
-          borderRadius: 0,
-        },
+        !first && { borderTopWidth: line.thin, borderTopColor: colors.hair },
+        pressed && { opacity: 0.55 },
       ]}
     >
-      <View
-        style={[
-          s.mi,
-          tone === "on" && { backgroundColor: colors.you },
-          tone === "danger" && { backgroundColor: colors.coralSoft },
-        ]}
-      >
-        <Icon name={icon} size={16} strokeWidth={2.2} />
+      <View style={s.mi}>
+        <View style={{ position: "absolute" }}>
+          <Koma
+            size={42}
+            outline={0}
+            fill={
+              tone === "on"
+                ? colors.you
+                : tone === "danger"
+                  ? colors.coralSoft
+                  : colors.well
+            }
+          />
+        </View>
+        <View style={{ marginTop: 6 }}>
+          <Icon name={icon} size={18} strokeWidth={2.3} />
+        </View>
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={font(700, 14, 1.3)}>{label}</Text>
+        <Text style={font(900, 15.5, 1.3)}>{label}</Text>
         {sub ? (
-          <Text style={font(500, 10.5, 1.4, colors.ink2)}>{sub}</Text>
+          <Text style={font(500, 12, 1.45, colors.ink2)}>{sub}</Text>
         ) : null}
       </View>
     </Pressable>
   );
 }
 
-/* ---------- 確認ダイアログ（.dlg / .dlb）。モックの ask() と同じ引数 ---------- */
+/* ---------- 確認ダイアログ。image を付けると、マスコットが札の上から顔を出す ---------- */
 type Ask = {
   title: string;
   lead?: string;
@@ -366,65 +485,57 @@ export function DialogHost() {
           style={s.scrim}
         />
         {a && (
-          <View
-            accessibilityRole="alert"
-            accessibilityViewIsModal
-            style={s.dlb}
-          >
+          <Rise from={0.92} distance={14} style={{ alignSelf: "stretch" }}>
             {a.image && (
-              <View
-                style={{
-                  alignItems: "center",
-                  marginTop: -4,
-                  marginBottom: 10,
-                }}
-              >
-                <MascotImage name={a.image} height={116} />
+              <View style={s.dlm}>
+                <MascotImage name={a.image} height={148} />
               </View>
             )}
-            <Text accessibilityRole="header" style={font(900, 15, 1.4)}>
-              {a.title}
-            </Text>
-            {a.lead && (
-              <Text
-                style={[font(900, 15, 1.4), { marginTop: 6, marginBottom: 6 }]}
-              >
-                {a.lead}
-              </Text>
-            )}
-            <Text
-              style={[
-                font(500, 12.5, 1.65, colors.ink2),
-                { marginTop: a.lead ? 0 : 6 },
-              ]}
+            <View
+              accessibilityRole="alert"
+              accessibilityViewIsModal
+              style={s.dlb}
             >
-              {a.text}
-            </Text>
-            <View style={s.dla}>
-              {!a.single && (
-                <Button size="md" style={{ flex: 1 }} onPress={close}>
-                  {a.no ?? "やめる"}
-                </Button>
-              )}
-              <Button
-                size="md"
-                kind={a.danger ? "danger" : "pri"}
-                style={{ flex: 1 }}
-                onPress={async () => {
-                  confirming++;
-                  close();
-                  try {
-                    await a.onOk?.();
-                  } finally {
-                    confirming--;
-                    notifyAsk();
-                  }
-                }}
+              <Text
+                accessibilityRole="header"
+                style={font("display", 18, 1.45)}
               >
-                {a.ok}
-              </Button>
+                {a.title}
+              </Text>
+              {a.lead && (
+                <Text style={[font(900, 16, 1.4), { marginTop: 8 }]}>
+                  {a.lead}
+                </Text>
+              )}
+              <Text style={[font(500, 14, 1.7), { marginTop: 8 }]}>
+                {a.text}
+              </Text>
+              <View style={s.dla}>
+                {!a.single && (
+                  <Button size="md" style={{ flex: 1 }} onPress={close}>
+                    {a.no ?? "やめる"}
+                  </Button>
+                )}
+                <Button
+                  size="md"
+                  kind={a.danger ? "danger" : "pri"}
+                  style={{ flex: 1 }}
+                  onPress={async () => {
+                    confirming++;
+                    close();
+                    try {
+                      await a.onOk?.();
+                    } finally {
+                      confirming--;
+                      notifyAsk();
+                    }
+                  }}
+                >
+                  {a.ok}
+                </Button>
+              </View>
             </View>
-          </View>
+          </Rise>
         )}
       </View>
     </Modal>
@@ -436,39 +547,26 @@ const s = StyleSheet.create({
     position: "absolute",
     left: 0,
     right: 0,
-    top: 0,
-    height: "88%", // 中央が画面の44%（.toast の top:44%）
     alignItems: "center",
-    justifyContent: "center",
   },
+  toastBox: { maxWidth: "90%" },
   toast: {
-    maxWidth: "84%",
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 18,
+    paddingVertical: 11,
+    paddingHorizontal: 20,
+    borderRadius: 24,
     backgroundColor: colors.ink,
-    boxShadow: "0 3px 0 rgba(36,40,70,0.3)",
-  },
-  // モックの通常通知は left:50% の絶対配置＋幅 auto で残り半分に折り返す。
-  toastPlain: { maxWidth: "50%" },
-  toastActArea: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    alignItems: "center",
+    boxShadow: "0 6px 20px rgba(31,35,68,0.28)",
   },
   toastAct: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingVertical: 7,
-    paddingLeft: 16,
-    paddingRight: 7,
-    borderRadius: radius.pill,
+    gap: 14,
+    paddingVertical: 8,
+    paddingRight: 8,
   },
   toastButton: {
-    height: 30,
-    paddingHorizontal: 14,
+    height: 36,
+    paddingHorizontal: 16,
     borderRadius: radius.pill,
     backgroundColor: colors.mint,
     justifyContent: "center",
@@ -483,46 +581,50 @@ const s = StyleSheet.create({
   },
   shb: {
     backgroundColor: colors.bg,
-    borderTopWidth: line.ol,
-    borderColor: colors.ink,
     borderTopLeftRadius: radius.sheet,
     borderTopRightRadius: radius.sheet,
   },
   shh: {
-    height: 48,
+    height: 68,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
-    paddingLeft: 16,
-    paddingRight: 12,
+    paddingTop: 10,
+    paddingLeft: 20,
+    paddingRight: 14,
   },
-  shc: { paddingTop: 6, paddingHorizontal: 12, paddingBottom: 16 },
+  grip: {
+    position: "absolute",
+    top: 8,
+    left: "50%",
+    width: 40,
+    height: 4,
+    marginLeft: -20,
+    borderRadius: 2,
+    backgroundColor: colors.neutralStripe,
+  },
+  shc: { paddingTop: 2, paddingHorizontal: 14, paddingBottom: 20 },
   shFooter: {
     gap: 2,
     alignItems: "center",
-    paddingTop: 10,
-    paddingHorizontal: 12,
-    paddingBottom: 14,
+    paddingTop: 12,
+    paddingHorizontal: 16,
+    paddingBottom: 16,
     borderTopWidth: line.thin,
     borderTopColor: colors.hair,
   },
   mn2: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    minHeight: 50,
-    paddingVertical: 4,
+    gap: 14,
+    minHeight: 62,
+    paddingVertical: 8,
     paddingHorizontal: 6,
-    borderRadius: 12,
   },
   mi: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: line.ol,
-    borderColor: colors.ink,
-    backgroundColor: colors.white,
+    width: 40,
+    height: 42,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -530,18 +632,16 @@ const s = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 26,
+    paddingHorizontal: 24,
   },
+  // 札の後ろから顔を出す高さだけ重ねる
+  dlm: { alignItems: "center", marginBottom: -26 },
   dlb: {
-    alignSelf: "stretch",
-    paddingTop: 18,
-    paddingHorizontal: 16,
-    paddingBottom: 14,
+    paddingTop: 24,
+    paddingHorizontal: 22,
+    paddingBottom: 20,
     backgroundColor: colors.bg,
-    borderWidth: line.ol,
-    borderColor: colors.ink,
     borderRadius: radius.dialog,
-    boxShadow: shadow.card,
   },
-  dla: { flexDirection: "row", gap: 8, marginTop: 14 },
+  dla: { flexDirection: "row", gap: 10, marginTop: 20 },
 });

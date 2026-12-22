@@ -23,12 +23,15 @@ import {
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "./icons";
+import { Koma } from "./koma";
 import { colors, font, line, mono, radius, shadow } from "./theme";
 
-// 部品はモック app.css のクラスに1対1で対応させる（かっこ内がクラス名）。
+// 立体の決まり：墨の枠と落ち影は、操作のボタンだけに付け、押すと沈む。
+// 説明やまとめなどの静的な内容は、枠のない色の面（Card）に平らに置く。
 
 // マスコット（mock/assets/mascot）。RN は height だけでは幅が決まらないので縦横比を持つ。
 export const mascots = {
+  peek: { source: require("../assets/peek.webp"), ratio: 330 / 297 },
   "learn-first": {
     source: require("../assets/learn-first.webp"),
     ratio: 332 / 400,
@@ -110,7 +113,7 @@ export function Screen({
     <View
       style={{
         flex: 1,
-        backgroundColor: colors.bg,
+        backgroundColor: colors.you,
         paddingTop: insets.top,
         paddingBottom: bottom ? insets.bottom : 0,
       }}
@@ -119,7 +122,7 @@ export function Screen({
     </View>
   );
 }
-/** タブ画面の見出し（.ab） */
+/** タブ画面の見出し */
 export function AppBar({
   title,
   note,
@@ -135,7 +138,7 @@ export function AppBar({
     </View>
   );
 }
-/** 重ねて開く画面の見出し（.ph）。close は × で閉じる画面 */
+/** 重ねて開く画面の見出し。close は × で閉じる画面 */
 export function PageHeader({
   title,
   close = false,
@@ -163,9 +166,7 @@ export function PageHeader({
           >
             {title}
           </Text>
-          <Text style={[font(700, 10.5, 1, colors.ink2), { marginTop: 3 }]}>
-            {subtitle}
-          </Text>
+          <Text style={[font(700, 12, 1.2), { marginTop: 3 }]}>{subtitle}</Text>
         </View>
       ) : (
         <Text accessibilityRole="header" numberOfLines={1} style={s.phTitle}>
@@ -175,7 +176,7 @@ export function PageHeader({
     </View>
   );
 }
-/** 画面の本文（.pgc）。入力中はキーボードを避ける */
+/** 画面の本文。入力中はキーボードを避ける */
 export function PageScroll({
   children,
   ref,
@@ -183,13 +184,13 @@ export function PageScroll({
   const insets = useSafeAreaInsets();
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1 }}
+      style={s.sheet}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView
         ref={ref}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[s.pgc, { paddingBottom: 22 + insets.bottom }]}
+        contentContainerStyle={[s.pgc, { paddingBottom: 28 + insets.bottom }]}
       >
         {children}
       </ScrollView>
@@ -197,14 +198,14 @@ export function PageScroll({
   );
 }
 
-/** 丸いアイコンボタン（.rb） */
+/** 丸いアイコンボタン */
 export function RoundButton({
   icon,
   label,
   onPress,
   warn = false,
   disabled = false,
-  size = 34,
+  size = 38,
   style,
 }: {
   icon: IconName;
@@ -229,18 +230,19 @@ export function RoundButton({
         warn && { backgroundColor: colors.coralSoft },
         style,
         pressed && s.down2,
+        disabled && { opacity: 0.4, boxShadow: "none" },
       ]}
     >
-      <Icon name={icon} size={17} strokeWidth={2.4} />
+      <Icon name={icon} size={18} strokeWidth={2.5} />
     </Pressable>
   );
 }
 const buttonSizes = {
-  lg: { height: 46, pad: 20, text: 14.5, drop: 3 },
-  md: { height: 40, pad: 8, text: 13, drop: 3 },
-  sm: { height: 34, pad: 14, text: 12.5, drop: 2 },
+  lg: { height: 54, pad: 24, text: 16, drop: 3 },
+  md: { height: 48, pad: 8, text: 14, drop: 3 },
+  sm: { height: 36, pad: 15, text: 13, drop: 2 },
 };
-/** ピル型のボタン（.bt / .pri / .sm / .wide）。md はダイアログと2つ並びの大きさ */
+/** ピル型のボタン。md はダイアログと2つ並びの大きさ */
 export function Button({
   children,
   onPress,
@@ -285,7 +287,9 @@ export function Button({
         style,
       ]}
     >
-      {icon && <Icon name={icon} size={16} strokeWidth={2.4} />}
+      {icon && (
+        <Icon name={icon} size={size === "sm" ? 15 : 18} strokeWidth={2.6} />
+      )}
       <Text numberOfLines={1} style={font(900, z.text)}>
         {children}
       </Text>
@@ -296,7 +300,7 @@ export function Button({
 export function Underlined({
   children,
   weight = 900,
-  size = 11,
+  size = 12,
 }: {
   children: string;
   weight?: 700 | 900;
@@ -323,13 +327,13 @@ export function TextButton({
       hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
       style={{ paddingVertical: 8, paddingHorizontal: 6 }}
     >
-      <Underlined weight={700} size={12}>
+      <Underlined weight={700} size={13}>
         {children}
       </Underlined>
     </Pressable>
   );
 }
-/** 選べるピル（.ch）。raised は「絞り込み」のようにシートを開くもの（.act）、block は縦に並べる大きい形（.opt.rows） */
+/** 選べるピル。raised は「絞り込み」のようにシートを開くもの、block は縦に並べる大きい形 */
 export function Chip({
   label,
   selected = false,
@@ -339,6 +343,7 @@ export function Chip({
   raised = false,
   block = false,
   multiple = false,
+  onColor = false,
 }: {
   label: string;
   selected?: boolean;
@@ -348,6 +353,8 @@ export function Chip({
   raised?: boolean;
   block?: boolean;
   multiple?: boolean;
+  /** 黄や青の面の上に置くとき */
+  onColor?: boolean;
 }) {
   return (
     <Pressable
@@ -357,20 +364,21 @@ export function Chip({
       hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
       style={[
         s.ch,
+        onColor && { backgroundColor: colors.veil },
         selected && { backgroundColor: colors.ink },
-        raised && { boxShadow: shadow.small, paddingRight: 11 },
-        block && { height: 44, justifyContent: "center" },
+        raised && s.chRaised,
+        block && { height: 48, justifyContent: "center" },
       ]}
     >
       {multiple && selected && (
-        <Icon name="check" size={11} strokeWidth={2.4} color={colors.white} />
+        <Icon name="check" size={12} strokeWidth={2.8} color={colors.white} />
       )}
-      {icon && <Icon name={icon} size={13} strokeWidth={2.2} />}
+      {icon && <Icon name={icon} size={14} strokeWidth={2.4} />}
       <Text
         numberOfLines={1}
         style={font(
           700,
-          block ? 13.5 : 12,
+          block ? 14.5 : 13,
           1,
           selected ? colors.white : colors.ink,
         )}
@@ -387,25 +395,28 @@ export function Chip({
     </Pressable>
   );
 }
-/** どれか1つを選ぶ切り替え（.sg） */
+/** どれか1つを選ぶ切り替え */
 export function Segmented<T extends string>({
   options,
   value,
   onChange,
   label,
   small = false,
+  onColor = false,
 }: {
   options: readonly (readonly [T, string])[];
   value: T | null;
   onChange: (value: T) => void;
   label?: string;
   small?: boolean;
+  /** 黄や青の面の上に置くとき */
+  onColor?: boolean;
 }) {
   return (
     <View
       accessibilityRole="radiogroup"
       accessibilityLabel={label}
-      style={s.sg}
+      style={[s.sg, onColor && { backgroundColor: colors.veil }]}
     >
       {options.map(([v, text]) => (
         <Pressable
@@ -416,7 +427,7 @@ export function Segmented<T extends string>({
           hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
           style={[
             s.sgItem,
-            small && { height: 30 },
+            small && { height: 32 },
             value === v && { backgroundColor: colors.ink },
           ]}
         >
@@ -424,9 +435,9 @@ export function Segmented<T extends string>({
             numberOfLines={1}
             style={font(
               900,
-              small ? 11.5 : 12,
+              small ? 12 : 13,
               1,
-              value === v ? colors.white : colors.ink2,
+              value === v ? colors.white : colors.ink,
             )}
           >
             {text}
@@ -436,14 +447,14 @@ export function Segmented<T extends string>({
     </View>
   );
 }
-/** 白いカード（.cd） */
+/** 静的な内容を載せる面。押せないので枠も影も付けない */
 export function Card({
   children,
   style,
 }: PropsWithChildren<{ style?: StyleProp<ViewStyle> }>) {
   return <View style={[s.cd, style]}>{children}</View>;
 }
-/** カードの上の小見出し（.st） */
+/** カードの上の小見出し */
 export function SectionTitle({
   children,
   first = false,
@@ -457,7 +468,7 @@ export function SectionTitle({
     </Text>
   );
 }
-/** カードの中の、次の画面へ進む行（.rw） */
+/** カードの中の、次の画面へ進む行 */
 export function Row({
   icon,
   title,
@@ -475,37 +486,46 @@ export function Row({
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={[s.rw, !first && s.hairTop]}
+      style={({ pressed }) => [
+        s.rw,
+        !first && s.hairTop,
+        pressed && { opacity: 0.55 },
+      ]}
     >
       {icon && (
         <View style={s.rwIcon}>
-          <Icon name={icon} size={15} strokeWidth={2.2} />
+          <View style={{ position: "absolute" }}>
+            <Koma size={40} fill={colors.white} outline={0} />
+          </View>
+          <View style={{ marginTop: 6 }}>
+            <Icon name={icon} size={17} strokeWidth={2.3} />
+          </View>
         </View>
       )}
       <View style={{ flex: 1 }}>
-        <Text style={font(700, 13.5, 1.35)}>{title}</Text>
+        <Text style={font(900, 14.5, 1.35)}>{title}</Text>
         {sub ? (
-          <Text numberOfLines={1} style={font(500, 11, 1.45, colors.ink2)}>
+          <Text numberOfLines={1} style={font(500, 12, 1.45, colors.ink2)}>
             {sub}
           </Text>
         ) : null}
       </View>
-      <Icon name="next" size={15} strokeWidth={2.4} color={colors.ink2} />
+      <Icon name="next" size={16} strokeWidth={2.6} color={colors.ink2} />
     </Pressable>
   );
 }
-/** 補足の文章（.hint） */
+/** 補足の文章 */
 export function Hint({
   children,
   style,
 }: PropsWithChildren<{ style?: StyleProp<ViewStyle> }>) {
   return (
     <View style={[{ marginTop: 8, marginHorizontal: 4 }, style]}>
-      <Text style={font(500, 11.5, 1.65, colors.ink2)}>{children}</Text>
+      <Text style={font(500, 12, 1.7, colors.ink2)}>{children}</Text>
     </View>
   );
 }
-/** カードの中の「まだありません」（.empty） */
+/** カードの中の「まだありません」 */
 export function EmptyNote({ children }: { children: string }) {
   return (
     <Text style={[font(700, 12.5, 1.7, colors.ink2), s.emptyNote]}>
@@ -521,7 +541,7 @@ function useFocusRing() {
     onBlur: () => setFocused(false),
   };
 }
-/** 1行の入力（.inp） */
+/** 1行の入力 */
 // フォーカスの輪（影）は外側の View に描く。Android は TextInput の影を変えると内側の余白が消える。
 export function Input({
   style,
@@ -540,7 +560,7 @@ export function Input({
     </View>
   );
 }
-/** 複数行の入力（.ta） */
+/** 複数行の入力 */
 export function TextArea({
   height = 120,
   ...props
@@ -559,7 +579,7 @@ export function TextArea({
     </View>
   );
 }
-/** KIFの本文を入れる・見せる欄（.ta.kif / .kifx）。invalid は読み取れないとき（.ng） */
+/** KIFの本文を入れる・見せる欄。invalid は読み取れないとき */
 export function KifArea({
   invalid = false,
   height = 132,
@@ -597,7 +617,7 @@ export function KifArea({
     </View>
   );
 }
-/** マスコット付きの空の状態（.emp）。small は一覧の中に出す小さい形（.emp.sm） */
+/** マスコット付きの空の状態。small は一覧の中に出す小さい形 */
 export function EmptyState({
   image,
   title,
@@ -613,20 +633,23 @@ export function EmptyState({
   return (
     <View style={small ? s.empSmall : s.emp}>
       <View style={{ marginBottom: 6 }}>
-        <MascotImage name={image} height={small ? 112 : 172} />
+        <MascotImage name={image} height={small ? 128 : 208} />
       </View>
       <Text
         accessibilityRole="header"
-        style={[font(900, small ? 14.5 : 17, 1.4), s.center]}
+        style={[
+          small ? font(900, 16, 1.4) : font("display", 22, 1.4),
+          s.center,
+        ]}
       >
         {title}
       </Text>
       {detail ? (
         <Text
           style={[
-            font(500, 12.5, 1.75, colors.ink2),
+            font(500, 13.5, 1.75, colors.ink2),
             s.center,
-            { maxWidth: 312 },
+            { maxWidth: 320 },
           ]}
         >
           {detail}
@@ -636,7 +659,7 @@ export function EmptyState({
     </View>
   );
 }
-/** マスコット付きの知らせカード（.cd.vri）。bad は読み取れない、warn は重複 */
+/** マスコット付きの知らせカード。bad は読み取れない、warn は重複 */
 export function NoticeCard({
   kind,
   image,
@@ -655,13 +678,10 @@ export function NoticeCard({
         { backgroundColor: kind === "bad" ? colors.badCard : colors.warnCard },
       ]}
     >
-      <MascotImage name={image} height={88} />
+      <MascotImage name={image} height={96} />
       <View accessibilityLiveRegion="polite" style={{ flex: 1 }}>
-        <Text style={font(900, 13.5, 1.4)}>{title}</Text>
-        <Text
-          selectable
-          style={[font(500, 11.5, 1.6, colors.ink2), { marginTop: 3 }]}
-        >
+        <Text style={font(900, 15, 1.4)}>{title}</Text>
+        <Text selectable style={[font(500, 12, 1.65), { marginTop: 3 }]}>
           {detail}
         </Text>
       </View>
@@ -680,7 +700,7 @@ export function Problem({
     <View style={s.emp}>
       <Text
         accessibilityLiveRegion="polite"
-        style={[font(700, 12.5, 1.7, colors.ink2), s.center]}
+        style={[font(700, 14, 1.7), s.center]}
       >
         {text}
       </Text>
@@ -689,7 +709,7 @@ export function Problem({
   );
 }
 
-const placeholder = "rgba(86,91,133,0.65)"; // ::placeholder は --ink2 の 65%
+const placeholder = "rgba(86,92,133,0.8)";
 const pill = {
   borderWidth: line.ol,
   borderColor: colors.ink,
@@ -709,28 +729,35 @@ export const s = StyleSheet.create({
   // .inp:focus-visible の box-shadow 2px。Android は影だと角丸に沿わないので輪郭線で描く
   ring: { outlineWidth: 2, outlineStyle: "solid", outlineColor: colors.mint },
   ab: {
-    height: 50,
+    height: 62,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    paddingLeft: 16,
-    paddingRight: 12,
+    paddingLeft: 18,
+    paddingRight: 14,
   },
-  abTitle: { ...font(900, 22), letterSpacing: 0.44 },
+  abTitle: font("display", 30, 1.2),
   abNote: {
-    ...font(700, 11, 1, colors.ink2),
-    paddingTop: 5,
+    ...font(700, 13, 1.2),
+    paddingTop: 11,
     marginRight: "auto",
   },
   ph: {
-    height: 50,
+    minHeight: 58,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 12,
+    gap: 12,
+    paddingHorizontal: 14,
   },
-  phTitle: { ...font(900, 16, 1.2), flex: 1 },
-  pgc: { paddingTop: 9, paddingHorizontal: 14 },
+  phTitle: { ...font("display", 19, 1.3), flex: 1 },
+  sheet: {
+    flex: 1,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    backgroundColor: colors.bg,
+    overflow: "hidden",
+  },
+  pgc: { paddingTop: 18, paddingHorizontal: 16 },
   rb: {
     ...pill,
     alignItems: "center",
@@ -745,61 +772,61 @@ export const s = StyleSheet.create({
     gap: 6,
   },
   ch: {
-    height: 32,
+    height: 36,
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 12,
-    borderWidth: line.thin,
-    borderColor: colors.ink,
+    gap: 5,
+    paddingHorizontal: 14,
     borderRadius: radius.pill,
+    backgroundColor: colors.well,
+  },
+  chRaised: {
+    borderWidth: line.ol,
+    borderColor: colors.ink,
     backgroundColor: colors.white,
+    boxShadow: shadow.small,
+    paddingHorizontal: 12,
   },
   chCount: {
-    minWidth: 16,
-    height: 16,
+    minWidth: 17,
+    height: 17,
     paddingHorizontal: 4,
-    borderRadius: 8,
+    borderRadius: 9,
     backgroundColor: colors.coral,
   },
-  sg: { ...pill, flexDirection: "row", padding: 3, gap: 3 },
+  sg: {
+    flexDirection: "row",
+    padding: 4,
+    gap: 3,
+    borderRadius: radius.pill,
+    backgroundColor: colors.well,
+  },
   sgItem: {
     flex: 1,
-    height: 32,
+    height: 38,
     paddingHorizontal: 6,
     borderRadius: radius.pill,
     alignItems: "center",
     justifyContent: "center",
   },
-  cd: {
-    backgroundColor: colors.white,
-    borderWidth: line.ol,
-    borderColor: colors.ink,
-    borderRadius: radius.card,
-    boxShadow: shadow.card,
-  },
+  cd: { backgroundColor: colors.well, borderRadius: radius.card },
   st: {
-    ...font(900, 11.5, 1.3, colors.ink2),
-    letterSpacing: 0.46,
-    marginTop: 16,
+    ...font(900, 14, 1.3),
+    marginTop: 24,
     marginHorizontal: 4,
-    marginBottom: 6,
+    marginBottom: 8,
   },
   rw: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    minHeight: 50,
-    paddingVertical: 7,
-    paddingHorizontal: 12,
+    gap: 12,
+    minHeight: 62,
+    paddingVertical: 9,
+    paddingHorizontal: 14,
   },
   rwIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    borderWidth: line.ol,
-    borderColor: colors.ink,
-    backgroundColor: colors.sand,
+    width: 38,
+    height: 40,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -815,8 +842,8 @@ export const s = StyleSheet.create({
     ...pill,
     ...font(500, 16),
     lineHeight: undefined,
-    height: 42,
-    paddingHorizontal: 14,
+    height: 48,
+    paddingHorizontal: 16,
     paddingVertical: 0,
     outlineWidth: 0,
     outlineStyle: "solid", // Web: auto のままだと幅0でも既定のフォーカス枠が出る
@@ -854,8 +881,8 @@ export const s = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     marginTop: 12,
-    paddingVertical: 10,
-    paddingLeft: 10,
-    paddingRight: 14,
+    paddingVertical: 12,
+    paddingLeft: 12,
+    paddingRight: 16,
   },
 });

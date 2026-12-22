@@ -26,6 +26,8 @@ import { EvaluationHelp } from "../../components/evaluation-help";
 import ExportSheet from "../../components/export-sheet";
 import { EvalGraph } from "../../components/graph";
 import { Icon } from "../../components/icons";
+import { Koma } from "../../components/koma";
+import { PlayerBar } from "../../components/player-bar";
 import {
   ask,
   hideToast,
@@ -41,6 +43,7 @@ import {
   RoundButton,
   Screen,
 } from "../../components/ui";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useGame } from "../../components/use-game";
 import { dateParts, moveText } from "../../core/format";
 import { Branch, gameOutcome, legalMoves, readStoredKif } from "../../core/kif";
@@ -80,42 +83,72 @@ import {
 } from "../../analysis/types";
 import { deleteGame, toggleFavorite } from "../../storage/repository";
 
-/** 対局者名（.id）。手番の側はミント色になり「手番」と出る */
+/** 対局者名。先手は墨の駒、後手は白い駒。手番の側だけ白い札に載せる */
 function PlayerName({
   name,
   color,
   turn,
   bottom,
+  height,
 }: {
   name: string;
   color: Color;
   turn: boolean;
   bottom: boolean;
+  height: number;
 }) {
-  const avatar = (
-    <View style={[s.av, { backgroundColor: bottom ? colors.you : colors.opp }]}>
-      <Text style={font(500, 8)}>{color === Color.BLACK ? "☗" : "☖"}</Text>
+  const side = (
+    <Koma
+      size={15}
+      fill={color === Color.BLACK ? colors.ink : colors.white}
+      outline={1.6}
+    />
+  );
+  const tn = turn && (
+    <View style={s.tn}>
+      <Text style={font(900, 10.5, 1.3)}>手番</Text>
     </View>
   );
-  const tn = turn && <Text style={font(900, 9.5)}>手番</Text>;
   return (
     <View
       accessible
       accessibilityLabel={`${color === Color.BLACK ? "先手" : "後手"} ${name}${turn ? "、手番" : ""}`}
       style={[
         s.id,
-        bottom
-          ? { paddingLeft: 8, paddingRight: 1 }
-          : { paddingLeft: 1, paddingRight: 8 },
-        turn && { backgroundColor: colors.mint, borderColor: colors.ink },
+        { height: height - 3 },
+        turn && { backgroundColor: colors.white },
       ]}
     >
-      {bottom ? tn : avatar}
-      <Text numberOfLines={1} style={[font(700, 11.5, 1.3), { flexShrink: 1 }]}>
+      {bottom ? tn : side}
+      <Text numberOfLines={1} style={[font(900, 13, 1.3), { flexShrink: 1 }]}>
         {name}
       </Text>
-      {bottom ? avatar : tn}
+      {bottom ? side : tn}
     </View>
+  );
+}
+/** 舞台の左右に出す、それぞれの勝つ見込み */
+function Share({
+  name,
+  percent,
+  right = false,
+}: {
+  name: string;
+  percent: number | null;
+  right?: boolean;
+}) {
+  return (
+    <Text
+      style={[
+        font(900, percent === null ? 13 : 11, 1.25),
+        { minWidth: 48, textAlign: right ? "right" : "left" },
+      ]}
+    >
+      {name}
+      {percent !== null && (
+        <Text style={font("display", 23, 1.15)}>{`\n${percent}%`}</Text>
+      )}
+    </Text>
   );
 }
 
@@ -284,6 +317,7 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
     }
   }, [record, ready, analysis, evaluated, game?.self_side]);
   const { width: W, height: H } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const base = branch?.base;
   // 戻る操作は、まず分岐を抜ける（モックの back()）。
   useFocusEffect(
@@ -310,9 +344,12 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
         <Problem text={error || "棋譜を読み込んでいます…"} />
       </Screen>
     );
-  // 画面の高さに合わせて少しだけ大きくする（app.css の --u：720px で 0、900px で 10）
-  const u = Math.max(0, Math.min(10, (H - 720) / 18));
-  const cb = 34 + u * 0.7;
+  // 使える高さに合わせて少しずつ大きくする（735px で 0、855px で 10）
+  const u = Math.max(
+    0,
+    Math.min(10, (H - insets.top - insets.bottom - 735) / 12),
+  );
+  const nameHeight = 25 + u * 0.3;
   const total = game.plies;
   record.goto(Math.min(ply, total));
   const position = branch?.position || record.position;
@@ -725,7 +762,7 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
     >
       <Text
         style={[
-          font(700, 10.5, 1.3, colors.ink2),
+          font(700, 12, 1.3, colors.ink2),
           { textDecorationLine: "underline", textDecorationStyle: "dotted" },
         ]}
       >
@@ -734,47 +771,64 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
     </Pressable>
   );
   return (
-    <Screen bottom>
-      <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
-        <View
-          onLayout={(e) =>
-            setCoachFullTop(
-              e.nativeEvent.layout.y + e.nativeEvent.layout.height + 2,
-            )
-          }
-          style={[s.hd, { height: 42 + u * 0.4 }]}
-        >
-          <RoundButton
-            icon="prev"
-            label="戻る"
-            onPress={() =>
-              branch
-                ? leaveBranch()
-                : router.canGoBack()
-                  ? router.back()
-                  : router.replace("/")
+    <View
+      style={{
+        flex: 1,
+        backgroundColor: colors.bg,
+        paddingBottom: insets.bottom,
+      }}
+    >
+      <ScrollView bounces={false} contentContainerStyle={{ flexGrow: 1 }}>
+        {/* 舞台：画面の上半分がそのまま勝率になる。左の黄が自分、右の青が相手 */}
+        <View style={[s.stage, { paddingTop: insets.top }]}>
+          <ChanceBar
+            chance={chance}
+            terminal={over}
+            visible={focused}
+            label={
+              over && winnerColor !== null
+                ? resultLabel
+                : chance === null
+                  ? "形勢はまだ分かりません"
+                  : `${own ? "あなた" : sideOf(self)}の勝率 ${chance}%`
             }
           />
-          <View style={{ flex: 1, gap: 3 }}>
-            <View style={s.wl}>
-              <Text style={font(700, 10.5)}>
-                {own ? "あなた" : sideOf(self)}
-                {chance !== null && !over ? ` ${chance}%` : ""}
-              </Text>
-              <View
-                style={[
-                  s.jg,
-                  {
-                    backgroundColor:
-                      favored === null
-                        ? colors.white
-                        : favored === self
-                          ? colors.you
-                          : colors.opp,
-                  },
-                ]}
-              >
-                <Text style={font(900, 10.5)}>
+          <View
+            onLayout={(e) =>
+              setCoachFullTop(
+                e.nativeEvent.layout.y +
+                  e.nativeEvent.layout.height -
+                  insets.top,
+              )
+            }
+            style={[s.hd, { height: 48 + u * 0.7 }]}
+          >
+            <RoundButton
+              icon="prev"
+              label="戻る"
+              onPress={() =>
+                branch
+                  ? leaveBranch()
+                  : router.canGoBack()
+                    ? router.back()
+                    : router.replace("/")
+              }
+            />
+            <View style={s.shares}>
+              <Share
+                name={own ? "あなた" : sideOf(self)}
+                percent={over ? null : chance}
+              />
+              <View style={s.jg}>
+                {favored !== null && (
+                  <Koma
+                    size={16}
+                    down={favored !== self}
+                    fill={favored === self ? colors.you : colors.opp}
+                    outline={1.6}
+                  />
+                )}
+                <Text style={font(900, over ? 15 : 13, 1.3)}>
                   {branch && rtBusy
                     ? "解析中"
                     : branch && value === null
@@ -782,340 +836,290 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
                       : advantage}
                 </Text>
               </View>
-              <Text style={font(700, 10.5)}>
-                {chance !== null && !over ? `${100 - chance}% ` : ""}
-                {own
-                  ? "相手"
-                  : sideOf(self === Color.BLACK ? Color.WHITE : Color.BLACK)}
-              </Text>
+              <Share
+                right
+                name={
+                  own
+                    ? "相手"
+                    : sideOf(self === Color.BLACK ? Color.WHITE : Color.BLACK)
+                }
+                percent={over || chance === null ? null : 100 - chance}
+              />
             </View>
-            <ChanceBar
-              chance={chance}
-              terminal={over}
-              visible={focused}
-              label={
-                over && winnerColor !== null
-                  ? resultLabel
-                  : chance === null
-                    ? "形勢はまだ分かりません"
-                    : `${own ? "あなた" : sideOf(self)}の勝率 ${chance}%`
-              }
+            <RoundButton
+              icon="more"
+              label="この対局のメニュー"
+              onPress={() => setSheet("menu")}
             />
           </View>
-          <RoundButton
-            icon="more"
-            label="この対局のメニュー"
-            onPress={() => setSheet("menu")}
-          />
-        </View>
-        <View style={s.sp} />
-        <View
-          style={[
-            s.nmr,
-            { height: 21 + u * 0.2, opacity: coachOpen && coachFull ? 0 : 1 },
-          ]}
-        >
-          <PlayerName
-            name={nameOf(top)}
-            color={top}
-            turn={!over && position.color === top}
-            bottom={false}
-          />
-          {branch ? (
-            <RealtimeToggle state={rt} toggle={() => rtController.toggle()} />
-          ) : (
-            <DeepReadButton
-              state={rt}
-              start={() =>
-                rtInput && rtController.startReading(rtInput, realtimeInfo)
-              }
-              end={() => void rtController.stop()}
-            />
-          )}
-        </View>
-        <Board
-          position={position}
-          bottom={bottom}
-          selected={selected}
-          moves={promotion.length ? [] : moves}
-          onSquare={square}
-          onHand={hand}
-          last={last}
-          promotion={promotion}
-          onPromote={commit}
-          over={over}
-          arrow={
-            branch
-              ? branchRow?.move
-              : rtResult
-                ? rtRow && rtRow.move
-                : !over && analysis?.saved && !analysis.attempt
-                  ? rows[candidate]?.move
-                  : null
-          }
-          mark={!branch ? point?.mark : undefined}
-          label={`${branch ? `分岐${at}手目` : plyLabel(ply)}の盤面`}
-        />
-        <View
-          onLayout={(e) =>
-            setCoachTop(
-              e.nativeEvent.layout.y + e.nativeEvent.layout.height + 3,
-            )
-          }
-          style={[s.nmr, { height: 21 + u * 0.2, justifyContent: "flex-end" }]}
-        >
-          {branch ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="本譜に戻る"
-              onPress={leaveBranch}
-              hitSlop={{ top: 9, bottom: 9, left: 4, right: 4 }}
-              style={s.brl}
-            >
-              <Icon name="undo" size={12} strokeWidth={2.2} />
-              <Text style={font(900, 11)}>
-                本譜（{plyLabel(branch.base)}）に戻る
-              </Text>
-            </Pressable>
-          ) : (
-            <TurningPointsButton
-              count={turnsReady ? turns.length : null}
-              onPress={() => {
-                clear();
-                hideToast(); // モックの openSheet と同じ。開いた直後の知らせが見出しに重ならないように
-                setSheet("turns");
-              }}
-            />
-          )}
-          <PlayerName
-            name={nameOf(bottom)}
-            color={bottom}
-            turn={!over && position.color === bottom}
-            bottom
-          />
-        </View>
-        <View style={s.sp} />
-        <View
-          style={[
-            s.ct,
-            { paddingTop: 2 + u * 0.2, paddingBottom: 6 + u * 0.2 },
-          ]}
-        >
-          <RoundButton
-            size={cb}
-            warn={!!branch}
-            icon={branch ? "undo" : "first"}
-            label={branch ? "本譜に戻る" : "最初へ"}
-            onPress={() => (branch ? leaveBranch() : step(0))}
-          />
-          <RoundButton
-            size={cb}
-            icon="prev"
-            label="1手戻る"
-            disabled={at === 0}
-            onPress={() => step(at - 1)}
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="棋譜を開く"
-            onPress={() => {
-              setMovesRow(null);
-              setSheet("moves");
-            }}
-            style={({ pressed }) => [
-              s.now,
-              { height: cb },
-              branch && { backgroundColor: colors.mintSoft },
-              pressed && { transform: [{ translateY: 2 }], boxShadow: "none" },
+          <View style={s.sp} />
+          <View
+            style={[
+              s.nmr,
+              {
+                height: nameHeight,
+                opacity: coachOpen && coachFull ? 0 : 1,
+              },
             ]}
           >
-            <Text style={font(700, 10.5, 1, colors.ink2)}>
-              {branch ? `分岐${at}手目` : plyLabel(ply)}
-            </Text>
-            <Text
-              numberOfLines={1}
-              style={[font(900, 15 + u * 0.12), { flexShrink: 1 }]}
-            >
-              {!last
+            <PlayerName
+              height={nameHeight}
+              name={nameOf(top)}
+              color={top}
+              turn={!over && position.color === top}
+              bottom={false}
+            />
+            {branch ? (
+              <RealtimeToggle state={rt} toggle={() => rtController.toggle()} />
+            ) : (
+              <DeepReadButton
+                state={rt}
+                start={() =>
+                  rtInput && rtController.startReading(rtInput, realtimeInfo)
+                }
+                end={() => void rtController.stop()}
+              />
+            )}
+          </View>
+          <Board
+            position={position}
+            bottom={bottom}
+            selected={selected}
+            moves={promotion.length ? [] : moves}
+            onSquare={square}
+            onHand={hand}
+            last={last}
+            promotion={promotion}
+            onPromote={commit}
+            over={over}
+            arrow={
+              branch
+                ? branchRow?.move
+                : rtResult
+                  ? rtRow && rtRow.move
+                  : !over && analysis?.saved && !analysis.attempt
+                    ? rows[candidate]?.move
+                    : null
+            }
+            mark={!branch ? point?.mark : undefined}
+            label={`${branch ? `分岐${at}手目` : plyLabel(ply)}の盤面`}
+          />
+          <View
+            onLayout={(e) =>
+              setCoachTop(
+                e.nativeEvent.layout.y +
+                  e.nativeEvent.layout.height +
+                  4 -
+                  insets.top,
+              )
+            }
+            style={[s.nmr, { height: nameHeight, justifyContent: "flex-end" }]}
+          >
+            {branch ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="本譜に戻る"
+                onPress={leaveBranch}
+                hitSlop={{ top: 9, bottom: 9, left: 4, right: 4 }}
+                style={({ pressed }) => [s.brl, pressed && { opacity: 0.6 }]}
+              >
+                <Icon name="undo" size={13} strokeWidth={2.6} />
+                <Text style={font(900, 12, 1.3)}>
+                  本譜（{plyLabel(branch.base)}）に戻る
+                </Text>
+              </Pressable>
+            ) : (
+              <TurningPointsButton
+                count={turnsReady ? turns.length : null}
+                onPress={() => {
+                  clear();
+                  hideToast(); // 開いた直後の知らせが見出しに重ならないように
+                  setSheet("turns");
+                }}
+              />
+            )}
+            <PlayerName
+              height={nameHeight}
+              name={nameOf(bottom)}
+              color={bottom}
+              turn={!over && position.color === bottom}
+              bottom
+            />
+          </View>
+          <View style={[s.sp, { minHeight: 5 }]} />
+          <PlayerBar
+            height={50 + u * 0.6}
+            at={at}
+            end={end}
+            branch={!!branch}
+            ply={branch ? `分岐${at}手目` : plyLabel(ply)}
+            move={
+              !last
                 ? ""
                 : branch
                   ? branchText(at - 1)
-                  : mainText(record.current)}
-            </Text>
-            <Icon name="down" size={14} strokeWidth={2.6} />
-          </Pressable>
-          <RoundButton
-            size={cb}
-            icon="next"
-            label="1手進む"
-            disabled={at >= end}
-            onPress={() => step(at + 1)}
-          />
-          <RoundButton
-            size={cb}
-            icon="last"
-            label="最後へ"
-            disabled={at >= end}
-            onPress={() => step(end)}
-          />
-        </View>
-        <View style={s.sp} />
-        <AnalysisPanel
-          onCoach={
-            COACH_ENABLED
-              ? () => {
-                  clear();
-                  setCoachFull(false);
-                  setCoachOpen(true);
-                }
-              : undefined
-          }
-          analysis={analysis}
-          received={!!shown}
-          branch={!!branch}
-          branchRow={branchRow}
-          realtime={branch || rt.hold ? rt : undefined}
-          realtimeResult={rtResult}
-          realtimeRow={rtRow || undefined}
-          resumeRealtime={rtController.resumeReading}
-          retryRealtime={rtController.retry}
-          toggleRealtime={() => rtController.toggle()}
-          rows={rows}
-          selected={candidate}
-          onSelect={(i) => {
-            setCandidate(i);
-            clear();
-          }}
-          onTry={tryRow}
-          self={self}
-          u={u}
-          start={start}
-          ending={over ? `${total}手で${resultLabel}` : undefined}
-        />
-        <View style={s.sp} />
-        <View
-          style={[
-            s.gc,
-            { maxHeight: 29 + u * 0.3 + Math.min(0.4 * W, 0.18 * H) },
-          ]}
-        >
-          <View style={[s.ro, { height: 20 + u * 0.3 }]}>
-            {branch ? (
-              <>
-                <View style={s.bk}>
-                  <Text style={font(900, 10.5)}>分岐 {at}手目</Text>
-                </View>
-                {branchRow && evalHelp}
-                <Text
-                  style={font(
-                    branchRow ? 900 : 700,
-                    branchRow ? 12.5 : 10.5,
-                    1,
-                    branchRow ? colors.ink : colors.ink2,
-                  )}
-                >
-                  {branchRow
-                    ? scoreText(shownScore, self)
-                    : rtBusy
-                      ? "解析中…"
-                      : rt.paid === false
-                        ? "評価値は出ません"
-                        : !rt.enabled
-                          ? "リアルタイム解析はオフ"
-                          : rt.status === "offline"
-                            ? "通信できないため、評価値は出ません"
-                            : rt.status === "limit"
-                              ? "今月のリアルタイム解析は残り0分"
-                              : "評価値 —"}
-                </Text>
-                {comparable?.score ? (
-                  <>
-                    <Text style={font(700, 10.5, 1.3, colors.ink2)}>
-                      本譜の{comparablePly}手目は
-                    </Text>
-                    <Text style={font(900, 12.5, 1.3)}>
-                      {scoreText(comparable.score, self)}
-                    </Text>
-                  </>
-                ) : branchRow && !rtResult ? (
-                  <Text style={font(700, 10.5, 1.3, colors.ink2)}>
-                    保存した読み筋
-                  </Text>
-                ) : null}
-              </>
-            ) : (
-              <>
-                {over || (shown && !ply) ? (
-                  <Text style={font(700, 10.5, 1, colors.ink2)}>
-                    {over ? "終局" : "開始局面"}
-                  </Text>
-                ) : (
-                  evalHelp
-                )}
-                <Text style={font(900, 12.5)}>{evaluationLabel}</Text>
-                {current?.deep && (
-                  // 幅が足りないときはこの補足から縮め、おすすめの手へのリンクを切らない
-                  <Text
-                    numberOfLines={1}
-                    style={[
-                      font(700, 10.5, 1.5, colors.ink2),
-                      { flexShrink: 1 },
-                    ]}
-                  >
-                    深く読んだ局面
-                  </Text>
-                )}
-                <Text style={font(700, 10.5, 1, colors.ink2)}>
-                  {over
-                    ? ""
-                    : value === null
-                      ? analysis?.attempt
-                        ? needsRetryConfirmation(analysis.attempt)
-                          ? "前回の依頼を確認してください"
-                          : analysis.attempt.job?.status === "queued"
-                            ? "順番が来たら解析します"
-                            : offline
-                              ? "通信が戻ると、続きから再開します"
-                              : "アプリを閉じても解析は続きます"
-                        : "まだ解析していません"
-                      : point?.mark === "好手"
-                        ? "好手！"
-                        : deltaText}
-                </Text>
-                {recommendation && (
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => {
-                      if (rt.hold) void rtController.stop();
-                      jumpMain(ply - 1);
-                      setCandidateState({ key: "", index: 0 });
-                      if (previous?.deep && previousResult === previous)
-                        setShallowCandidatesAt(ply - 1);
-                    }}
-                  >
-                    <Text style={font(900, 10.5, 1, colors.ink2)}>
-                      {recommendation} ›
-                    </Text>
-                  </Pressable>
-                )}
-              </>
-            )}
-          </View>
-          <EvalGraph
-            ply={ply}
-            total={total}
-            points={evaluated}
-            sign={self === Color.BLACK ? 1 : -1}
-            phases={phases}
-            labels={own ? ["あなた", "相手"] : ["先手", "後手"]}
-            own={own}
-            branch={
-              branch ? { base: branch.base, at: branch.at, value } : undefined
+                  : mainText(record.current)
             }
-            onPly={jumpMain}
+            step={step}
+            leave={leaveBranch}
+            open={() => {
+              setMovesRow(null);
+              setSheet("moves");
+            }}
           />
+          <View style={[s.sp, { minHeight: 7 }]} />
         </View>
-        <View style={s.spb} />
+        <View style={s.panel}>
+          <AnalysisPanel
+            onCoach={
+              COACH_ENABLED
+                ? () => {
+                    clear();
+                    setCoachFull(false);
+                    setCoachOpen(true);
+                  }
+                : undefined
+            }
+            analysis={analysis}
+            received={!!shown}
+            branch={!!branch}
+            branchRow={branchRow}
+            realtime={branch || rt.hold ? rt : undefined}
+            realtimeResult={rtResult}
+            realtimeRow={rtRow || undefined}
+            resumeRealtime={rtController.resumeReading}
+            retryRealtime={rtController.retry}
+            toggleRealtime={() => rtController.toggle()}
+            rows={rows}
+            selected={candidate}
+            onSelect={(i) => {
+              setCandidate(i);
+              clear();
+            }}
+            onTry={tryRow}
+            self={self}
+            u={u}
+            start={start}
+            ending={over ? `${total}手で${resultLabel}` : undefined}
+          />
+          <View
+            style={[s.gc, { maxHeight: 60 + u + Math.min(0.42 * W, 0.2 * H) }]}
+          >
+            <View style={[s.ro, { height: 24 + u * 0.3 }]}>
+              {branch ? (
+                <>
+                  <View style={s.bk}>
+                    <Text style={font(900, 12, 1.3)}>分岐 {at}手目</Text>
+                  </View>
+                  {branchRow && evalHelp}
+                  <Text
+                    style={font(
+                      branchRow ? 900 : 700,
+                      branchRow ? 15 : 12,
+                      1,
+                      branchRow ? colors.ink : colors.ink2,
+                    )}
+                  >
+                    {branchRow
+                      ? scoreText(shownScore, self)
+                      : rtBusy
+                        ? "解析中…"
+                        : rt.paid === false
+                          ? "評価値は出ません"
+                          : !rt.enabled
+                            ? "リアルタイム解析はオフ"
+                            : rt.status === "offline"
+                              ? "通信できないため、評価値は出ません"
+                              : rt.status === "limit"
+                                ? "今月のリアルタイム解析は残り0分"
+                                : "評価値 —"}
+                  </Text>
+                  {comparable?.score ? (
+                    <>
+                      <Text style={font(700, 12, 1.3, colors.ink2)}>
+                        本譜の{comparablePly}手目は
+                      </Text>
+                      <Text style={font(900, 15, 1.3)}>
+                        {scoreText(comparable.score, self)}
+                      </Text>
+                    </>
+                  ) : branchRow && !rtResult ? (
+                    <Text style={font(700, 12, 1.3, colors.ink2)}>
+                      保存した読み筋
+                    </Text>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  {over || (shown && !ply) ? (
+                    <Text style={font(700, 12, 1, colors.ink2)}>
+                      {over ? "終局" : "開始局面"}
+                    </Text>
+                  ) : (
+                    evalHelp
+                  )}
+                  <Text style={font(900, 15, 1.2)}>{evaluationLabel}</Text>
+                  {current?.deep && (
+                    // 幅が足りないときはこの補足から縮め、おすすめの手へのリンクを切らない
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        font(700, 12, 1.5, colors.ink2),
+                        { flexShrink: 1 },
+                      ]}
+                    >
+                      深く読んだ局面
+                    </Text>
+                  )}
+                  <Text style={font(700, 12, 1, colors.ink2)}>
+                    {over
+                      ? ""
+                      : value === null
+                        ? analysis?.attempt
+                          ? needsRetryConfirmation(analysis.attempt)
+                            ? "前回の依頼を確認してください"
+                            : analysis.attempt.job?.status === "queued"
+                              ? "順番が来たら解析します"
+                              : offline
+                                ? "通信が戻ると、続きから再開します"
+                                : "アプリを閉じても解析は続きます"
+                          : "まだ解析していません"
+                        : point?.mark === "好手"
+                          ? "好手！"
+                          : deltaText}
+                  </Text>
+                  {recommendation && (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => {
+                        if (rt.hold) void rtController.stop();
+                        jumpMain(ply - 1);
+                        setCandidateState({ key: "", index: 0 });
+                        if (previous?.deep && previousResult === previous)
+                          setShallowCandidatesAt(ply - 1);
+                      }}
+                    >
+                      <Text style={font(900, 12, 1.2)}>{recommendation} ›</Text>
+                    </Pressable>
+                  )}
+                </>
+              )}
+            </View>
+            <EvalGraph
+              ply={ply}
+              total={total}
+              points={evaluated}
+              sign={self === Color.BLACK ? 1 : -1}
+              phases={phases}
+              labels={own ? ["あなた", "相手"] : ["先手", "後手"]}
+              own={own}
+              branch={
+                branch ? { base: branch.base, at: branch.at, value } : undefined
+              }
+              onPly={jumpMain}
+            />
+          </View>
+        </View>
       </ScrollView>
       {COACH_ENABLED && coachOpen && (
         <CoachSheet
@@ -1197,7 +1201,7 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
                   ]}
                 >
                   <Text style={s.mn}>{i + 1}</Text>
-                  <Text style={font(700, 13.5, 1.2)}>{branchText(i)}</Text>
+                  <Text style={font(900, 15, 1.2)}>{branchText(i)}</Text>
                 </Pressable>
               ))}
             </>
@@ -1221,15 +1225,15 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
                   style={[s.mr, i === ply && { backgroundColor: colors.you }]}
                 >
                   <Text style={s.mn}>{i || ""}</Text>
-                  <Text style={font(700, 13.5, 1.2)}>
+                  <Text style={font(900, 15, 1.2)}>
                     {n ? mainText(n) : "開始局面"}
                   </Text>
-                  <Text style={[font(900, 10, 1.2), { marginLeft: "auto" }]}>
+                  <Text style={[font(900, 11, 1.2), { marginLeft: "auto" }]}>
                     {evaluated[i]?.mark ||
                       (evaluated[i]?.mate ? "詰みあり" : "")}
                   </Text>
                   {score && (
-                    <Text style={font(700, 11, 1.2, colors.ink2)}>
+                    <Text style={font(700, 12.5, 1.2, colors.ink2)}>
                       {scoreText(score, self)}
                     </Text>
                   )}
@@ -1338,116 +1342,91 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
         id={id}
         kif={game.kif}
       />
-    </Screen>
+    </View>
   );
 }
 const s = StyleSheet.create({
-  sp: { flex: 1 },
-  spb: { flexGrow: 1.5, flexShrink: 1, flexBasis: 10, minHeight: 10 },
+  sp: { flexGrow: 1 },
+  // 下の白いシートの角丸の裏まで、舞台の色を敷く
+  stage: { flexGrow: 1, paddingBottom: radius.sheet },
+  panel: {
+    flexGrow: 4,
+    marginTop: -radius.sheet,
+    paddingTop: 12,
+    paddingBottom: 8,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    backgroundColor: colors.bg,
+  },
   hd: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
     paddingHorizontal: 12,
   },
-  wl: {
-    height: 16,
+  shares: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 6,
   },
   jg: {
-    // 高さ16の行からはみ出す分（18.5−16）。上下の余白で高さを作ると Android では文字の行が縮められて切れる
-    height: 18.5,
-    marginVertical: -1.25,
+    height: 30,
+    flexDirection: "row",
+    alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 8,
-    borderWidth: line.thin,
-    borderColor: colors.ink,
+    gap: 5,
+    paddingHorizontal: 13,
     borderRadius: radius.pill,
     backgroundColor: colors.white,
   },
-  nmr: { flexDirection: "row", alignItems: "center", paddingHorizontal: 4 },
+  nmr: { flexDirection: "row", alignItems: "center", paddingHorizontal: 6 },
   id: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    maxWidth: "52%",
-    paddingVertical: 1,
-    borderWidth: line.thin,
-    borderColor: "transparent",
+    gap: 5,
+    maxWidth: "56%",
+    paddingHorizontal: 6,
     borderRadius: radius.pill,
   },
-  av: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    borderWidth: line.thin,
-    borderColor: colors.ink,
-    alignItems: "center",
-    justifyContent: "center",
+  tn: {
+    paddingHorizontal: 6,
+    borderRadius: radius.pill,
+    backgroundColor: colors.mint,
   },
   brl: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 3,
-    height: 19,
+    gap: 4,
+    height: 24,
     marginRight: "auto",
-    paddingLeft: 5,
-    paddingRight: 7,
+    paddingLeft: 7,
+    paddingRight: 10,
     borderWidth: line.thin,
     borderColor: colors.ink,
     borderRadius: radius.pill,
     backgroundColor: colors.coralSoft,
   },
-  ct: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    paddingHorizontal: 12,
-  },
-  now: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-    paddingHorizontal: 6,
-    borderWidth: line.ol,
-    borderColor: colors.ink,
-    borderRadius: radius.pill,
-    backgroundColor: colors.white,
-    boxShadow: shadow.small,
-  },
   gc: {
     flexGrow: 1000,
     flexShrink: 0,
-    flexBasis: 112,
-    marginTop: 5,
-    marginHorizontal: 12,
-    paddingTop: 4,
-    paddingHorizontal: 5,
-    paddingBottom: 1,
-    backgroundColor: colors.white,
-    borderWidth: line.ol,
-    borderColor: colors.ink,
-    borderRadius: radius.card,
-    boxShadow: shadow.card,
+    flexBasis: 136,
+    marginTop: 6,
+    paddingLeft: 10,
+    paddingRight: 8,
   },
   ro: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 5,
+    gap: 7,
+    paddingLeft: 6,
+    paddingRight: 4,
     overflow: "hidden",
   },
   bk: {
-    height: 18.5,
+    height: 21,
     justifyContent: "center",
-    paddingHorizontal: 7,
-    borderWidth: line.thin,
-    borderColor: colors.ink,
+    paddingHorizontal: 9,
     borderRadius: radius.pill,
     backgroundColor: colors.mintSoft,
   },
@@ -1455,12 +1434,14 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    padding: 10,
-    borderRadius: 10,
+    minHeight: 46,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 14,
   },
   mn: {
-    ...font(700, 11, 1.2, colors.ink2),
-    width: 30,
+    ...font(700, 12, 1.2, colors.ink2),
+    width: 32,
     fontVariant: ["tabular-nums"],
   },
   mrh: {

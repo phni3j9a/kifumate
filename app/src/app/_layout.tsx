@@ -10,6 +10,7 @@ import {
 import { SQLiteProvider } from "expo-sqlite";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { DelaGothicOne_400Regular } from "@expo-google-fonts/dela-gothic-one/400Regular";
 import { ZenMaruGothic_500Medium } from "@expo-google-fonts/zen-maru-gothic/500Medium";
 import { ZenMaruGothic_700Bold } from "@expo-google-fonts/zen-maru-gothic/700Bold";
 import { ZenMaruGothic_900Black } from "@expo-google-fonts/zen-maru-gothic/900Black";
@@ -39,6 +40,7 @@ export default function Layout() {
     ZenMaruGothic_500Medium,
     ZenMaruGothic_700Bold,
     ZenMaruGothic_900Black,
+    DelaGothicOne_400Regular,
   });
   useEffect(() => {
     if (loaded || failed) void SplashScreen.hideAsync();

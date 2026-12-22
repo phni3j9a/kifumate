@@ -1,11 +1,14 @@
-import { useLayoutEffect, useState } from "react";
-import { Animated, Easing, StyleSheet, View } from "react-native";
+import { useState } from "react";
+import { StyleSheet, View } from "react-native";
 import Svg, { Line } from "react-native-svg";
-import { colors, line, radius } from "./theme";
+import { SeamFill } from "./territory";
+import { colors } from "./theme";
 import { useReduceMotion } from "./use-reduce-motion";
 
-const easing = Easing.bezier(0.3, 0.9, 0.4, 1);
-
+/**
+ * 対局画面の舞台。画面の上半分をまるごと勝率にして、左から自分の陣地（黄）を塗る。
+ * 形勢が分からないうちは、どちらの色でもない面に縞を出す。
+ */
 export function ChanceBar({
   chance,
   label,
@@ -23,65 +26,26 @@ export function ChanceBar({
     <View
       accessibilityRole="image"
       accessibilityLabel={label}
-      style={[s.track, chance !== null && { backgroundColor: colors.opp }]}
+      pointerEvents="none"
+      style={[
+        StyleSheet.absoluteFill,
+        {
+          overflow: "hidden",
+          backgroundColor: chance === null ? colors.neutral : colors.opp,
+        },
+      ]}
     >
       {chance === null ? (
-        <BarStripes color={colors.barStripe} size={6} />
+        <BarStripes color={colors.neutralStripe} size={14} />
       ) : (
-        <>
-          <Fill
-            key={String(visible)}
-            target={terminal ? chance : Math.max(4, Math.min(96, chance))}
-            animate={visible && !reduce}
-          />
-          <Svg width={2} height="100%" style={s.mid} pointerEvents="none">
-            <Line
-              x1={1}
-              x2={1}
-              y1={0}
-              y2="100%"
-              stroke={colors.ink}
-              strokeOpacity={0.5}
-              strokeWidth={2}
-              strokeDasharray="2 2"
-            />
-          </Svg>
-        </>
+        <SeamFill
+          key={String(visible)}
+          target={terminal ? chance : Math.max(4, Math.min(96, chance))}
+          slant={132}
+          animate={visible && !reduce}
+        />
       )}
     </View>
-  );
-}
-
-function Fill({ target, animate }: { target: number; animate: boolean }) {
-  const [fill] = useState(() => {
-    const value = new Animated.Value(target);
-    return {
-      value,
-      width: value.interpolate({
-        inputRange: [0, 100],
-        outputRange: ["0%", "100%"],
-      }),
-    };
-  });
-  useLayoutEffect(() => {
-    // useNativeDriver を使えない幅のみ。stop() は今の値を保ち、次の timing がそこから始まる。
-    if (!animate) {
-      fill.value.setValue(target);
-      return;
-    }
-    const animation = Animated.timing(fill.value, {
-      toValue: target,
-      duration: 280,
-      easing,
-      useNativeDriver: false,
-    });
-    animation.start();
-    return () => animation.stop();
-  }, [target, animate, fill]);
-  return (
-    <Animated.View style={[s.fill, { width: fill.width }]}>
-      <View style={s.edge} />
-    </Animated.View>
   );
 }
 
@@ -114,24 +78,3 @@ export function BarStripes({ color, size }: { color: string; size: number }) {
     </View>
   );
 }
-
-const s = StyleSheet.create({
-  track: {
-    height: 13,
-    borderWidth: line.ol,
-    borderColor: colors.ink,
-    borderRadius: radius.pill,
-    backgroundColor: colors.white,
-    overflow: "hidden",
-  },
-  fill: { height: "100%", backgroundColor: colors.you, overflow: "hidden" },
-  edge: {
-    position: "absolute",
-    width: 2,
-    right: 0,
-    top: 0,
-    bottom: 0,
-    backgroundColor: colors.ink,
-  },
-  mid: { position: "absolute", left: "50%", marginLeft: -1, top: 0, bottom: 0 },
-});

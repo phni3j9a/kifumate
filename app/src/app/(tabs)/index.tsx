@@ -1,7 +1,6 @@
 import { randomUUID } from "expo-crypto";
 import { addSampleGame } from "../../storage/sample";
 import {
-  GameTags,
   TagFilterGroups,
   dimensionLabels,
 } from "../../components/classification-tags";
@@ -36,15 +35,21 @@ import {
   useScrollToTop,
 } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { GameCard } from "../../components/game-card";
 import { Icon } from "../../components/icons";
 import { KifHelpLink } from "../../components/kif-help";
 import { Sheet, toast } from "../../components/overlay";
+import { Body, EmptyStage } from "../../components/stage";
+import { TAB_SPACE } from "../../components/tab-bar";
+import { Territory } from "../../components/territory";
 import { colors, font, line, radius, shadow } from "../../components/theme";
 import {
   AppBar,
   Button,
   Chip,
   EmptyState,
+  MascotImage,
   Problem,
   PageHeader,
   RoundButton,
@@ -52,15 +57,9 @@ import {
   TextButton,
   Underlined,
 } from "../../components/ui";
-import { dateParts, dateShort } from "../../core/format";
+import { dateParts } from "../../core/format";
 import { useAnalysis } from "../../analysis/provider";
-import {
-  deepProgress,
-  needsRetryConfirmation,
-  partialSaved,
-} from "../../analysis/types";
-import { cp, preferredResult } from "../../analysis/display";
-import Svg, { Path } from "react-native-svg";
+import { partialSaved } from "../../analysis/types";
 import {
   listGameSummaries,
   toggleFavorite,
@@ -105,12 +104,6 @@ const groups = [
     ],
   ],
 ] as const;
-const stamps = {
-  win: ["勝", "勝ち", colors.you],
-  loss: ["負", "負け", colors.opp],
-  draw: ["分", "引き分け", colors.white],
-  unknown: ["？", "結果は不明", "transparent"],
-} as const;
 const emptyQuick: Record<Quick, string> = {
   all: "条件に合う棋譜がありません",
   favorite: "お気に入りの棋譜はまだありません",
@@ -139,6 +132,7 @@ export default function Games({ drilldown = false }: { drilldown?: boolean }) {
   const { revision } = useClassifications();
   const db = useSQLiteContext();
   const { records, offline, quota, controller } = useAnalysis();
+  const insets = useSafeAreaInsets();
   const list = useRef<FlatList<Game>>(null);
   useScrollToTop(list);
   const [games, setGames] = useState<Game[] | null>(null),
@@ -214,42 +208,39 @@ export default function Games({ drilldown = false }: { drilldown?: boolean }) {
     return (
       <Screen>
         <AppBar title="棋譜" />
+        <Body />
       </Screen>
     );
   if (!games.length)
     return (
-      <Screen>
-        <AppBar title="棋譜" />
-        <EmptyState
-          image="sys-empty"
-          title="まだ棋譜がありません"
-          detail="指した将棋のKIFを取り込むと、ここに並びます。解析して、振り返りを始めましょう。"
+      <EmptyStage
+        bar="棋譜"
+        image="sys-empty"
+        title="まだ棋譜がありません"
+        detail="指した将棋のKIFを取り込むと、ここに並びます。解析して、振り返りを始めましょう。"
+      >
+        <Button
+          kind="pri"
+          icon="plus"
+          style={{ marginTop: 10 }}
+          onPress={() => router.push("/import")}
         >
-          <Button
-            kind="pri"
-            icon="plus"
-            style={{ marginTop: 10 }}
-            onPress={() => router.push("/import")}
-          >
-            棋譜を取り込む
-          </Button>
-          <TextButton
-            onPress={() => {
-              void addSampleGame(db, randomUUID)
-                .then(async (id) => {
-                  await controller.init();
-                  router.push(`/game/${id}`);
-                })
-                .catch(() => toast("見本の対局を開けませんでした"));
-            }}
-          >
-            見本の対局で試してみる
-          </TextButton>
-          <View style={{ marginTop: 2 }}>
-            <KifHelpLink />
-          </View>
-        </EmptyState>
-      </Screen>
+          棋譜を取り込む
+        </Button>
+        <TextButton
+          onPress={() => {
+            void addSampleGame(db, randomUUID)
+              .then(async (id) => {
+                await controller.init();
+                router.push(`/game/${id}`);
+              })
+              .catch(() => toast("見本の対局を開けませんでした"));
+          }}
+        >
+          見本の対局で試してみる
+        </TextButton>
+        <KifHelpLink />
+      </EmptyStage>
     );
   const q = query.normalize("NFKC").trim().toLowerCase();
   const visible = games.filter((g) => {
@@ -304,331 +295,197 @@ export default function Games({ drilldown = false }: { drilldown?: boolean }) {
   ].filter(Boolean);
   const total = tallyStats(visible);
   const tally = total.n ? `（${winLoss(total)}）` : "";
+  // 見出しの面も陣地にする。自分の対局の、勝ちと負けの割合で左右を分ける
+  const all = tallyStats(games);
+  const share = all.w + all.l ? (100 * all.w) / (all.w + all.l) : 100;
+  // 絞り込みも検索もしていないときだけ、いちばん新しい対局を大きく見せる
+  const featured =
+    !drilldown && quick === "all" && !parts.length && visible.length > 0;
   return (
-    <Screen>
-      {drilldown ? (
-        <>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <Territory
+        share={drilldown ? 100 : share}
+        from={drilldown ? 100 : 50}
+        slant={64}
+        style={[s.stage, { paddingTop: insets.top }]}
+      >
+        {drilldown ? (
           <PageHeader
             title={params.title || "対局の一覧"}
             subtitle={`${params.dim ? dimensionLabels[params.dim] : "自分の対局"}・${visible.length}局 ${winLoss(tallyStats(visible))}`}
           />
-        </>
-      ) : (
-        <AppBar title="棋譜" note={`${games.length}局`}>
-          {quota && !quota.paid && (
+        ) : (
+          <AppBar title="棋譜" note={`${games.length}局`}>
+            {quota && !quota.paid && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`今週の解析 あと${quota.totalRemaining}局`}
+                onPress={() => router.push("/plan")}
+                style={({ pressed }) => [s.upl, pressed && s.down]}
+              >
+                <Text style={font(700, 12, 1.2)}>今週の解析</Text>
+                <Text style={font(900, 13, 1.2)}>
+                  あと{quota.totalRemaining}局
+                </Text>
+              </Pressable>
+            )}
+            {!searching && (
+              <RoundButton
+                icon="search"
+                label="検索"
+                onPress={() => setSearching(true)}
+              />
+            )}
+          </AppBar>
+        )}
+        {offline && (
+          <Text
+            style={[
+              font(700, 12, 1.5),
+              { paddingHorizontal: 18, paddingBottom: 8 },
+            ]}
+          >
+            オフラインです。保存済みの棋譜と解析結果は見られます。
+          </Text>
+        )}
+        {searching && (
+          <View style={s.sf}>
+            <Icon name="search" size={18} strokeWidth={2.4} />
+            <TextInput
+              autoFocus
+              accessibilityLabel="棋譜を検索"
+              placeholder="対局者名・戦法・囲い・日付"
+              placeholderTextColor={colors.ink2}
+              value={query}
+              onChangeText={setQuery}
+              inputMode="search"
+              returnKeyType="search"
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={s.sfInput}
+            />
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`今週の解析 あと${quota.totalRemaining}局`}
-              onPress={() => router.push("/plan")}
-              style={s.upl}
+              accessibilityLabel="検索を閉じる"
+              onPress={() => {
+                setSearching(false);
+                setQuery("");
+              }}
+              style={s.sfClose}
             >
-              <Text style={font(700, 11)}>今週の解析</Text>
-              <Text style={font(900, 11)}>あと{quota.totalRemaining}局</Text>
-              <Icon name="next" size={11} strokeWidth={2.6} />
+              <Icon name="x" size={17} strokeWidth={2.4} />
             </Pressable>
-          )}
-          {!searching && (
-            <RoundButton
-              icon="search"
-              label="検索"
-              onPress={() => setSearching(true)}
-            />
-          )}
-        </AppBar>
-      )}
-      {offline && (
-        <Text
-          style={[
-            font(700, 11, 1.5, colors.ink2),
-            { paddingHorizontal: 14, paddingVertical: 5 },
-          ]}
-        >
-          オフラインです。保存済みの棋譜と解析結果は見られます。
-        </Text>
-      )}
-      {searching && (
-        <View style={s.sf}>
-          <Icon name="search" size={16} strokeWidth={2.2} />
-          <TextInput
-            autoFocus
-            accessibilityLabel="棋譜を検索"
-            placeholder="対局者名・戦法・囲い・日付"
-            placeholderTextColor="rgba(86,91,133,0.65)"
-            value={query}
-            onChangeText={setQuery}
-            inputMode="search"
-            returnKeyType="search"
-            autoCapitalize="none"
-            autoCorrect={false}
-            style={s.sfInput}
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="検索を閉じる"
-            onPress={() => {
-              setSearching(false);
-              setQuery("");
-            }}
-            style={s.sfClose}
-          >
-            <Icon name="x" size={16} strokeWidth={2.2} />
-          </Pressable>
-        </View>
-      )}
-      {!drilldown && (
-        <View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            accessibilityLabel="絞り込み"
-            contentContainerStyle={s.chs}
-          >
-            <Chip
-              raised
-              icon="filter"
-              label="絞り込み"
-              count={active}
-              onPress={() => setSheet(true)}
-            />
-            {quicks.map(([value, label]) => (
+          </View>
+        )}
+        {!drilldown && (
+          <View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              accessibilityLabel="絞り込み"
+              contentContainerStyle={s.chs}
+            >
               <Chip
-                key={value}
-                label={label}
-                selected={quick === value}
-                onPress={() => {
-                  listTop();
-                  setQuick(value);
-                }}
+                raised
+                icon="filter"
+                label="絞り込み"
+                count={active}
+                onPress={() => setSheet(true)}
               />
-            ))}
-          </ScrollView>
-        </View>
-      )}
-      {!drilldown && parts.length > 0 && (
-        <View style={s.fsum}>
-          <Text style={[font(700, 11, 1.4), { flex: 1 }]}>
-            {parts.join("・")}　{visible.length}局{tally}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={clear}
-            hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-            style={{ paddingVertical: 7, paddingHorizontal: 8 }}
-          >
-            <Underlined>解除</Underlined>
-          </Pressable>
-        </View>
-      )}
-      <FlatList
-        ref={list}
-        data={visible}
-        keyExtractor={(g) => g.id}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={s.gl}
-        ListEmptyComponent={
-          <EmptyState
-            small
-            image="sys-noresults"
-            title={
-              query.trim()
-                ? `「${query.trim()}」に合う棋譜がありません`
-                : active
-                  ? "条件に合う棋譜がありません"
-                  : emptyQuick[quick]
-            }
-          >
-            {!drilldown && (
-              <Button size="sm" style={{ marginTop: 10 }} onPress={clear}>
-                すべての棋譜を表示
-              </Button>
-            )}
-          </EmptyState>
-        }
-        renderItem={({ item: g, index }) => {
-          const deep = deepProgress(records[g.id]?.attempt?.job);
-          const deepLabel =
-            deep && !offline ? `深読み中 ${deep.done}/${deep.total}` : "";
-          const month = monthOf(g);
-          const stamp = g.self_side ? stamps[g.result] : null;
-          return (
-            <>
-              {(index === 0 || monthOf(visible[index - 1]!) !== month) && (
-                <Text
-                  accessibilityRole="header"
-                  style={[s.mh, index === 0 && { marginTop: 2 }]}
-                >
-                  {month}
-                </Text>
-              )}
-              {/* お気に入りの星はカードの上に重ねる（ボタンの中にボタンを入れない） */}
-              <View style={{ marginBottom: 9 }}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${g.black} 対 ${g.white}、${g.plies}手を開く${deepLabel ? `、${deepLabel}` : ""}`}
-                  onPress={() => router.push(`/game/${g.id}`)}
-                  style={({ pressed }) => [
-                    s.gcd,
-                    pressed && {
-                      transform: [{ translateY: 2 }],
-                      boxShadow: shadow.pressed,
-                    },
-                  ]}
-                >
-                  <View
-                    accessibilityRole="image"
-                    accessibilityLabel={stamp ? stamp[1] : "自分以外の対局"}
-                    style={[
-                      s.rs,
-                      { backgroundColor: stamp ? stamp[2] : "transparent" },
-                      // Android は破線の指定を外しても実線に戻らないので、どちらも書く
-                      {
-                        borderStyle:
-                          !stamp || g.result === "unknown" ? "dashed" : "solid",
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={font(
-                        900,
-                        17,
-                        1,
-                        !stamp || g.result === "unknown"
-                          ? colors.ink2
-                          : colors.ink,
-                      )}
-                    >
-                      {stamp ? stamp[0] : "他"}
-                    </Text>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <View style={s.g1}>
-                      <Text
-                        numberOfLines={1}
-                        style={[font(900, 14.5, 1.3), { flexShrink: 1 }]}
-                      >
-                        {g.self_side === "black"
-                          ? g.white
-                          : g.self_side === "white"
-                            ? g.black
-                            : `${g.black} 対 ${g.white}`}
-                      </Text>
-                      <Text style={font(700, 11, 1, colors.ink2)}>
-                        {g.is_sample
-                          ? "サンプル"
-                          : g.self_side
-                            ? `あなたは${g.self_side === "black" ? "☗先手" : "☖後手"}`
-                            : "自分以外の対局"}
-                      </Text>
-                    </View>
-                    <View style={s.tg}>
-                      <GameTags game={g} />
-                    </View>
-                    <Text style={font(500, 11, 1.2, colors.ink2)}>
-                      {dateShort(g.played_at)}・{g.plies}手
-                      {partialSaved(records[g.id]?.saved)
-                        ? "　途中まで解析"
-                        : records[g.id]?.saved?.mode === "precise"
-                          ? "　精密解析"
-                          : ""}
-                    </Text>
-                  </View>
-                  <View style={s.gx}>
-                    {records[g.id]?.attempt ? (
-                      <View
-                        style={[
-                          s.nopill,
-                          {
-                            backgroundColor: colors.mintSoft,
-                            borderStyle: "solid",
-                          },
-                        ]}
-                      >
-                        <Text style={font(900, 10.5)}>
-                          {needsRetryConfirmation(records[g.id]?.attempt)
-                            ? "要確認"
-                            : offline
-                              ? "中断中"
-                              : records[g.id]!.attempt!.job?.status === "queued"
-                                ? "解析待ち"
-                                : deepLabel ||
-                                  `解析中 ${Math.max(0, (records[g.id]!.attempt!.job?.next || 0) - 1)}/${g.plies}`}
-                        </Text>
-                      </View>
-                    ) : records[g.id]?.saved ? (
-                      <View
-                        accessibilityLabel={
-                          partialSaved(records[g.id]?.saved)
-                            ? "途中まで解析"
-                            : records[g.id]!.saved!.mode === "precise"
-                              ? "精密解析済み"
-                              : "解析済み"
-                        }
-                      >
-                        <Svg width={62} height={28}>
-                          <Path
-                            d={records[g.id]!.saved!.results.reduce(
-                              (d, r, i) => {
-                                const v = cp(preferredResult(r)?.score);
-                                return v === null
-                                  ? d
-                                  : `${d}${i ? "L" : "M"}${1 + (60 * i) / Math.max(1, g.plies)} ${14 - (12 * Math.max(-3000, Math.min(3000, v)) * (g.self_side === "white" ? -1 : 1)) / 3000}`;
-                              },
-                              "",
-                            )}
-                            stroke={colors.ink}
-                            strokeWidth={1.5}
-                            fill="none"
-                          />
-                        </Svg>
-                      </View>
-                    ) : (
-                      <View style={s.nopill}>
-                        <Text style={font(700, 11, 1, colors.ink2)}>
-                          未解析
-                        </Text>
-                      </View>
-                    )}
-                    <View style={s.fv} />
-                  </View>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    g.favorite ? "お気に入りから外す" : "お気に入りに入れる"
-                  }
-                  aria-selected={!!g.favorite}
-                  onPress={() => void favorite(g)}
-                  hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                  style={[s.fv, s.fvOn]}
-                >
-                  <Icon
-                    name="star"
-                    size={17}
-                    strokeWidth={2}
-                    color={g.favorite ? colors.ink : colors.dash}
-                    fill={g.favorite ? colors.you : "none"}
-                  />
-                </Pressable>
-              </View>
-            </>
-          );
-        }}
-      />
-      {!drilldown && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="取り込む"
-          onPress={() => router.push("/import")}
-          style={({ pressed }) => [
-            s.fab,
-            pressed && { transform: [{ translateY: 3 }], boxShadow: "none" },
+              {quicks.map(([value, label]) => (
+                <Chip
+                  key={value}
+                  onColor
+                  label={label}
+                  selected={quick === value}
+                  onPress={() => {
+                    listTop();
+                    setQuick(value);
+                  }}
+                />
+              ))}
+            </ScrollView>
+          </View>
+        )}
+        {!drilldown && parts.length > 0 && (
+          <View style={s.fsum}>
+            <Text style={[font(700, 12.5, 1.4), { flex: 1 }]}>
+              {parts.join("・")}　{visible.length}局{tally}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={clear}
+              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+              style={{ paddingVertical: 7, paddingHorizontal: 8 }}
+            >
+              <Underlined>解除</Underlined>
+            </Pressable>
+          </View>
+        )}
+      </Territory>
+      <Body style={s.sheet}>
+        <FlatList
+          ref={list}
+          data={visible}
+          keyExtractor={(g) => g.id}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[
+            s.gl,
+            { paddingBottom: insets.bottom + (drilldown ? 24 : TAB_SPACE) },
           ]}
-        >
-          <Icon name="plus" size={18} strokeWidth={2.8} />
-          <Text style={font(900, 14)}>取り込む</Text>
-        </Pressable>
-      )}
+          ListEmptyComponent={
+            <EmptyState
+              small
+              image="sys-noresults"
+              title={
+                query.trim()
+                  ? `「${query.trim()}」に合う棋譜がありません`
+                  : active
+                    ? "条件に合う棋譜がありません"
+                    : emptyQuick[quick]
+              }
+            >
+              {!drilldown && (
+                <Button size="sm" style={{ marginTop: 10 }} onPress={clear}>
+                  すべての棋譜を表示
+                </Button>
+              )}
+            </EmptyState>
+          }
+          renderItem={({ item: g, index }) => {
+            const month = monthOf(g);
+            const hero = featured && index === 0;
+            return (
+              <>
+                {(index === 0 || monthOf(visible[index - 1]!) !== month) && (
+                  <Text
+                    accessibilityRole="header"
+                    style={[s.mh, index === 0 && { marginTop: hero ? 14 : 4 }]}
+                  >
+                    {month}
+                  </Text>
+                )}
+                <View style={{ marginBottom: hero ? 12 : 8 }}>
+                  <GameCard
+                    game={g}
+                    hero={hero}
+                    analysis={records[g.id]}
+                    offline={offline}
+                    onOpen={() => router.push(`/game/${g.id}`)}
+                    onFavorite={() => void favorite(g)}
+                  />
+                  {hero && (
+                    <View pointerEvents="none" style={s.peek}>
+                      <MascotImage name="peek" height={64} />
+                    </View>
+                  )}
+                </View>
+              </>
+            );
+          }}
+        />
+      </Body>
       <Sheet
         height="70%"
         visible={sheet}
@@ -651,7 +508,7 @@ export default function Games({ drilldown = false }: { drilldown?: boolean }) {
           <View key={key}>
             <Text
               accessibilityRole="header"
-              style={[s.fgrp, i === 0 && { marginTop: 2 }]}
+              style={[s.fgrp, i === 0 && { marginTop: 4 }]}
             >
               {label}
             </Text>
@@ -673,18 +530,20 @@ export default function Games({ drilldown = false }: { drilldown?: boolean }) {
           onChange={changeFilter}
         />
       </Sheet>
-    </Screen>
+    </View>
   );
 }
 const s = StyleSheet.create({
+  stage: { paddingBottom: radius.sheet },
+  sheet: { marginTop: -radius.sheet },
+  down: { transform: [{ translateY: 2 }], boxShadow: "none" },
   upl: {
-    height: 28,
+    height: 38,
     flexDirection: "row",
     alignItems: "center",
-    columnGap: 4,
-    paddingLeft: 11,
-    paddingRight: 9,
-    borderWidth: line.thin,
+    columnGap: 5,
+    paddingHorizontal: 13,
+    borderWidth: line.ol,
     borderColor: colors.ink,
     borderRadius: radius.pill,
     backgroundColor: colors.white,
@@ -694,11 +553,11 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    height: 40,
-    marginHorizontal: 12,
-    marginBottom: 8,
-    paddingLeft: 12,
-    paddingRight: 6,
+    height: 48,
+    marginHorizontal: 14,
+    marginBottom: 10,
+    paddingLeft: 16,
+    paddingRight: 8,
     borderWidth: line.ol,
     borderColor: colors.ink,
     borderRadius: radius.pill,
@@ -716,117 +575,38 @@ const s = StyleSheet.create({
     outlineStyle: "solid", // Web: auto のままだと幅0でも既定のフォーカス枠が出る
   },
   sfClose: {
-    width: 28,
-    height: 28,
+    width: 34,
+    height: 34,
     alignItems: "center",
     justifyContent: "center",
   },
-  chs: { gap: 6, paddingTop: 2, paddingHorizontal: 12, paddingBottom: 8 },
+  chs: { gap: 7, paddingTop: 2, paddingHorizontal: 14, paddingBottom: 14 },
   fsum: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    marginHorizontal: 12,
-    marginBottom: 6,
-    paddingVertical: 5,
-    paddingLeft: 12,
-    paddingRight: 6,
-    borderWidth: line.thin,
-    borderStyle: "dashed",
-    borderColor: colors.dash,
-    borderRadius: 12,
-  },
-  gl: { paddingTop: 9, paddingHorizontal: 12, paddingBottom: 78 },
-  mh: {
-    ...font(900, 11, 1, colors.ink2),
-    letterSpacing: 0.66,
-    marginTop: 1, // 直前のカードの下余白9と合わせ、モックの段落間10にする
-    marginHorizontal: 4,
-    marginBottom: 6,
-  },
-  gcd: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 8,
-    paddingLeft: 10,
+    marginHorizontal: 14,
+    marginBottom: 12,
+    paddingVertical: 4,
+    paddingLeft: 16,
     paddingRight: 8,
-    backgroundColor: colors.white,
-    borderWidth: line.ol,
-    borderColor: colors.ink,
-    borderRadius: radius.card,
-    boxShadow: shadow.card,
+    borderRadius: radius.field,
+    backgroundColor: colors.veil,
   },
-  rs: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: line.ol,
-    borderColor: colors.ink,
-    alignItems: "center",
-    justifyContent: "center",
+  gl: { paddingTop: 12, paddingHorizontal: 12 },
+  mh: {
+    ...font("display", 16, 1.3),
+    marginTop: 18,
+    marginHorizontal: 8,
+    marginBottom: 9,
   },
-  g1: { flexDirection: "row", alignItems: "center", gap: 6 },
-  tg: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    columnGap: 4,
-    rowGap: 3,
-    marginVertical: 4,
-  },
-  gx: {
-    alignSelf: "stretch",
-    alignItems: "flex-end",
-    justifyContent: "space-between",
-    gap: 3,
-  },
-  nopill: {
-    height: 22,
-    justifyContent: "center",
-    paddingHorizontal: 8,
-    borderWidth: line.thin,
-    borderStyle: "dashed",
-    borderColor: "rgba(36,40,70,0.5)",
-    borderRadius: radius.pill,
-  },
-  fv: {
-    width: 28,
-    height: 26,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: -2,
-    marginBottom: -3,
-  },
-  // カードの枠＋内側の余白から、上の負の余白（-2, -3）を引いた位置
-  fvOn: {
-    position: "absolute",
-    right: line.ol + 8 - 2,
-    bottom: line.ol + 8 - 3,
-    marginRight: 0,
-    marginBottom: 0,
-  },
-  fab: {
-    position: "absolute",
-    right: 14,
-    bottom: 12,
-    height: 48,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingLeft: 14,
-    paddingRight: 18,
-    borderWidth: line.ol,
-    borderColor: colors.ink,
-    borderRadius: radius.pill,
-    backgroundColor: colors.mint,
-    boxShadow: shadow.card,
-  },
+  // いちばん新しい対局のふちに手をかけて、のぞいている
+  peek: { position: "absolute", top: -53, right: 58 },
   fgrp: {
-    ...font(900, 12, 1.3),
-    marginTop: 14,
-    marginHorizontal: 2,
-    marginBottom: 7,
+    ...font(900, 14, 1.3),
+    marginTop: 20,
+    marginHorizontal: 4,
+    marginBottom: 9,
   },
-  // モックでは直前の .opt の 12px と .fgrp の 14px が相殺される。
-  opt: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  opt: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
 });

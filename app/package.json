@@ -17,6 +17,7 @@
     "build:android": "bash scripts/build-android-release.sh"
   },
   "dependencies": {
+    "@expo-google-fonts/dela-gothic-one": "^0.4.1",
     "@expo-google-fonts/zen-maru-gothic": "^0.4.2",
     "@expo/vector-icons": "^15.0.2",
     "encoding-japanese": "^2.5.0",

@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import Svg, { Circle, Path } from "react-native-svg";
+import Svg, { Path } from "react-native-svg";
 import { Color } from "tsshogi";
 import { useAnalysis } from "../analysis/provider";
 import { cp, percent, scoreText, type CandidateRow } from "../analysis/display";
@@ -28,7 +28,8 @@ export const redoPrecise = (start: (mode: Mode) => void) =>
     ok: "精密解析する",
     onOk: () => start("precise"),
   });
-export function ChancePie({
+/** この手を指したときの勝率。舞台と同じ、斜めに分けた陣地の札 */
+function ChanceTile({
   score,
   self,
   u = 0,
@@ -40,38 +41,23 @@ export function ChancePie({
   const value = cp(score);
   if (value === null) return null;
   const pct = percent((self === Color.BLACK ? 1 : -1) * value),
-    size = 43 + u * 0.7,
-    center = size / 2,
-    r = center - 1;
-  const angle = (pct / 100) * 2 * Math.PI,
-    x = center + r * Math.sin(angle),
-    y = center - r * Math.cos(angle);
-  const wedge = `M${center} ${center}L${center} ${center - r}A${r} ${r} 0 ${pct > 50 ? 1 : 0} 1 ${x} ${y}Z`;
+    height = 50 + u * 0.8,
+    width = height + 16,
+    slant = 20,
+    bottom = (pct / 100) * (width + slant);
   return (
     <View
       accessibilityLabel={`勝率 ${pct}%`}
-      style={{
-        width: size,
-        height: size,
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 2,
-      }}
+      style={[s.tile, { width, height }]}
     >
-      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
-        <Circle cx={center} cy={center} r={r} fill={colors.opp} />
-        <Path d={wedge} fill={colors.you} />
-        <Circle
-          cx={center}
-          cy={center}
-          r={r}
-          stroke={colors.ink}
-          strokeWidth={2}
-          fill="none"
+      <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
+        <Path
+          d={`M0 0H${Math.max(0, bottom - slant)}L${bottom} ${height}H0Z`}
+          fill={colors.you}
         />
       </Svg>
-      <Text style={font(900, 14)}>{pct}%</Text>
-      <Text style={font(700, 9.5, 1, colors.ink2)}>勝率</Text>
+      <Text style={font(700, 10.5, 1.2)}>勝率</Text>
+      <Text style={font("display", 19, 1.15)}>{pct}%</Text>
     </View>
   );
 }
@@ -159,29 +145,24 @@ export function AnalysisPanel({
       key={label}
       accessibilityRole={onPress ? "button" : undefined}
       onPress={onPress}
-      style={[
+      hitSlop={{ top: 5, bottom: 5, left: 2, right: 2 }}
+      style={({ pressed }) => [
         s.tab,
-        {
-          height: (on ? 27 : 24) + u * 0.25,
-          backgroundColor: locked
-            ? "transparent"
-            : on
-              ? colors.white
-              : colors.sand,
-          borderBottomColor: on ? colors.white : colors.ink,
-          ...(locked
-            ? {
-                borderStyle: "dashed" as const,
-                borderWidth: line.thin,
-                borderColor: colors.dash,
-              }
-            : {}),
-        },
+        { height: 28 + u * 0.4 },
+        on && !locked && { backgroundColor: colors.ink },
+        pressed && !!onPress && { opacity: 0.6 },
       ]}
     >
-      {locked && <Icon name="lock" size={10} />}
+      {locked && (
+        <Icon name="lock" size={12} strokeWidth={2.2} color={colors.ink2} />
+      )}
       <Text
-        style={font(locked ? 700 : 900, 11, 1, on ? colors.ink : colors.ink2)}
+        style={font(
+          locked ? 700 : 900,
+          12.5,
+          1.2,
+          locked ? colors.ink2 : on ? colors.white : colors.ink,
+        )}
       >
         {label}
       </Text>
@@ -367,8 +348,8 @@ export function AnalysisPanel({
     );
   }
   return (
-    <View style={{ marginHorizontal: 12 }}>
-      <View style={[s.tabs, { minHeight: 29 + u * 0.25 }]}>
+    <View style={{ marginHorizontal: 14 }}>
+      <View style={s.tabs}>
         {branch ? (
           <>
             {tab(row?.move ? row.label : "分岐")}
@@ -407,41 +388,21 @@ export function AnalysisPanel({
             accessibilityRole="button"
             accessibilityLabel="AIに聞く"
             onPress={onCoach}
+            hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
             style={({ pressed }) => [
-              {
-                marginLeft: "auto",
-                height: 25,
-                marginBottom: 4,
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 4,
-                paddingLeft: 7,
-                paddingRight: 10,
-                borderWidth: line.ol,
-                borderColor: colors.ink,
-                borderRadius: radius.pill,
-                backgroundColor: quota?.paid ? colors.mint : colors.white,
-                boxShadow: shadow.small,
-              },
+              s.ai,
+              { height: 28 + u * 0.4 },
+              !!quota?.paid && { backgroundColor: colors.mint },
               pressed && { transform: [{ translateY: 2 }], boxShadow: "none" },
             ]}
           >
-            <Icon name="spark" size={14} />
-            <Text style={font(900, 11)}>AIに聞く</Text>
+            <Icon name="spark" size={15} strokeWidth={2.2} />
+            <Text style={font(900, 12.5, 1.2)}>AIに聞く</Text>
             {!quota?.paid && <Icon name="lock" size={12} />}
           </Pressable>
         )}
       </View>
-      <View
-        style={[
-          s.card,
-          {
-            minHeight: 54 + u * 1.4,
-            paddingTop: 3 + u * 0.2,
-            paddingBottom: 5 + u * 0.2,
-          },
-        ]}
-      >
+      <View style={[s.card, { minHeight: 56 + u * 1.2 }]}>
         <View
           style={{
             flex: 1,
@@ -454,13 +415,9 @@ export function AnalysisPanel({
             <Text
               numberOfLines={1}
               style={[
-                font(
-                  900,
-                  row && (!t || branch) && row.move
-                    ? 21 + u * 0.25
-                    : 15.5 + u * 0.15,
-                  1.25,
-                ),
+                row && (!t || branch) && row.move
+                  ? font("display", 24 + u * 0.3, 1.25)
+                  : font(900, 17 + u * 0.15, 1.3),
                 { flexShrink: 1 },
               ]}
             >
@@ -469,7 +426,7 @@ export function AnalysisPanel({
             {branch && realtimeBusy && <WaitingDots />}
             {running && (!deep || offline) && (
               <Text
-                style={font(700, offline ? 9 : 10, 1.3, colors.ink2)}
+                style={font(700, offline ? 11 : 12.5, 1.3, colors.ink2)}
                 numberOfLines={1}
               >
                 {sub}
@@ -480,7 +437,7 @@ export function AnalysisPanel({
             )}
             {(!t || branch) && row?.game && row.label !== "本譜" && (
               <View style={s.mainBadge}>
-                <Text style={font(900, 9.5, 1.1)}>本譜</Text>
+                <Text style={font(900, 11, 1.2)}>本譜</Text>
               </View>
             )}
           </View>
@@ -490,10 +447,7 @@ export function AnalysisPanel({
             >
               <Text
                 numberOfLines={1}
-                style={[
-                  font(500, 11.5 + u * 0.06, 1.45, colors.ink2),
-                  { flex: 1 },
-                ]}
+                style={[font(500, 12.5, 1.45, colors.ink2), { flex: 1 }]}
               >
                 {(row.reading || row.pv).slice(1).join(" ") || "　"}
               </Text>
@@ -505,10 +459,16 @@ export function AnalysisPanel({
                   }
                   onPress={() => onTry(row)}
                   hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
-                  style={s.try}
+                  style={({ pressed }) => [
+                    s.try,
+                    pressed && {
+                      transform: [{ translateY: 2 }],
+                      boxShadow: "none",
+                    },
+                  ]}
                 >
-                  <Icon name="play" size={10} />
-                  <Text style={font(900, 10.5)}>
+                  <Icon name="play" size={12} fill={colors.ink} />
+                  <Text style={font(900, 12, 1.2)}>
                     {branch || row.game ? "次の手" : "試す"}
                   </Text>
                 </Pressable>
@@ -523,21 +483,21 @@ export function AnalysisPanel({
             >
               <Text
                 numberOfLines={running && offline ? 2 : 1}
-                style={font(500, 11.5 + u * 0.06, 1.45, colors.ink2)}
+                style={font(500, 12.5, 1.45, colors.ink2)}
               >
                 {sub}
               </Text>
             </Pressable>
           )}
           {branch && realtimeResult && (
-            <Text style={font(700, 10.5, 1.3, colors.ink2)}>
+            <Text style={font(700, 12, 1.3, colors.ink2)}>
               {`リアルタイム解析${depthLabel}${paused ? "・休止中" : searchingLabel ? `・${searchingLabel}` : ""}`}
             </Text>
           )}
           {running && deep && !offline && (
             <Text
               accessibilityLiveRegion="polite"
-              style={font(700, 10.5, 1.3, colors.ink2)}
+              style={font(700, 12, 1.3, colors.ink2)}
             >
               {`勝負所を深く読んでいます（${deep.done}/${deep.total}）`}
             </Text>
@@ -553,37 +513,31 @@ export function AnalysisPanel({
                 }}
               >
                 {offline && <BarStripes size={5} color={colors.pausedStripe} />}
-                <View style={s.progressEdge} />
               </View>
             </View>
           )}
         </View>
         {row && (!t || branch) ? (
-          <ChancePie score={row.score} self={self} u={u} />
+          <ChanceTile score={row.score} self={self} u={u} />
         ) : (
           action
         )}
       </View>
       {!branch && realtime?.hold && (!monthlyLimit || realtimeResult) && (
-        <View
-          style={[
-            s.card,
-            { marginTop: 8, minHeight: 54 + u * 1.4, paddingVertical: 6 },
-          ]}
-        >
+        <View style={[s.card, s.live]}>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={font(900, 12.5, 1.4)}>
+            <Text style={font(900, 13, 1.4)}>
               {realtimeResult
                 ? `深く読んだ結果${depthLabel}`
                 : "リアルタイム解析"}
             </Text>
             {realtimeResult && (
-              <Text numberOfLines={1} style={font(900, 15.5, 1.4)}>
+              <Text numberOfLines={1} style={font(900, 17, 1.4)}>
                 {realtimeRow?.text || "読み筋はここまで"}　
                 {scoreText(realtimeResult.score, self)}
               </Text>
             )}
-            <Text numberOfLines={1} style={font(700, 11.5, 1.45, colors.ink2)}>
+            <Text numberOfLines={1} style={font(700, 12.5, 1.45, colors.ink2)}>
               {paused
                 ? "休止中"
                 : realtime.status === "offline"
@@ -614,12 +568,7 @@ export function AnalysisPanel({
         </View>
       )}
       {monthlyLimit && (row || !branch) && (
-        <View
-          style={[
-            s.card,
-            { marginTop: 8, minHeight: 54 + u * 1.4, paddingVertical: 6 },
-          ]}
-        >
+        <View style={[s.card, s.live]}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="更新日"
@@ -627,10 +576,8 @@ export function AnalysisPanel({
             onPress={showReset}
             style={{ flex: 1 }}
           >
-            <Text style={font(900, 15.5 + u * 0.15, 1.25)}>{limitTitle}</Text>
-            <Text style={font(500, 11.5 + u * 0.06, 1.45, colors.ink2)}>
-              {limitSub}
-            </Text>
+            <Text style={font(900, 16, 1.3)}>{limitTitle}</Text>
+            <Text style={font(500, 12.5, 1.45, colors.ink2)}>{limitSub}</Text>
           </Pressable>
         </View>
       )}
@@ -638,81 +585,83 @@ export function AnalysisPanel({
   );
 }
 const s = StyleSheet.create({
-  tabs: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: 4,
-    paddingLeft: 16,
-    paddingRight: 1,
-    marginBottom: -2,
-    zIndex: 1,
-  },
+  tabs: { flexDirection: "row", alignItems: "center", gap: 5 },
   tab: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 3,
-    paddingHorizontal: 10,
+    gap: 4,
+    paddingHorizontal: 12,
+    borderRadius: radius.pill,
+    backgroundColor: colors.well,
+  },
+  ai: {
+    marginLeft: "auto",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingLeft: 10,
+    paddingRight: 13,
     borderWidth: line.ol,
     borderColor: colors.ink,
-    borderTopLeftRadius: 10,
-    borderTopRightRadius: 10,
+    borderRadius: radius.pill,
+    backgroundColor: colors.white,
+    boxShadow: shadow.small,
   },
   card: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    paddingLeft: 12,
-    paddingRight: 9,
-    backgroundColor: colors.white,
-    borderWidth: line.ol,
-    borderColor: colors.ink,
-    borderRadius: radius.card,
-    boxShadow: shadow.card,
+    gap: 12,
+    marginTop: 6,
+    paddingLeft: 4,
+  },
+  // リアルタイム解析の結果や上限。本譜の候補とは別の面に分ける
+  live: {
+    minHeight: 58,
+    marginTop: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: radius.field,
+    backgroundColor: colors.mintSoft,
   },
   try: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 2,
-    height: 22,
-    marginVertical: -3,
-    paddingLeft: 5,
-    paddingRight: 8,
-    borderWidth: line.thin,
+    gap: 3,
+    height: 26,
+    marginBottom: 2,
+    paddingLeft: 8,
+    paddingRight: 11,
+    borderWidth: line.ol,
     borderColor: colors.ink,
     borderRadius: radius.pill,
-    backgroundColor: colors.you,
+    backgroundColor: colors.white,
+    boxShadow: shadow.small,
   },
   mainBadge: {
     paddingVertical: 2,
-    paddingHorizontal: 6,
-    borderWidth: line.thin,
-    borderColor: colors.ink,
+    paddingHorizontal: 8,
     borderRadius: radius.pill,
+    backgroundColor: colors.well,
   },
-  progressEdge: {
-    position: "absolute",
-    right: 0,
-    top: 0,
-    bottom: 0,
-    width: line.thin,
-    backgroundColor: colors.ink,
+  tile: {
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: radius.field,
+    backgroundColor: colors.opp,
+    overflow: "hidden",
   },
   progress: {
-    height: 9,
-    backgroundColor: colors.white,
+    height: 12,
+    backgroundColor: colors.neutral,
     borderRadius: 99,
     overflow: "hidden",
-    marginVertical: 2,
-    borderWidth: 1.5,
-    borderColor: colors.ink,
+    marginVertical: 3,
   },
   mate: {
-    ...font(900, 9, 1.4),
-    paddingHorizontal: 5,
+    ...font(900, 11, 1.4),
+    paddingHorizontal: 8,
     borderRadius: 99,
     backgroundColor: colors.mintSoft,
-    borderWidth: 1,
-    borderColor: colors.ink,
   },
 });
