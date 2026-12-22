@@ -9,12 +9,13 @@ import type { Record as ShogiRecord } from "tsshogi";
 import { Icon, type IconName } from "../components/icons";
 import { KifHelpLink } from "../components/kif-help";
 import { toast } from "../components/overlay";
-import { colors, font, line } from "../components/theme";
+import { Matchup } from "../components/matchup";
+import { colors, font, line, radius } from "../components/theme";
 import {
   Button,
   Card,
-  Hint,
   KifArea,
+  MascotImage,
   NoticeCard,
   PageHeader,
   PageScroll,
@@ -67,16 +68,16 @@ function Line({
   return (
     <View style={s.vl}>
       <View style={[s.ck, warn && { backgroundColor: colors.orange }]}>
-        <Icon name={icon} size={11} strokeWidth={3.2} />
+        <Icon name={icon} size={13} strokeWidth={3.2} />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={font(900, 13, 1.4)}>{title}</Text>
+        <Text style={font(900, 15, 1.4)}>{title}</Text>
         {children}
       </View>
     </View>
   );
 }
-const body = font(500, 11.5, 1.55, colors.ink2);
+const body = font(500, 13, 1.6, colors.ink2);
 
 export default function Import() {
   const { serverQuota, offline, records, controller } = useAnalysis();
@@ -259,8 +260,9 @@ export default function Import() {
   }
   const d = ok ? describe(ok.record) : null;
   const who = d && (
-    <View style={{ marginTop: 6 }}>
+    <View style={{ marginTop: 2, marginBottom: 12 }}>
       <Segmented
+        onColor
         label="あなたはどちら"
         options={[
           ["black", `☗ ${d.black}`],
@@ -294,13 +296,14 @@ export default function Import() {
               accessibilityLabel="KIF形式の棋譜"
               placeholder="KIF形式の棋譜をここに貼り付けます"
               value={text}
+              height={view ? 132 : 200}
               invalid={!!view && "error" in view}
               onChangeText={(t) => {
                 setText(t);
                 read(t, 250);
               }}
             />
-            <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
+            <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
               <Button size="sm" icon="paste" onPress={() => void paste()}>
                 クリップボードから貼り付け
               </Button>
@@ -322,10 +325,10 @@ export default function Import() {
             {file ? (
               <>
                 <View style={s.fchip}>
-                  <Icon name="file" size={14} />
+                  <Icon name="file" size={17} />
                   <Text
                     numberOfLines={1}
-                    style={[font(700, 12), { flexShrink: 1 }]}
+                    style={[font(900, 14, 1.3), { flexShrink: 1 }]}
                   >
                     {file.name}
                   </Text>
@@ -336,10 +339,15 @@ export default function Import() {
               </>
             ) : (
               <>
-                <Button size="sm" icon="file" onPress={() => void choose()}>
+                <Button
+                  size="md"
+                  icon="file"
+                  style={{ paddingHorizontal: 22 }}
+                  onPress={() => void choose()}
+                >
                   ファイルを選ぶ
                 </Button>
-                <Text style={font(500, 11.5, 1.6, colors.ink2)}>
+                <Text style={font(500, 13, 1.6, colors.ink2)}>
                   .kif / .kifu のファイルを選べます
                 </Text>
               </>
@@ -347,14 +355,17 @@ export default function Import() {
           </View>
         )}
         {!view ? (
-          <>
-            <Hint>
-              対局サービスへのログインや連携は要りません。棋譜のテキストかファイルがあれば取り込めます。
-            </Hint>
-            <View style={s.lnk}>
-              <KifHelpLink />
+          <View style={s.guide}>
+            <MascotImage name="onb-2" height={148} />
+            <View style={{ flex: 1, paddingBottom: 14 }}>
+              <Text style={font(700, 13, 1.7)}>
+                対局サービスへのログインや連携は要りません。棋譜のテキストかファイルがあれば取り込めます。
+              </Text>
+              <View style={s.lnk}>
+                <KifHelpLink />
+              </View>
             </View>
-          </>
+          </View>
         ) : "error" in view ? (
           <>
             <NoticeCard
@@ -369,70 +380,61 @@ export default function Import() {
           </>
         ) : (
           <>
-            <Card style={s.vr}>
-              <Line title="棋譜を読み取れました">
-                <View style={{ marginTop: 3, gap: 2 }}>
-                  {[
-                    ["日付", dateLong(d!.date)],
-                    ["先手", `☗ ${d!.black}`],
-                    ["後手", `☖ ${d!.white}`],
-                    ["結果", outcomeText(view.record)],
-                  ].map(([label, value]) => (
-                    <View key={label} style={{ flexDirection: "row", gap: 8 }}>
-                      <Text style={font(900, 10, 1.8, colors.ink2)}>
-                        {label}
-                      </Text>
-                      <Text style={[font(700, 12, 1.5), { flex: 1 }]}>
-                        {value}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-              </Line>
-              {view.duplicate ? null : (
-                <>
-                  <View style={ui.hairTop}>
-                    {!decided ? (
-                      <Line warn icon="info" title="あなたはどちらですか？">
-                        <Text style={body}>
-                          {view.ambiguous
-                            ? "先手と後手のどちらも、登録した名前に当てはまります。"
-                            : view.names
-                              ? "登録した名前に当てはまる対局者がいません。"
-                              : "対局者名がまだ登録されていません。"}
-                        </Text>
-                        {who}
-                      </Line>
-                    ) : !side ? (
-                      <Line title="自分の対局ではない">
-                        <Text style={body}>
-                          保存・再生・解析はできます。戦績には数えません。
-                        </Text>
-                        {who}
-                      </Line>
-                    ) : (
-                      <Line
-                        title={`あなたは${side === "black" ? "先手" : "後手"}`}
-                      >
-                        <Text style={body}>
-                          {side === view.auto
-                            ? `登録した名前「${side === "black" ? d!.black : d!.white}」と一致しました。`
-                            : "手で指定しました。"}
-                        </Text>
-                        {who}
-                      </Line>
-                    )}
+            <View style={{ marginTop: 14 }}>
+              <Matchup
+                black={d!.black}
+                white={d!.white}
+                self={side}
+                detail={[dateLong(d!.date), outcomeText(view.record)]}
+                note={
+                  <View style={s.read}>
+                    <Icon name="check" size={13} strokeWidth={3.4} />
+                    <Text style={font(900, 13, 1.3)}>棋譜を読み取れました</Text>
                   </View>
-                  <View style={ui.hairTop}>
-                    <Line title="重複はありません">
+                }
+              />
+            </View>
+            {view.duplicate ? null : (
+              <Card style={s.vr}>
+                <View>
+                  {!decided ? (
+                    <Line warn icon="info" title="あなたはどちらですか？">
                       <Text style={body}>
-                        保存済みの棋譜に、同じ対局は見つかりませんでした。
+                        {view.ambiguous
+                          ? "先手と後手のどちらも、登録した名前に当てはまります。"
+                          : view.names
+                            ? "登録した名前に当てはまる対局者がいません。"
+                            : "対局者名がまだ登録されていません。"}
                       </Text>
                     </Line>
-                  </View>
-                </>
-              )}
-            </Card>
+                  ) : !side ? (
+                    <Line title="自分の対局ではない">
+                      <Text style={body}>
+                        保存・再生・解析はできます。戦績には数えません。
+                      </Text>
+                    </Line>
+                  ) : (
+                    <Line
+                      title={`あなたは${side === "black" ? "先手" : "後手"}`}
+                    >
+                      <Text style={body}>
+                        {side === view.auto
+                          ? `登録した名前「${side === "black" ? d!.black : d!.white}」と一致しました。`
+                          : "手で指定しました。"}
+                      </Text>
+                    </Line>
+                  )}
+                  {who}
+                </View>
+                <View style={ui.hairTop}>
+                  <Line title="重複はありません">
+                    <Text style={body}>
+                      保存済みの棋譜に、同じ対局は見つかりませんでした。
+                    </Text>
+                  </Line>
+                </View>
+              </Card>
+            )}
             {view.duplicate ? (
               <NoticeCard
                 kind="warn"
@@ -503,46 +505,70 @@ export default function Import() {
 }
 const s = StyleSheet.create({
   analysisNote: {
-    ...font(500, 11, 1.4, colors.ink2),
+    ...font(500, 12.5, 1.5, colors.ink2),
     textAlign: "center",
-    marginTop: -5,
+    marginTop: -2,
+    marginBottom: 4,
   },
   fpick: {
+    minHeight: 200,
     alignItems: "center",
-    gap: 10,
+    justifyContent: "center",
+    gap: 12,
     marginTop: 10,
     paddingVertical: 22,
     paddingHorizontal: 12,
     borderWidth: line.ol,
     borderStyle: "dashed",
     borderColor: colors.dash,
-    borderRadius: 16,
+    borderRadius: radius.card,
   },
   fchip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 8,
     maxWidth: "100%",
-    paddingVertical: 7,
-    paddingHorizontal: 12,
-    borderRadius: 10,
+    paddingVertical: 11,
+    paddingHorizontal: 16,
+    borderRadius: radius.field,
     backgroundColor: colors.sand,
   },
-  lnk: { flexDirection: "row", marginTop: 6 },
-  vr: { marginTop: 12, paddingTop: 4, paddingHorizontal: 12, paddingBottom: 6 },
+  // マスコットは面の下のふちに立つ
+  guide: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 12,
+    marginTop: 26,
+    paddingTop: 16,
+    paddingLeft: 14,
+    paddingRight: 16,
+    borderRadius: 26,
+    overflow: "hidden",
+    backgroundColor: colors.sand,
+  },
+  lnk: { flexDirection: "row", marginTop: 4, marginLeft: -6 },
+  read: {
+    flexDirection: "row",
+    alignSelf: "center",
+    alignItems: "center",
+    gap: 5,
+    marginBottom: 12,
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+    borderRadius: radius.pill,
+    backgroundColor: colors.mint,
+  },
+  vr: { marginTop: 10, paddingTop: 6, paddingHorizontal: 14, paddingBottom: 6 },
   vl: {
     flexDirection: "row",
     alignItems: "flex-start",
-    gap: 9,
-    paddingVertical: 8,
+    gap: 10,
+    paddingVertical: 10,
   },
   ck: {
-    width: 20,
-    height: 20,
-    marginTop: 1,
-    borderRadius: 10,
-    borderWidth: line.thin,
-    borderColor: colors.ink,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     backgroundColor: colors.mint,
     alignItems: "center",
     justifyContent: "center",

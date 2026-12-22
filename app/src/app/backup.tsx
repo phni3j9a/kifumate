@@ -18,15 +18,8 @@ import { useAnalysis } from "../analysis/provider";
 import { useCoach } from "../coach/provider";
 import { useAppData } from "../components/data-provider";
 import { ask, Sheet, toast } from "../components/overlay";
-import {
-  Button,
-  Card,
-  Hint,
-  MascotImage,
-  PageHeader,
-  PageScroll,
-  Screen,
-} from "../components/ui";
+import { Button, Card, Hint, MascotImage } from "../components/ui";
+import { MascotHero, StageScroll } from "../components/stage";
 import { colors, font } from "../components/theme";
 import {
   clearPreparedBackup,
@@ -239,22 +232,28 @@ export default function Backup() {
     });
   }
   return (
-    <Screen>
-      <PageHeader title="バックアップと復元" />
-      <PageScroll>
+    <View style={{ flex: 1 }}>
+      <StageScroll
+        title="バックアップと復元"
+        hero={
+          <MascotHero
+            image="sys-backup"
+            height={142}
+            detail="データはこの端末の中だけに保存されています。アカウント登録や自動の同期はありません。機種変更の前に、ここから書き出してください。"
+          />
+        }
+      >
         <Card
           style={{
-            paddingTop: 12,
-            paddingHorizontal: 14,
-            paddingBottom: 14,
+            padding: 16,
             marginBottom: 12,
           }}
         >
-          <Text style={font(900, 14, 1.4)}>バックアップを書き出す</Text>
+          <Text style={font(900, 17, 1.4)}>バックアップを書き出す</Text>
           <Text
             style={[
-              font(500, 11.5, 1.65, colors.ink2),
-              { marginTop: 4, marginBottom: 12 },
+              font(500, 13, 1.7, colors.ink2),
+              { marginTop: 4, marginBottom: 14 },
             ]}
           >
             棋譜 {count}
@@ -273,8 +272,8 @@ export default function Backup() {
           </Button>
           <Text
             style={[
-              font(500, 11, 1.4, colors.ink2),
-              { textAlign: "center", marginTop: 8 },
+              font(500, 12.5, 1.4, colors.ink2),
+              { textAlign: "center", marginTop: 12 },
             ]}
           >
             {last
@@ -282,14 +281,12 @@ export default function Backup() {
               : "まだ書き出していません"}
           </Text>
         </Card>
-        <Card
-          style={{ paddingTop: 12, paddingHorizontal: 14, paddingBottom: 14 }}
-        >
-          <Text style={font(900, 14, 1.4)}>バックアップから復元する</Text>
+        <Card style={{ padding: 16, paddingBottom: 19 }}>
+          <Text style={font(900, 17, 1.4)}>バックアップから復元する</Text>
           <Text
             style={[
-              font(500, 11.5, 1.65, colors.ink2),
-              { marginTop: 4, marginBottom: 12 },
+              font(500, 13, 1.7, colors.ink2),
+              { marginTop: 4, marginBottom: 14 },
             ]}
           >
             書き出したファイルを選ぶと、中身を確かめてから、この端末のデータを置きかえます。iPhone
@@ -305,9 +302,6 @@ export default function Backup() {
           </Button>
         </Card>
         <Hint>
-          データはこの端末の中だけに保存されています。アカウント登録や自動の同期はありません。機種変更の前に、ここから書き出してください。
-        </Hint>
-        <Hint>
           端末トークン、招待コードの権利、購入情報は、バックアップには入りません。招待コードは端末ごとです。保存した
           {COACH_ENABLED ? "結果と解説" : "解析結果"}
           は、復元後も通信なしで読めます。
@@ -319,12 +313,12 @@ export default function Backup() {
         {!!error && (
           <Text
             accessibilityRole="alert"
-            style={font(700, 12, 1.7, colors.promoted)}
+            style={font(700, 14, 1.7, colors.promoted)}
           >
             {error}
           </Text>
         )}
-      </PageScroll>
+      </StageScroll>
       <Sheet
         auto
         visible={!!preview}
@@ -337,15 +331,13 @@ export default function Backup() {
         <View style={{ alignItems: "center" }}>
           <MascotImage name="sys-backup" height={116} />
         </View>
-        <Text style={font(900, 14, 1.5)}>
+        <Text style={font(900, 16, 1.5)}>
           {preview
             ? new Date(preview.createdAt).toLocaleDateString("ja-JP")
             : ""}
           のバックアップ
         </Text>
-        <Text
-          style={[font(500, 12.5, 1.7, colors.ink2), { marginVertical: 10 }]}
-        >
+        <Text style={[font(500, 14, 1.7, colors.ink2), { marginVertical: 10 }]}>
           棋譜 {preview?.games}局・重複 {preview?.duplicates}
           局。復元する方法を選んでください。
         </Text>
@@ -400,11 +392,11 @@ export default function Backup() {
           }}
         >
           <ActivityIndicator color={colors.ink} />
-          <Text accessibilityLiveRegion="polite" style={font(700, 13, 1.7)}>
+          <Text accessibilityLiveRegion="polite" style={font(700, 15, 1.7)}>
             {busy}… {progress}局
           </Text>
         </View>
       )}
-    </Screen>
+    </View>
   );
 }

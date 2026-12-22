@@ -3,7 +3,8 @@ import { useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { Sheet, toast } from "../components/overlay";
-import { colors, font, line, radius } from "../components/theme";
+import { Matchup } from "../components/matchup";
+import { colors, font, radius } from "../components/theme";
 import {
   Button,
   Card,
@@ -80,9 +81,14 @@ export default function Info() {
     <Screen>
       <PageHeader title="対局情報" />
       <PageScroll>
+        <Matchup
+          black={game.black}
+          white={game.white}
+          self={self}
+          detail={[dateLong(game.played_at)]}
+        />
         <Card style={s.kv}>
           {[
-            ["日付", dateLong(game.played_at)],
             ["結果", resultText],
             [
               "解析",
@@ -103,13 +109,15 @@ export default function Info() {
                       : "まだ解析していません",
             ],
           ].map(([label, value]) => (
-            <View key={label} style={{ flexDirection: "row", gap: 12 }}>
-              <Text style={font(900, 10.5, 1.8, colors.ink2)}>{label}</Text>
+            <View key={label} style={{ flexDirection: "row", gap: 14 }}>
+              <Text style={font(900, 13, 1.6, colors.ink2)}>{label}</Text>
               <View style={s.kvValue}>
-                <Text style={font(700, 12.5, 1.5)}>{value}</Text>
+                <Text style={font(900, 14, 1.5)}>{value}</Text>
                 {label === "結果" && !fromRecord && (
                   <View style={s.edm}>
-                    <Text style={font(700, 9.5, 1, colors.ink2)}>手で修正</Text>
+                    <Text style={font(700, 12, 1.3, colors.ink2)}>
+                      手で修正
+                    </Text>
                   </View>
                 )}
                 {label === "結果" && self && (
@@ -118,9 +126,9 @@ export default function Info() {
                     accessibilityLabel="結果を修正"
                     onPress={() => setSheet(true)}
                     hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-                    style={{ marginLeft: 8 }}
+                    style={{ marginLeft: "auto" }}
                   >
-                    <Underlined>修正</Underlined>
+                    <Underlined size={13}>修正</Underlined>
                   </Pressable>
                 )}
               </View>
@@ -151,8 +159,7 @@ export default function Info() {
         title="結果を直す"
         onClose={() => setSheet(false)}
       >
-        {/* モックは .opt の下余白12と .hint の上余白8が重なって12（RN は重ならない） */}
-        <View style={{ gap: 6, marginBottom: 4 }}>
+        <View style={{ gap: 8, marginBottom: 4 }}>
           {choices.map(([value, label]) => (
             <Chip
               key={label}
@@ -176,7 +183,7 @@ export default function Info() {
   );
 }
 const s = StyleSheet.create({
-  kv: { gap: 7, paddingVertical: 11, paddingHorizontal: 14 },
+  kv: { gap: 8, marginTop: 10, paddingVertical: 14, paddingHorizontal: 16 },
   kvValue: {
     flex: 1,
     flexDirection: "row",
@@ -184,12 +191,10 @@ const s = StyleSheet.create({
     alignItems: "center",
   },
   edm: {
-    marginLeft: 6,
+    marginLeft: 8,
     paddingVertical: 2,
-    paddingHorizontal: 6,
-    borderWidth: line.thin,
-    borderStyle: "dashed",
-    borderColor: "rgba(36,40,70,0.5)",
+    paddingHorizontal: 9,
     borderRadius: radius.pill,
+    backgroundColor: colors.white,
   },
 });

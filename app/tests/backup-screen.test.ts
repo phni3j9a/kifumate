@@ -73,16 +73,12 @@ function screen(coachEnabled = true) {
         Sheet: "Sheet",
       },
       "../components/ui": Object.fromEntries(
-        [
-          "Button",
-          "Card",
-          "Hint",
-          "MascotImage",
-          "PageHeader",
-          "PageScroll",
-          "Screen",
-        ].map((s) => [s, s]),
+        ["Button", "Card", "Hint", "MascotImage"].map((s) => [s, s]),
       ),
+      "../components/stage": {
+        MascotHero: "MascotHero",
+        StageScroll: "StageScroll",
+      },
       "../components/theme": { colors: {}, font: () => ({}) },
       "../storage/backup": {
         restoreBackup: async () => ({ added: 1, skipped: 0 }),

@@ -266,7 +266,7 @@ test("観戦棋譜の反転でも先後と勝率・グラフ・候補の基準�
   await button(page, "この対局のメニュー").click();
   await button(page, "盤の向きを変える").click();
   await expect(page.getByText("先手 88%", { exact: true })).toBeVisible();
-  await expect(page.getByText("12% 後手", { exact: true })).toBeVisible();
+  await expect(page.getByText("後手 12%", { exact: true })).toBeVisible();
   await expect(
     page.getByRole("img", { name: "先手の勝率 88%", exact: true }),
   ).toBeVisible();

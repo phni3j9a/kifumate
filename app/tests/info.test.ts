@@ -74,6 +74,7 @@ async function screen() {
         radius: {},
       },
       "../components/ui": ui,
+      "../components/matchup": { Matchup: "Matchup" },
       "../components/classification-editor": {
         ClassificationEditor: "ClassificationEditor",
       },

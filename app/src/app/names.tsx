@@ -3,7 +3,8 @@ import { Pressable, Text, View } from "react-native";
 import { useSQLiteContext } from "expo-sqlite";
 import { Icon } from "../components/icons";
 import { toast } from "../components/overlay";
-import { font } from "../components/theme";
+import { Koma } from "../components/koma";
+import { colors, font } from "../components/theme";
 import {
   Button,
   Card,
@@ -69,16 +70,17 @@ export default function Names() {
     <Screen>
       <PageHeader title="自分の対局者名" />
       <PageScroll>
-        <Hint style={{ marginTop: 0, marginBottom: 10 }}>
+        <Hint style={{ marginTop: 0, marginBottom: 14 }}>
           棋譜に書かれた対局者名と照らし合わせて、あなたが先手か後手か、勝ったか負けたかを判定します。名前はいくつでも登録できます。この端末の中だけで使い、サーバーには送りません。
         </Hint>
         <Card>
           {names?.length ? (
             names.map((n, i) => (
               <View key={n} style={[row, i > 0 && ui.hairTop]}>
+                <Koma size={24} fill={colors.you} />
                 <Text
                   numberOfLines={1}
-                  style={[font(900, 14, 1.3), { flex: 1 }]}
+                  style={[font(900, 16, 1.3), { flex: 1 }]}
                 >
                   {n}
                 </Text>
@@ -87,13 +89,13 @@ export default function Names() {
                   accessibilityLabel={`${n} を削除`}
                   onPress={() => void remove(n)}
                   style={{
-                    width: 34,
-                    height: 34,
+                    width: 44,
+                    height: 44,
                     alignItems: "center",
                     justifyContent: "center",
                   }}
                 >
-                  <Icon name="x" size={15} strokeWidth={2.4} />
+                  <Icon name="x" size={17} strokeWidth={2.6} />
                 </Pressable>
               </View>
             ))
@@ -118,7 +120,7 @@ export default function Names() {
           <Button
             kind="pri"
             size="md"
-            style={{ height: 42, paddingHorizontal: 16 }}
+            style={{ paddingHorizontal: 20 }}
             onPress={() => void add()}
           >
             追加
@@ -141,8 +143,8 @@ const row = {
   flexDirection: "row",
   alignItems: "center",
   gap: 10,
-  minHeight: 48,
-  paddingVertical: 4,
-  paddingLeft: 12,
-  paddingRight: 6,
+  minHeight: 58,
+  paddingVertical: 6,
+  paddingLeft: 16,
+  paddingRight: 8,
 } as const;

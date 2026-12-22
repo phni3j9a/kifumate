@@ -257,9 +257,9 @@ export function CoachSheet({
     <>
       <View style={s.header}>
         <View style={{ marginLeft: -4 }}>
-          <MascotImage name={face} height={30} />
+          <MascotImage name={face} height={42} />
         </View>
-        <Text accessibilityRole="header" style={font(900, 15)}>
+        <Text accessibilityRole="header" style={font(900, 18, 1.3)}>
           AIコーチ
         </Text>
         <View style={{ flex: 1 }} />
@@ -277,8 +277,8 @@ export function CoachSheet({
             }}
             style={s.style}
           >
-            <Icon name="filter" size={12} />
-            <Text style={font(700, 11)}>
+            <Icon name="filter" size={14} />
+            <Text style={font(700, 12, 1.3)}>
               {answers[0]!.style.focus}・{answers[0]!.style.detail}
             </Text>
           </Pressable>
@@ -311,13 +311,13 @@ export function CoachSheet({
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{
           paddingTop: 8,
-          paddingHorizontal: 12,
-          paddingBottom: 10,
+          paddingHorizontal: 16,
+          paddingBottom: 14,
         }}
       >
         {(offline || r?.error) && (
           <View accessibilityLiveRegion="polite" style={s.error}>
-            <Text style={font(700, 12, 1.6)}>
+            <Text style={font(700, 13.5, 1.65)}>
               {offline
                 ? "通信できません。保存済みの解説は読めます。つながってから、もう一度試してください。"
                 : r?.error}
@@ -330,8 +330,8 @@ export function CoachSheet({
             <StylePicker value={style} onChange={setStyle} />
             <View style={s.profile}>
               <View style={{ flex: 1 }}>
-                <Text style={font(900, 11.5, 1.4)}>学習プロフィール</Text>
-                <Text style={font(500, 11, 1.5, colors.ink2)}>
+                <Text style={font(900, 14, 1.4)}>学習プロフィール</Text>
+                <Text style={font(500, 12.5, 1.6, colors.ink2)}>
                   練習中：{profile.practice.join("・") || "なし"}
                   {profile.goal ? `\n目標：${profile.goal}` : ""}
                 </Text>
@@ -350,7 +350,7 @@ export function CoachSheet({
         {stage === "gen" && pendingQuestion === undefined && (
           <>
             <Text
-              style={[font(900, 12, 1.3), { marginTop: 2, marginBottom: 7 }]}
+              style={[font(900, 15, 1.3), { marginTop: 2, marginBottom: 10 }]}
             >
               解説を作っています…
             </Text>
@@ -383,7 +383,7 @@ export function CoachSheet({
                 )}
                 <View style={a.question ? s.chat : undefined}>
                   {a.question && (
-                    <MascotImage name="chat-explaining" height={28} />
+                    <MascotImage name="chat-explaining" height={36} />
                   )}
                   <View style={{ flex: 1 }}>
                     {a.sections.map((section, j) => (
@@ -410,7 +410,7 @@ export function CoachSheet({
                 {i === 0 && (
                   <Text
                     style={[
-                      font(500, 11, 1.6, colors.ink2),
+                      font(500, 12, 1.6, colors.ink2),
                       { marginHorizontal: 2, marginBottom: 10 },
                     ]}
                   >
@@ -423,10 +423,10 @@ export function CoachSheet({
               <>
                 <Text style={s.question}>{pendingQuestion}</Text>
                 <View style={s.chat}>
-                  <MascotImage name="chat-thinking" height={28} />
+                  <MascotImage name="chat-thinking" height={36} />
                   <View style={{ flex: 1 }}>
                     <WaitingDots />
-                    <Text style={font(700, 12, 1.7)}>
+                    <Text style={font(700, 13.5, 1.7)}>
                       考えています… 画面を離れても続きます。
                     </Text>
                   </View>
@@ -434,7 +434,7 @@ export function CoachSheet({
               </>
             )}
             {stage === "ready" && paid && !limit && (
-              <View style={{ gap: 6, marginTop: 4 }}>
+              <View style={{ gap: 9, marginTop: 6 }}>
                 {[
                   "いまの局面について教えて",
                   "詰みがあった局面を教えて",
@@ -462,7 +462,7 @@ export function CoachSheet({
                       }}
                       style={s.suggestion}
                     >
-                      <Text style={font(700, 11.5, 1.3)}>{t}</Text>
+                      <Text style={font(900, 13, 1.3)}>{t}</Text>
                     </Pressable>
                   ))}
               </View>
@@ -479,14 +479,14 @@ export function CoachSheet({
                     ? "sys-limit"
                     : "chat-default"
               }
-              height={stage === "lock" || stage === "cap" ? 104 : 64}
+              height={stage === "lock" || stage === "cap" ? 132 : 92}
             />
-            <Text style={[font(700, 13.5, 1.4), { textAlign: "center" }]}>
+            <Text style={[font(900, 16, 1.45), { textAlign: "center" }]}>
               {statusTitle}
             </Text>
             <Text
               style={[
-                font(500, 11.5, 1.6, colors.ink2),
+                font(500, 13.5, 1.65, colors.ink2),
                 { textAlign: "center", maxWidth: 322 },
               ]}
             >
@@ -505,7 +505,7 @@ export function CoachSheet({
           {!!notice && (
             <Text
               style={[
-                font(700, 11.5, 1.5, colors.ink2),
+                font(700, 12.5, 1.5, colors.ink2),
                 { textAlign: "center", marginBottom: 6 },
               ]}
             >
@@ -538,7 +538,7 @@ export function CoachSheet({
           {(stage === "need" || stage === "redo") && !analysis?.attempt && (
             <>
               {analysisQuota?.preciseRemaining === 0 ? (
-                <Text style={font(700, 11.5, 1.5, colors.ink2)}>
+                <Text style={font(700, 12.5, 1.5, colors.ink2)}>
                   今週の精密解析は残り0局です。
                   {new Date(analysisQuota.resetsAt).toLocaleString("ja-JP", {
                     timeZone: "Asia/Tokyo",
@@ -549,7 +549,7 @@ export function CoachSheet({
                 <>
                   <Text
                     style={[
-                      font(700, 11.5, 1.5, colors.ink2),
+                      font(700, 12.5, 1.5, colors.ink2),
                       { marginBottom: 6 },
                     ]}
                   >
@@ -652,42 +652,18 @@ function SectionView({
         section.kind === "advice" && { backgroundColor: colors.advice },
       ]}
     >
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 6,
-          marginBottom: 5,
-        }}
+      <Text style={[s.basis, section.kind === "advice" && s.basisAdvice]}>
+        {section.kind === "advice"
+          ? "学習プロフィールにもとづく助言"
+          : "解析結果にもとづく説明"}
+      </Text>
+      <Text
+        accessibilityRole="header"
+        style={[font(900, 17, 1.4), { marginBottom: 6 }]}
       >
-        <Text
-          accessibilityRole="header"
-          style={[font(900, 12.5, 1.3), { flexShrink: 1 }]}
-        >
-          {section.title}
-        </Text>
-        <Text
-          style={[
-            font(700, 10.5, 1),
-            {
-              marginLeft: "auto",
-              borderWidth: line.thin,
-              borderColor: colors.ink,
-              borderRadius: radius.pill,
-              paddingHorizontal: 7,
-              paddingTop: 3,
-              paddingBottom: 4,
-              backgroundColor:
-                section.kind === "advice" ? colors.mint : colors.sand,
-            },
-          ]}
-        >
-          {section.kind === "advice"
-            ? "学習プロフィールにもとづく助言"
-            : "解析結果にもとづく説明"}
-        </Text>
-      </View>
-      <Text selectable style={font(500, 12.5, 1.7)}>
+        {section.title}
+      </Text>
+      <Text selectable style={font(500, 14.5, 1.8)}>
         {section.text}
       </Text>
       {section.references.map((ref, i) => (
@@ -731,13 +707,13 @@ function ReferenceView({
     words = readingText(position, r.pv);
   }
   return (
-    <View style={{ marginTop: 6, gap: 5 }}>
+    <View style={{ marginTop: 12, gap: 6, alignItems: "flex-start" }}>
       <Pressable
         accessibilityRole="button"
         onPress={() => jump(r.ply)}
         style={s.reference}
       >
-        <Text style={font(700, 11, 1.4)}>
+        <Text style={font(900, 12.5, 1.4)}>
           {r.ply ? `${r.ply}手目の局面` : "開始局面"}　評価値{" "}
           {scoreText(r.score, self)}
           {r.provenMate ? "・詰みあり" : ""}
@@ -745,7 +721,7 @@ function ReferenceView({
       </Pressable>
       {words.length > 0 && (
         <>
-          <Text selectable style={font(500, 11.5, 1.7)}>
+          <Text selectable style={font(500, 13.5, 1.7)}>
             {words.join(" ")}
           </Text>
           <TextButton onPress={() => tryLine(r)}>この読み筋を試す</TextButton>
@@ -766,26 +742,24 @@ const s = StyleSheet.create({
   sheet: {
     flex: 1,
     backgroundColor: colors.bg,
-    borderTopWidth: line.ol,
-    borderColor: colors.ink,
     borderTopLeftRadius: radius.sheet,
     borderTopRightRadius: radius.sheet,
   },
   header: {
-    height: 48,
+    height: 58,
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    paddingLeft: 14,
-    paddingRight: 10,
+    gap: 8,
+    paddingLeft: 16,
+    paddingRight: 12,
   },
   style: {
-    height: 28,
+    height: 32,
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 8,
-    borderWidth: line.thin,
+    gap: 5,
+    paddingHorizontal: 11,
+    borderWidth: line.ol,
     borderColor: colors.ink,
     borderRadius: radius.pill,
     backgroundColor: colors.white,
@@ -793,83 +767,95 @@ const s = StyleSheet.create({
   },
   lock: {
     alignItems: "center",
-    gap: 6,
-    paddingTop: 18,
+    gap: 8,
+    paddingTop: 14,
     paddingHorizontal: 10,
     paddingBottom: 8,
   },
   footer: {
     alignItems: "center",
     gap: 2,
-    paddingTop: 8,
-    paddingHorizontal: 12,
-    paddingBottom: 10,
-    borderTopWidth: 1,
+    paddingTop: 10,
+    paddingHorizontal: 16,
+    paddingBottom: 13,
+    borderTopWidth: 1.5,
     borderColor: colors.hair,
   },
   profile: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    marginVertical: 12,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    borderWidth: line.thin,
-    borderStyle: "dashed",
-    borderColor: colors.dash,
-    borderRadius: 12,
+    marginTop: 18,
+    marginBottom: 4,
+    paddingVertical: 12,
+    paddingLeft: 16,
+    paddingRight: 10,
+    borderRadius: radius.card,
+    backgroundColor: colors.well,
   },
   section: {
-    marginBottom: 9,
-    paddingVertical: 9,
-    paddingHorizontal: 11,
-    backgroundColor: colors.white,
-    borderWidth: line.ol,
-    borderColor: colors.ink,
-    borderRadius: radius.field,
+    marginBottom: 10,
+    padding: 16,
+    backgroundColor: colors.well,
+    borderRadius: radius.card,
   },
-  reference: {
+  basis: {
+    ...font(700, 12, 1.3),
     alignSelf: "flex-start",
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: radius.pill,
+    marginBottom: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 11,
+    overflow: "hidden",
     backgroundColor: colors.sand,
   },
+  basisAdvice: { backgroundColor: colors.mint },
+  reference: {
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderWidth: line.ol,
+    borderColor: colors.ink,
+    borderRadius: radius.pill,
+    backgroundColor: colors.white,
+    boxShadow: shadow.small,
+  },
   question: {
-    ...font(700, 12.5, 1.5, colors.white),
+    ...font(700, 14.5, 1.55, colors.white),
     alignSelf: "flex-end",
     maxWidth: "86%",
-    marginTop: 10,
-    marginBottom: 6,
-    paddingVertical: 7,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    borderBottomRightRadius: 4,
+    marginTop: 12,
+    marginBottom: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    borderBottomRightRadius: 5,
+    overflow: "hidden",
     backgroundColor: colors.ink,
   },
   chat: {
     flexDirection: "row",
     alignItems: "flex-start",
-    gap: 7,
+    gap: 8,
     marginBottom: 9,
   },
   suggestion: {
     alignSelf: "flex-start",
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderWidth: line.thin,
+    paddingVertical: 9,
+    paddingHorizontal: 15,
+    borderWidth: line.ol,
     borderColor: colors.ink,
     borderRadius: radius.pill,
     backgroundColor: colors.white,
+    boxShadow: shadow.small,
   },
   inputRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    paddingTop: 7,
-    paddingHorizontal: 10,
-    paddingBottom: 10,
-    borderTopWidth: 1,
+    paddingTop: 10,
+    paddingHorizontal: 14,
+    paddingBottom: 12,
+    borderTopWidth: 1.5,
     borderColor: colors.hair,
   },
   input: {
@@ -877,8 +863,8 @@ const s = StyleSheet.create({
     lineHeight: undefined,
     flex: 1,
     minWidth: 0,
-    height: 38,
-    paddingHorizontal: 14,
+    height: 44,
+    paddingHorizontal: 16,
     borderWidth: line.ol,
     borderColor: colors.ink,
     borderRadius: radius.pill,
@@ -886,10 +872,10 @@ const s = StyleSheet.create({
   },
   error: {
     alignItems: "flex-start",
-    padding: 10,
+    padding: 14,
     gap: 4,
     backgroundColor: colors.warnCard,
     borderRadius: radius.field,
-    marginBottom: 8,
+    marginBottom: 10,
   },
 });

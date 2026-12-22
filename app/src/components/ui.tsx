@@ -47,6 +47,7 @@ export const mascots = {
     ratio: 317 / 320,
   },
   "chat-default": { source: require("../assets/chat-default.webp"), ratio: 1 },
+  "chat-cheer": { source: require("../assets/chat-cheer.webp"), ratio: 1 },
   "chat-listening": {
     source: require("../assets/chat-listening.webp"),
     ratio: 1,

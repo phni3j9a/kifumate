@@ -13,7 +13,7 @@ import {
   SectionTitle,
   TextArea,
 } from "../components/ui";
-import { colors, font, line } from "../components/theme";
+import { colors, font, radius } from "../components/theme";
 import { toast } from "../components/overlay";
 export default function ProfileScreen() {
   const { profile, controller, overview } = useCoach();
@@ -27,24 +27,14 @@ export default function ProfileScreen() {
       <PageHeader title="学習プロフィール" />
       <PageScroll>
         {!overview?.paid && (
-          <Text
-            style={[
-              font(500, 10.5, 1.5, colors.ink2),
-              {
-                paddingVertical: 6,
-                paddingHorizontal: 10,
-                borderWidth: line.thin,
-                borderStyle: "dashed",
-                borderColor: colors.dash,
-                borderRadius: 10,
-              },
-            ]}
-          >
+          <Text style={note}>
             AIコーチ（有料プラン）の解説に使われる設定です。
           </Text>
         )}
-        <SectionTitle>練習中の戦法（いくつでも）</SectionTitle>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        <SectionTitle first={!!overview?.paid}>
+          練習中の戦法（いくつでも）
+        </SectionTitle>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {practices.map((p) => (
             <Chip
               key={p}
@@ -91,3 +81,11 @@ export default function ProfileScreen() {
     </Screen>
   );
 }
+const note = {
+  ...font(700, 13, 1.6),
+  paddingVertical: 11,
+  paddingHorizontal: 14,
+  borderRadius: radius.field,
+  backgroundColor: colors.well,
+  overflow: "hidden",
+} as const;

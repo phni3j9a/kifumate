@@ -9,7 +9,6 @@ import {
   type ComponentRef,
 } from "react";
 import {
-  AccessibilityInfo,
   Animated,
   BackHandler,
   Easing,
@@ -18,15 +17,22 @@ import {
   PanResponder,
   Platform,
   ScrollView,
+  StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { useCoach } from "../coach/provider";
 import { practices } from "../coach/types";
 import { useAppData } from "../components/data-provider";
 import { Icon } from "../components/icons";
+import { Koma } from "../components/koma";
+import { KomaScatter } from "../components/stage";
+import { Territory } from "../components/territory";
+import { useReduceMotion } from "../components/use-reduce-motion";
 import { toast } from "../components/overlay";
 import {
   Button,
@@ -35,11 +41,10 @@ import {
   Input,
   mascots,
   RoundButton,
-  Screen,
   TextButton,
   type Mascot,
 } from "../components/ui";
-import { colors, font, line, radius, shadow } from "../components/theme";
+import { colors, font, line, radius } from "../components/theme";
 import { listAliases, saveAliases } from "../storage/repository";
 const scenes = [
   [
@@ -66,7 +71,7 @@ const scenes = [
     "目標を決める",
     "練習中の戦法と目標を教えてください。コーチ（有料プラン）の解説に反映します。",
   ],
-  ["さあ、はじめよう", "準備ができました。まずは1局、取り込んでみましょう。"],
+  ["さあ、はじめよう", "準備ができました。\nまずは1局、取り込んでみましょう。"],
 ] as const;
 const steps = COACH_ENABLED ? [0, 1, 2, 3, 4, 5, 6] : [0, 1, 2, 3, 6];
 export default function Onboarding() {
@@ -81,7 +86,9 @@ export default function Onboarding() {
     [saving, setSaving] = useState(false);
   const [stage, setStage] = useState({ width: 0, height: 0 });
   const [progress] = useState(() => new Animated.Value(0));
-  const [reduceMotion, setReduceMotion] = useState<boolean | null>(null);
+  const reduceMotion = useReduceMotion();
+  const insets = useSafeAreaInsets(),
+    { width, height } = useWindowDimensions();
   const initialized = useRef(false),
     scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   useEffect(() => {
@@ -91,30 +98,16 @@ export default function Onboarding() {
       setGoal(coach.profile.goal);
     }
   }, [coach.ready, coach.profile]);
-  useEffect(() => {
-    let live = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
-      if (live) setReduceMotion(reduce);
-    });
-    const sub = AccessibilityInfo.addEventListener(
-      "reduceMotionChanged",
-      setReduceMotion,
-    );
-    return () => {
-      live = false;
-      sub?.remove();
-    };
-  }, []);
   useLayoutEffect(() => {
     scroll.current?.scrollTo({ y: 0, animated: false });
   }, [step]);
   useLayoutEffect(() => {
-    if (reduceMotion !== false) return;
+    if (reduceMotion) return;
     progress.setValue(0);
     const animation = Animated.timing(progress, {
       toValue: 1,
-      duration: 220,
-      easing: Easing.out(Easing.ease),
+      duration: 420,
+      easing: Easing.bezier(0.2, 0.9, 0.3, 1),
       useNativeDriver: Platform.OS !== "web",
     });
     animation.start();
@@ -180,14 +173,29 @@ export default function Onboarding() {
     last = step === steps.length - 1,
     scene = scenes[sceneId]!,
     image = mascots[`onb-${sceneId + 1}` as Mascot];
-  // 画像自体を contain 後の寸法にして、縦の余白を残さず底に揃える。
+  // 画像自体を contain 後の寸法にして、縦の余白を残さずシートのふちに立たせる。
   const imageHeight = Math.max(
     0,
-    Math.min(
-      (stage.height - 2 * line.ol) * 0.91,
-      ((stage.width - 2 * line.ol) * 0.88) / image.ratio,
-    ),
+    Math.min(stage.height * 0.96, (stage.width * 0.8) / image.ratio, 400),
   );
+  // 進む向きから入ってくる。主役は文字より遠くから
+  const enter = (distance: number) =>
+    reduceMotion
+      ? undefined
+      : {
+          opacity: progress.interpolate({
+            inputRange: [0, 0.6, 1],
+            outputRange: [0, 1, 1],
+          }),
+          transform: [
+            {
+              translateX: progress.interpolate({
+                inputRange: [0, 1],
+                outputRange: [direction * distance, 0],
+              }),
+            },
+          ],
+        };
   const alt =
     step === 0
       ? replay
@@ -201,17 +209,18 @@ export default function Onboarding() {
             : "あとで"
           : "";
   return (
-    <Screen bottom>
-      <View
-        style={{
-          height: 50,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 8,
-          paddingHorizontal: 14,
-        }}
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      {/* 進むほど、自分の陣地（黄）が広がる */}
+      <Territory
+        share={30 + (70 * step) / (steps.length - 1)}
+        from={0}
+        slant={200}
+        style={StyleSheet.absoluteFill}
       >
-        <View style={{ width: 84 }}>
+        <KomaScatter width={width} height={height * 0.6} />
+      </Territory>
+      <View style={[s.bar, { marginTop: insets.top }]}>
+        <View style={{ width: 96 }}>
           {step ? (
             <RoundButton
               icon="prev"
@@ -221,19 +230,19 @@ export default function Onboarding() {
             />
           ) : (
             <View
-              style={{ flexDirection: "row", alignItems: "center", gap: 7 }}
+              style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
             >
               <Image
                 source={require("../assets/app-icon.png")}
                 style={{
-                  width: 28,
-                  height: 28,
+                  width: 32,
+                  height: 32,
                   borderWidth: line.ol,
                   borderColor: colors.ink,
-                  borderRadius: 8,
+                  borderRadius: 10,
                 }}
               />
-              <Text style={font(900, 14.5)}>kifumate</Text>
+              <Text style={font(900, 15.5, 1.3)}>kifumate</Text>
             </View>
           )}
         </View>
@@ -243,30 +252,23 @@ export default function Onboarding() {
           style={{
             flex: 1,
             flexDirection: "row",
+            alignItems: "center",
             justifyContent: "center",
-            gap: 5,
+            gap: 3,
           }}
         >
           {steps.map((_, i) => (
-            <View
+            <Koma
               key={i}
-              style={{
-                width: i === step ? 22 : 8,
-                height: 8,
-                borderWidth: line.thin,
-                borderColor: colors.ink,
-                borderRadius: radius.pill,
-                backgroundColor:
-                  i === step
-                    ? colors.you
-                    : i < step
-                      ? colors.ink
-                      : colors.white,
-              }}
+              size={i === step ? 22 : 14}
+              outline={i === step ? 2 : 0}
+              fill={
+                i < step ? colors.ink : i === step ? colors.white : colors.veil
+              }
             />
           ))}
         </View>
-        <View style={{ width: 84, alignItems: "flex-end" }}>
+        <View style={{ width: 96, alignItems: "flex-end" }}>
           {!last && (
             <TextButton onPress={() => void finish(false)}>スキップ</TextButton>
           )}
@@ -278,205 +280,167 @@ export default function Onboarding() {
       >
         <ScrollView
           ref={scroll}
+          bounces={false}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{
-            flexGrow: 1,
-            paddingTop: 4,
-            paddingHorizontal: 20,
-            paddingBottom: 8,
-          }}
+          contentContainerStyle={{ flexGrow: 1 }}
         >
-          <Animated.View
-            testID="onboarding-scene"
-            style={[
-              { flex: 1 },
-              reduceMotion === null && { opacity: 0 },
-              reduceMotion === false && {
-                opacity: progress.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0.3, 1],
-                }),
-                transform: [
-                  {
-                    translateX: progress.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [direction * 22, 0],
-                    }),
-                  },
-                ],
+          <View
+            {...swipe.panHandlers}
+            onLayout={({
+              nativeEvent: {
+                layout: { width, height },
               },
-            ]}
+            }) => setStage({ width, height })}
+            style={s.stage}
           >
-            <View
-              {...swipe.panHandlers}
-              onLayout={({
-                nativeEvent: {
-                  layout: { width, height },
-                },
-              }) => setStage({ width, height })}
-              style={{
-                flex: 1,
-                minHeight: 120,
-                maxHeight: 430,
-                borderWidth: line.ol,
-                borderColor: colors.ink,
-                borderRadius: 28,
-                boxShadow: shadow.card,
-                backgroundColor: [colors.sand, colors.mintSoft, colors.sky][
-                  sceneId % 3
-                ],
-                overflow: "hidden",
-              }}
-            >
+            <Animated.View style={enter(120)}>
               <Image
                 source={image.source}
                 resizeMode="contain"
                 accessibilityIgnoresInvertColors
                 style={{
-                  position: "absolute",
-                  bottom: -3,
                   height: imageHeight,
                   width: imageHeight * image.ratio,
-                  alignSelf: "center",
                 }}
               />
-            </View>
-            <Text
-              accessibilityRole="header"
-              style={[
-                font(900, 23, 1.35),
-                { marginTop: 18, letterSpacing: 0.23 },
-              ]}
-            >
-              {scene[0]}
-            </Text>
-            <Text
-              style={[font(500, 13.5, 1.75, colors.ink2), { marginTop: 6 }]}
-            >
-              {scene[1]}
-            </Text>
-            {sceneId === 1 && (
-              <View style={{ marginTop: 12 }}>
-                <Text style={[font(700, 12, 1.5), { marginBottom: 6 }]}>
-                  対局で使っている名前
-                </Text>
-                <Input
-                  accessibilityLabel="対局で使っている名前"
-                  maxLength={30}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  placeholder="例：tsubame"
-                  value={name}
-                  onChangeText={setName}
-                />
-                <Hint>
-                  棋譜の中のあなたを見分けて、勝ち負けを数えるために使います（この端末の中だけ）。空のままでも進めます。あとで追加や変更ができます。
-                </Hint>
-              </View>
-            )}
-            {sceneId === 2 && (
-              <View
-                style={{
-                  marginTop: 12,
-                  flexDirection: "row",
-                  flexWrap: "wrap",
-                  gap: 8,
-                }}
+            </Animated.View>
+          </View>
+          <View style={s.sheet}>
+            <Animated.View testID="onboarding-scene" style={enter(36)}>
+              <Text
+                accessibilityRole="header"
+                style={font("display", 27, 1.35)}
               >
-                {(["悪手", "疑問手", "好手", "詰みあり"] as const).map((label) => (
-                  <View
-                    key={label}
-                    style={{
-                      height: 24,
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 5,
-                      marginRight: 6,
-                    }}
-                  >
-                    <GraphMarkIcon kind={label} size={18} />
-                    <Text style={font(700, 12)}>{label}</Text>
-                  </View>
-                ))}
-              </View>
-            )}
-            {sceneId === 4 && (
-              <View
-                style={{
-                  marginTop: 12,
-                  paddingVertical: 7,
-                  paddingHorizontal: 9,
-                  borderWidth: line.thin,
-                  borderStyle: "dashed",
-                  borderColor: colors.dash,
-                  borderRadius: 12,
-                  flexDirection: "row",
-                  gap: 7,
-                  alignItems: "center",
-                }}
+                {scene[0]}
+              </Text>
+              <Text
+                style={[font(500, 14.5, 1.75, colors.ink2), { marginTop: 8 }]}
               >
-                <Icon name="lock" size={14} />
-                <Text style={[font(700, 11, 1.5, colors.ink2), { flex: 1 }]}>
-                  AIコーチは有料プランの機能です。解析（週10局まで）と分岐は、無料で使えます。
-                </Text>
-              </View>
-            )}
-            {sceneId === 5 && (
-              <View style={{ marginTop: 12 }}>
-                <Text style={[font(700, 12, 1.5), { marginBottom: 6 }]}>
-                  練習中の戦法（いくつでも）
-                </Text>
+                {scene[1]}
+              </Text>
+              {sceneId === 1 && (
+                <View style={{ marginTop: 16 }}>
+                  <Text style={[font(900, 13, 1.5), { marginBottom: 7 }]}>
+                    対局で使っている名前
+                  </Text>
+                  <Input
+                    accessibilityLabel="対局で使っている名前"
+                    maxLength={30}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    placeholder="例：tsubame"
+                    value={name}
+                    onChangeText={setName}
+                  />
+                  <Hint>
+                    棋譜の中のあなたを見分けて、勝ち負けを数えるために使います（この端末の中だけ）。空のままでも進めます。あとで追加や変更ができます。
+                  </Hint>
+                </View>
+              )}
+              {sceneId === 2 && (
                 <View
-                  accessibilityLabel="練習中の戦法"
                   style={{
+                    marginTop: 12,
                     flexDirection: "row",
                     flexWrap: "wrap",
-                    gap: 6,
-                    marginBottom: 10,
+                    gap: 8,
                   }}
                 >
-                  {practices.map((p) => (
-                    <Chip
-                      key={p}
-                      label={p}
-                      multiple
-                      selected={practice.includes(p)}
-                      onPress={() => {
-                        if (!practice.includes(p) && practice.length >= 10) {
-                          toast("練習中の戦法は10個まで選べます");
-                          return;
-                        }
-                        setPractice(
-                          practice.includes(p)
-                            ? practice.filter((v) => v !== p)
-                            : [...practice, p],
-                        );
-                      }}
-                    />
-                  ))}
+                  {(["悪手", "疑問手", "好手", "詰みあり"] as const).map(
+                    (label) => (
+                      <View
+                        key={label}
+                        style={{
+                          height: 24,
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 5,
+                          marginRight: 6,
+                        }}
+                      >
+                        <GraphMarkIcon kind={label} size={22} />
+                        <Text style={font(700, 13.5, 1.3)}>{label}</Text>
+                      </View>
+                    ),
+                  )}
                 </View>
-                <Text
-                  style={[
-                    font(700, 12, 1.5),
-                    { marginTop: 4, marginBottom: 6 },
-                  ]}
+              )}
+              {sceneId === 4 && (
+                <View
+                  style={{
+                    marginTop: 16,
+                    paddingVertical: 12,
+                    paddingHorizontal: 14,
+                    borderRadius: radius.field,
+                    backgroundColor: colors.well,
+                    flexDirection: "row",
+                    gap: 10,
+                    alignItems: "center",
+                  }}
                 >
-                  目標
-                </Text>
-                <Input
-                  accessibilityLabel="目標"
-                  autoComplete="off"
-                  maxLength={60}
-                  placeholder="例：初段になりたい"
-                  value={goal}
-                  onChangeText={setGoal}
-                />
-              </View>
-            )}
-          </Animated.View>
+                  <Icon name="lock" size={18} />
+                  <Text style={[font(700, 12.5, 1.6), { flex: 1 }]}>
+                    AIコーチは有料プランの機能です。解析（週10局まで）と分岐は、無料で使えます。
+                  </Text>
+                </View>
+              )}
+              {sceneId === 5 && (
+                <View style={{ marginTop: 16 }}>
+                  <Text style={[font(900, 13, 1.5), { marginBottom: 7 }]}>
+                    練習中の戦法（いくつでも）
+                  </Text>
+                  <View
+                    accessibilityLabel="練習中の戦法"
+                    style={{
+                      flexDirection: "row",
+                      flexWrap: "wrap",
+                      gap: 6,
+                      marginBottom: 10,
+                    }}
+                  >
+                    {practices.map((p) => (
+                      <Chip
+                        key={p}
+                        label={p}
+                        multiple
+                        selected={practice.includes(p)}
+                        onPress={() => {
+                          if (!practice.includes(p) && practice.length >= 10) {
+                            toast("練習中の戦法は10個まで選べます");
+                            return;
+                          }
+                          setPractice(
+                            practice.includes(p)
+                              ? practice.filter((v) => v !== p)
+                              : [...practice, p],
+                          );
+                        }}
+                      />
+                    ))}
+                  </View>
+                  <Text
+                    style={[
+                      font(900, 13, 1.5),
+                      { marginTop: 4, marginBottom: 6 },
+                    ]}
+                  >
+                    目標
+                  </Text>
+                  <Input
+                    accessibilityLabel="目標"
+                    autoComplete="off"
+                    maxLength={60}
+                    placeholder="例：初段になりたい"
+                    value={goal}
+                    onChangeText={setGoal}
+                  />
+                </View>
+              )}
+            </Animated.View>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
-      <View style={{ paddingTop: 8, paddingHorizontal: 20, paddingBottom: 12 }}>
+      <View style={[s.footer, { paddingBottom: insets.bottom + 12 }]}>
         <Button
           kind="pri"
           wide
@@ -517,6 +481,38 @@ export default function Onboarding() {
           )}
         </View>
       </View>
-    </Screen>
+    </View>
   );
 }
+const s = StyleSheet.create({
+  bar: {
+    height: 54,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+  },
+  // 足もとがシートのふちに重なる
+  stage: {
+    flexGrow: 1,
+    flexShrink: 1,
+    minHeight: 170,
+    alignItems: "center",
+    justifyContent: "flex-end",
+    marginBottom: -4,
+  },
+  sheet: {
+    paddingTop: 24,
+    paddingHorizontal: 22,
+    paddingBottom: 12,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    backgroundColor: colors.bg,
+    overflow: "hidden",
+  },
+  footer: {
+    paddingTop: 8,
+    paddingHorizontal: 20,
+    backgroundColor: colors.bg,
+  },
+});

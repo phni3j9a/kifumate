@@ -59,11 +59,11 @@ export default function Invitation() {
     <Screen bottom>
       <PageHeader title="招待コード" />
       <PageScroll>
-        <Card style={{ padding: 14 }}>
+        <Card style={{ padding: 18 }}>
           <EntitlementStatus />
         </Card>
         <SectionTitle>コードを入力</SectionTitle>
-        <Hint style={{ marginTop: 0 }}>
+        <Hint style={{ marginTop: 0, marginBottom: 12 }}>
           {COACH_ENABLED
             ? "招待コードで、精密解析・リアルタイム解析・AIコーチが使えます。この端末で有効になります。"
             : "招待コードで、精密解析・リアルタイム解析が使えます。この端末で有効になります。"}
@@ -93,6 +93,7 @@ export default function Invitation() {
         <Button
           wide
           kind="pri"
+          style={{ marginTop: 16, marginBottom: 8 }}
           disabled={busy || !code}
           onPress={() => void redeem()}
         >
@@ -100,7 +101,7 @@ export default function Invitation() {
         </Button>
         {!!message && (
           <View accessibilityLiveRegion="polite" style={{ marginTop: 14 }}>
-            <Text selectable style={font(700, 13, 1.6)}>
+            <Text selectable style={font(700, 14.5, 1.65)}>
               {message}
             </Text>
           </View>

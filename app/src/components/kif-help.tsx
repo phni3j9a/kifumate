@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { Sheet } from "./overlay";
-import { colors, font, fonts, line, mono } from "./theme";
+import { colors, font, fonts, mono, radius } from "./theme";
 import { Hint, TextButton } from "./ui";
 
 const sample = `開始日時：2026/11/15 20:05:08
@@ -13,7 +13,7 @@ const sample = `開始日時：2026/11/15 20:05:08
 /** 「KIFってなに？」の入口と、その説明シート（モックの KIF_HELP / A.kifhelp） */
 export function KifHelpLink() {
   const [open, setOpen] = useState(false);
-  const p = font(500, 12.5, 1.75);
+  const p = font(500, 14, 1.75);
   return (
     <>
       <TextButton onPress={() => setOpen(true)}>
@@ -38,10 +38,8 @@ export function KifHelpLink() {
         <View
           style={{
             marginTop: 12,
-            borderWidth: line.ol,
-            borderColor: colors.ink,
-            borderRadius: 12,
-            backgroundColor: colors.white,
+            borderRadius: radius.field,
+            backgroundColor: colors.well,
           }}
         >
           <ScrollView
@@ -54,8 +52,8 @@ export function KifHelpLink() {
             <Text
               style={{
                 fontFamily: mono,
-                fontSize: 11,
-                lineHeight: 17.6,
+                fontSize: 12,
+                lineHeight: 19,
                 color: colors.ink,
               }}
             >

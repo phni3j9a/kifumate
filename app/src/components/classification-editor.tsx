@@ -27,7 +27,8 @@ import {
   Underlined,
 } from "./ui";
 import { Tag } from "./classification-tags";
-import { colors, font, line, radius } from "./theme";
+import { Koma } from "./koma";
+import { colors, font, radius } from "./theme";
 const ranging = new Set([
   "fourth-file-rook",
   "third-file-rook",
@@ -96,21 +97,15 @@ export function ClassificationEditor({
               key={side}
               style={[
                 s.side,
-                index > 0 && { borderTopWidth: 1, borderColor: colors.hair },
+                index > 0 && { borderTopWidth: 1.5, borderColor: colors.hair },
               ]}
             >
               <View style={s.head}>
-                <View
-                  style={[
-                    s.avatar,
-                    { backgroundColor: mine ? colors.you : colors.opp },
-                  ]}
-                >
-                  <Text style={font(900, 8, 1.3)}>
-                    {side === "black" ? "☗" : "☖"}
-                  </Text>
-                </View>
-                <Text style={[font(900, 12.5, 1.3), { flex: 1 }]}>
+                <Koma
+                  size={19}
+                  fill={side === "black" ? colors.ink : colors.white}
+                />
+                <Text style={[font(900, 15, 1.3), { flex: 1 }]}>
                   {game[side]}
                   {mine ? "（あなた）" : ""}
                 </Text>
@@ -126,7 +121,7 @@ export function ClassificationEditor({
                 return (
                   <View key={kind} style={s.row}>
                     <Text
-                      style={[font(900, 10.5, 1.3, colors.ink2), { width: 34 }]}
+                      style={[font(900, 13, 1.3, colors.ink2), { width: 34 }]}
                     >
                       {kind === "strategies" ? "戦法" : "囲い"}
                     </Text>
@@ -142,7 +137,7 @@ export function ClassificationEditor({
                             }}
                           >
                             {kind === "castles" && i > 0 && (
-                              <Text style={font(900, 10, 1.3, colors.ink2)}>
+                              <Text style={font(900, 13, 1.3, colors.ink2)}>
                                 →
                               </Text>
                             )}
@@ -162,7 +157,7 @@ export function ClassificationEditor({
                       style={{ paddingVertical: 7, paddingHorizontal: 4 }}
                       hitSlop={4}
                     >
-                      <Underlined>修正</Underlined>
+                      <Underlined size={13}>修正</Underlined>
                     </Pressable>
                   </View>
                 );
@@ -286,27 +281,22 @@ export function ClassificationEditor({
   );
 }
 const s = StyleSheet.create({
-  side: { paddingTop: 10, paddingHorizontal: 12, paddingBottom: 12 },
-  head: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 },
-  avatar: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    borderWidth: line.thin,
-    borderColor: colors.ink,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  side: { paddingVertical: 14, paddingHorizontal: 16 },
+  head: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 },
   edited: {
-    ...font(700, 10.5, 1.3, colors.ink2),
-    paddingVertical: 2,
-    paddingHorizontal: 6,
-    borderWidth: line.thin,
-    borderStyle: "dashed",
-    borderColor: colors.dash,
+    ...font(700, 12, 1.3, colors.ink2),
+    paddingVertical: 3,
+    paddingHorizontal: 10,
     borderRadius: radius.pill,
+    backgroundColor: colors.white,
+    overflow: "hidden",
   },
-  row: { flexDirection: "row", alignItems: "center", gap: 8 },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 4,
+  },
   tags: {
     flex: 1,
     flexDirection: "row",
@@ -315,10 +305,10 @@ const s = StyleSheet.create({
     gap: 4,
   },
   label: {
-    ...font(900, 11, 1.3, colors.ink2),
+    ...font(900, 13, 1.4),
     marginTop: 4,
     marginHorizontal: 2,
-    marginBottom: 6,
+    marginBottom: 8,
   },
-  options: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 12 },
+  options: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
 });

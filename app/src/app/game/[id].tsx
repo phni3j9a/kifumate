@@ -21,6 +21,7 @@ import {
 } from "expo-router";
 import { Color, formatMove, Move, Square, type PieceType } from "tsshogi";
 import { Board } from "../../components/board";
+import { Celebration } from "../../components/celebration";
 import { ChanceBar } from "../../components/chance-bar";
 import { EvaluationHelp } from "../../components/evaluation-help";
 import ExportSheet from "../../components/export-sheet";
@@ -35,7 +36,7 @@ import {
   Sheet,
   toast,
 } from "../../components/overlay";
-import { colors, font, line, radius, shadow } from "../../components/theme";
+import { colors, font, line, radius } from "../../components/theme";
 import {
   Button,
   PageHeader,
@@ -593,6 +594,7 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
       : winner === "draw"
         ? "引き分け"
         : "結果は不明";
+  const won = over && own && winnerColor === self;
   const evaluationLabel = over
     ? `${total}手で${resultLabel}`
     : ply > 0 && shown && !mixedDepth
@@ -968,6 +970,7 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
             }}
           />
           <View style={[s.sp, { minHeight: 7 }]} />
+          {won && focused && <Celebration width={W} height={H * 0.62} />}
         </View>
         <View style={s.panel}>
           <AnalysisPanel
@@ -1001,6 +1004,7 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
             u={u}
             start={start}
             ending={over ? `${total}手で${resultLabel}` : undefined}
+            cheer={won}
           />
           <View
             style={[s.gc, { maxHeight: 60 + u + Math.min(0.42 * W, 0.2 * H) }]}

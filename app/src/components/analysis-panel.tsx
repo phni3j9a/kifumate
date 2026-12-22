@@ -18,7 +18,7 @@ import { WaitingDots } from "./waiting-dots";
 import { BarStripes } from "./chance-bar";
 import { ask, toast } from "./overlay";
 import { colors, font, line, radius, shadow } from "./theme";
-import { Button } from "./ui";
+import { Button, MascotImage } from "./ui";
 import type { RealtimeResult, RealtimeState } from "../analysis/realtime-types";
 import { realtimeInfo } from "./realtime-controls";
 export const redoPrecise = (start: (mode: Mode) => void) =>
@@ -73,6 +73,7 @@ export function AnalysisPanel({
   u,
   start,
   ending,
+  cheer = false,
   received = true,
   realtime,
   realtimeResult,
@@ -93,6 +94,8 @@ export function AnalysisPanel({
   u: number;
   start: (mode: Mode) => void;
   ending?: string;
+  /** 勝った対局の終局。マスコットが喜ぶ */
+  cheer?: boolean;
   received?: boolean;
   realtime?: RealtimeState;
   realtimeResult?: RealtimeResult | null;
@@ -294,6 +297,8 @@ export function AnalysisPanel({
   } else if (saved) {
     title = ending || "読み筋はここまで";
     sub = ending ? "終局" : "この局面の候補手はありません";
+    if (ending && cheer)
+      action = <MascotImage name="chat-cheer" height={56 + u} />;
   } else if (
     analysis?.error &&
     !(
@@ -417,7 +422,9 @@ export function AnalysisPanel({
               style={[
                 row && (!t || branch) && row.move
                   ? font("display", 24 + u * 0.3, 1.25)
-                  : font(900, 17 + u * 0.15, 1.3),
+                  : ending && title === ending
+                    ? font("display", 20 + u * 0.2, 1.3)
+                    : font(900, 17 + u * 0.15, 1.3),
                 { flexShrink: 1 },
               ]}
             >

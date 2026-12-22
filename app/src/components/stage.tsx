@@ -1,4 +1,4 @@
-import type { PropsWithChildren } from "react";
+import type { PropsWithChildren, ReactNode } from "react";
 import {
   ScrollView,
   StyleSheet,
@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { KOMA } from "./koma";
 import { TAB_SPACE } from "./tab-bar";
 import { colors, font, radius } from "./theme";
-import { AppBar, MascotImage, type Mascot } from "./ui";
+import { AppBar, MascotImage, PageHeader, type Mascot } from "./ui";
 
 // どの画面も「色の舞台」の上に「白いシート」を重ねた形にそろえる。舞台は名前と主役、シートは中身。
 
@@ -125,6 +125,62 @@ export function EmptyStage({
     </ScrollView>
   );
 }
+/** 重ねて開く画面で、舞台に主役（マスコットや見出し）を置く形。主役は中身といっしょに送られる */
+export function StageScroll({
+  title,
+  hero,
+  children,
+}: PropsWithChildren<{ title: string; hero: ReactNode }>) {
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  return (
+    <View
+      style={{ flex: 1, paddingTop: insets.top, backgroundColor: colors.you }}
+    >
+      <KomaScatter width={width} height={insets.top + 250} />
+      <PageHeader title={title} />
+      {/* 送ったシートが見出しの下で切れるときも、角を丸いまま見せる */}
+      <View style={[s.body, { backgroundColor: undefined }]}>
+        <ScrollView
+          bounces={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ flexGrow: 1 }}
+        >
+          {hero}
+          <View style={[s.stageSheet, { paddingBottom: insets.bottom + 28 }]}>
+            {children}
+          </View>
+        </ScrollView>
+      </View>
+    </View>
+  );
+}
+/** マスコットがシートのふちに立ち、左に見出しと説明を置く主役 */
+export function MascotHero({
+  image,
+  height = 150,
+  title,
+  detail,
+}: {
+  image: Mascot;
+  height?: number;
+  title?: string;
+  detail: string;
+}) {
+  return (
+    <View style={s.mascotHero}>
+      <View style={{ flex: 1, paddingBottom: 20, gap: 8 }}>
+        {title ? (
+          <Text accessibilityRole="header" style={font("display", 22, 1.4)}>
+            {title}
+          </Text>
+        ) : null}
+        <Text style={font(700, 13.5, 1.7)}>{detail}</Text>
+      </View>
+      <MascotImage name={image} height={height} />
+    </View>
+  );
+}
 const s = StyleSheet.create({
   body: {
     flex: 1,
@@ -141,6 +197,23 @@ const s = StyleSheet.create({
     paddingTop: 12,
     zIndex: 1,
     marginBottom: -10,
+  },
+  stageSheet: {
+    flexGrow: 1,
+    paddingTop: 20,
+    paddingHorizontal: 16,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+    backgroundColor: colors.bg,
+  },
+  mascotHero: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 10,
+    paddingTop: 4,
+    paddingLeft: 20,
+    paddingRight: 14,
+    marginBottom: -4,
   },
   emptySheet: {
     alignItems: "center",

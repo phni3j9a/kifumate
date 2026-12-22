@@ -80,6 +80,10 @@ for (const [screen, coachEnabled] of [
         },
         [`${prefix}/analysis/environment`]: { COACH_ENABLED: coachEnabled },
         [`${prefix}/components/chance-bar`]: stub(["ChanceBar"]),
+        [`${prefix}/components/celebration`]: stub(["Celebration"]),
+        [`${prefix}/components/koma`]: stub(["Koma"]),
+        [`${prefix}/components/matchup`]: stub(["Matchup"]),
+        [`${prefix}/components/player-bar`]: stub(["PlayerBar"]),
         [`${prefix}/components/evaluation-help`]: stub(["EvaluationHelp"]),
         [`${prefix}/components/use-game`]: {
           useGame: () => ({ game, error: "", db: {}, reload: async () => {} }),

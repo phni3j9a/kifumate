@@ -25,12 +25,16 @@ const native = {
   Platform: { OS: "web" },
   Animated: { View: "AnimatedView" },
   PanResponder: { create: () => ({}) },
+  useWindowDimensions: () => ({ width: 393, height: 852 }),
 };
 const mocks = {
   react,
   "react-native": native,
   "expo-router": router,
   "expo-sqlite": { useSQLiteContext: noop },
+  "react-native-safe-area-context": {
+    useSafeAreaInsets: () => ({ top: 0, bottom: 0 }),
+  },
   "../analysis/environment": store,
   "../components/theme": theme,
   "./theme": theme,
@@ -54,6 +58,9 @@ const mocks = {
   "./ui": {},
   "../components/icons": {},
   "../components/overlay": {},
+  "../components/stage": {},
+  "../components/koma": {},
+  "./koma": {},
 };
 const render = (path: string, extra = {}) =>
   loadWithMocks<{ default: () => any }>(`src/app/${path}.tsx`, {
@@ -68,6 +75,8 @@ test("ストア版：有料権利があっても設定・利用枠・プラン�
     "../../coach/provider": mocks["../coach/provider"],
     "../../analysis/provider": mocks["../analysis/provider"],
     "../../components/ui": {},
+    "../../components/stage": {},
+    "../../components/tab-bar": {},
     "../../components/analysis-quota": {},
     "../../storage/repository": { listAliases: async () => [] },
   });
@@ -105,6 +114,8 @@ test("ストア版：紹介は5枚で完了し、学習プロフィールを更�
       },
       "../assets/app-icon.png": {},
       "../components/graph-mark": {},
+      "../components/territory": {},
+      "../components/use-reduce-motion": { useReduceMotion: () => true },
       "../components/data-provider": {
         useAppData: () => ({
           complete: async () => {

@@ -9,7 +9,7 @@ import {
   Screen,
   SectionTitle,
 } from "../components/ui";
-import { colors, font } from "../components/theme";
+import { font } from "../components/theme";
 const terms = [
   [
     "招待配布版について",
@@ -55,7 +55,7 @@ export default function Legal() {
     <Screen>
       <PageHeader title={isPrivacy ? "プライバシーポリシー" : "利用規約"} />
       <PageScroll>
-        <Hint>
+        <Hint style={{ marginTop: 0 }}>
           招待配布版の利用案内です。ストアでの販売・購入機能はまだ提供していません。
         </Hint>
         {(isPrivacy ? privacy : terms).map(([title, body]) => (
@@ -69,8 +69,8 @@ function TextSection({ title, body }: { title: string; body: string }) {
   return (
     <>
       <SectionTitle>{title}</SectionTitle>
-      <Card style={{ padding: 14 }}>
-        <Text selectable style={font(500, 12.5, 1.75, colors.ink2)}>
+      <Card style={{ padding: 16 }}>
+        <Text selectable style={font(500, 14, 1.8)}>
           {body}
         </Text>
       </Card>

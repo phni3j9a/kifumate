@@ -15,13 +15,13 @@ export function StylePicker({
     <>
       <Text
         style={[
-          font(900, 12, 1.3),
-          { marginTop: profile ? 8 : 2, marginHorizontal: 2, marginBottom: 7 },
+          font(900, 14, 1.3),
+          { marginTop: profile ? 8 : 2, marginHorizontal: 4, marginBottom: 8 },
         ]}
       >
         {profile ? "どこを中心に" : "どこを中心に説明しますか"}
       </Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {focuses.map((f) => (
           <Chip
             key={f}
@@ -33,8 +33,8 @@ export function StylePicker({
       </View>
       <Text
         style={[
-          font(900, 12, 1.3),
-          { marginTop: 14, marginHorizontal: 2, marginBottom: 7 },
+          font(900, 14, 1.3),
+          { marginTop: 18, marginHorizontal: 4, marginBottom: 8 },
         ]}
       >
         詳しさ
