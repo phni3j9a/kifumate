@@ -1,41 +1,44 @@
-/* ---------- settings and the pages below ---------- */
-const lvl = (t, a, m) => `<div class="tank" style="--w:${(m - a) / m * 100}%"><span>${t}</span><b>あと${m - a}<small>/ ${m}局</small></b></div>`;
-PAGES.settings = () => {
-  const u = DB.usage, p = DB.profile;
-  return `${pageHead('設定')}<div class="spc">
-    <section class="use"><h3>今週の解析<small>月曜の午前0時にもどります</small></h3>${paid() ? lvl('精密解析', u.precise, u.preciseMax) + lvl('合計', u.total, u.totalMax) : lvl('ふつうの解析', u.free, u.freeMax)}
-      ${mrow('push', 'star', paid() ? '有料プランを利用中' : '有料プランを見る', paid() ? '内容を確認する' : `精密解析・リアルタイム解析${UI.coach ? '・AIコーチ' : ''}`, 'plan')}</section>
-    <h3>あなたのこと</h3>${mrow('push', 'info', '自分の対局者名', DB.names.map(esc).join('、') || '未登録', 'names')}${UI.coach ? mrow('push', 'bulb', '学習プロフィール', p.practice.join('・') || p.goal ? esc([p.practice.join('・'), p.goal].filter(Boolean).join(' / ')).slice(0, 42) : '練習中の戦法と目標', 'profile') : ''}
-    <h3>アプリ</h3>${mrow('sound', 'sound', '駒の音', UI.sound ? 'オン' : 'オフ')}${mrow('crew', 'boat', 'グラフに乗るキャラクター', UI.crew ? 'オン' : 'オフ（つまみだけにします）')}${mrow('push', 'file', 'バックアップと復元', '機種変更のときはここから', 'backup')}${mrow('push', 'info', 'このアプリについて', '', 'about')}${mrow('onb', 'play', '使い方をもう一度見る')}
-    <section class="mockbox"><h3>このモックの切り替え</h3>${seg('mplan', [['free', '無料'], ['paid', '有料']], DB.plan)}${seg('mstate', [['lived', '利用中'], ['first', '初回起動']], DB.first ? 'first' : 'lived')}${seg('mnet', [['on', '通信あり'], ['off', '通信なし']], DB.online ? 'on' : 'off')}${seg('med', [['inv', '招待版'], ['store', 'ストア版']], UI.coach ? 'inv' : 'store')}</section></div>`;
-};
-PAGES.names = () => `${pageHead('自分の対局者名')}<div class="spc"><p class="ld">棋譜の中のこの名前を、あなたとして数えます。いくつでも登録できます。</p><ul class="nlist">${DB.names.map((n) => `<li><b>${esc(n)}</b><button type="button" class="rb" data-a="namedel" data-v="${esc(n)}" aria-label="${esc(n)}を削除">${ic('close')}</button></li>`).join('')}</ul><form id="nf" class="inl"><input id="nin" class="in" type="text" placeholder="名前を追加" autocomplete="off" aria-label="追加する名前"><button type="submit" class="bt ink">追加</button></form></div>`;
-PAGES.names.after = (p) => { $('#nf', p).onsubmit = (e) => { e.preventDefault(); const n = $('#nin', p).value.trim(); if (!n) return; if (DB.names.includes(n)) { toast('その名前は登録済みです'); return; } DB.names.push(n); redraw(); toast(`「${n}」を登録しました`); }; };
-A.namedel = (n) => { DB.names = DB.names.filter((x) => x !== n); redraw(); };
-PAGES.profile = () => `${pageHead('学習プロフィール')}<div class="spc"><p class="ld">AIコーチの助言に使います。</p><h3>練習している戦法</h3><div class="chips">${PRACTICE.map((x) => `<button type="button" data-a="prac" data-v="${x}" aria-pressed="${DB.profile.practice.includes(x)}">${x}</button>`).join('')}</div><h3>目標</h3><textarea id="goal" class="in" rows="4" placeholder="例：終盤で詰みを逃さないようにしたい" aria-label="目標">${esc(DB.profile.goal)}</textarea></div>`;
-PAGES.profile.after = (p) => { $('#goal', p).oninput = (e) => { DB.profile.goal = e.target.value; }; };
-A.prac = (v) => { const l = DB.profile.practice; if (l.includes(v)) l.splice(l.indexOf(v), 1); else l.push(v); redraw(); };
-PAGES.backup = () => `${pageHead('バックアップと復元')}<div class="spc ctr">${pic('sys-backup', 'bp big')}<p class="ld">棋譜・解析結果・${UI.coach ? 'コーチの解説・' : ''}設定を、1つのファイルにまとめます。iPhoneとAndroidの間でも移せます。</p><button type="button" class="bt ink wide" data-a="bk">バックアップを書き出す</button><button type="button" class="bt wide" data-a="bkin">ファイルから復元する</button><p class="nt">有料プランは、iPhoneとAndroidの間では引き継げません。</p></div>`;
-A.bk = () => toast(`${DB.games.length}局をまとめました（モックでは書き出しません）`);
-A.bkin = () => ask('いまのデータと置きかえますか', 'この端末にある棋譜と設定は、バックアップの内容に置きかわります。', '復元する', () => toast('モックでは復元しません'), { bad: true });
-PAGES.about = () => `${pageHead('このアプリについて')}<div class="spc ctr"><img class="appi" src="${IMG['app-icon']}" alt=""><h2 class="wm">kifumate</h2><p class="nt">対局者名はサーバーに送りません。解析には、指し手だけを使います。</p>${mrow('soon', 'file', '利用規約')}${mrow('soon', 'file', 'プライバシーポリシー')}${mrow('soon', 'file', 'ライセンス', '書体：Mochiy Pop One・M PLUS Rounded 1c（SIL OFL 1.1）')}</div>`;
-A.soon = () => toast('モックでは開きません');
-
-/* the plan page: what you pay for is time on each position, so each row shows it as a bar */
-PAGES.plan = () => `${pageHead('有料プラン')}<div class="spc dive">
-    <header><h2>もっと深く読む</h2><p>1局面にかける時間がのびるほど、読みは深くなります。</p></header>
-    <ol>
-      <li style="--w:7%"><b>ふつうの解析</b><em>0.25秒</em><i></i><p>候補の手を1つ。週10局まで。</p><small>無料</small></li>
-      <li style="--w:20%"><b>精密解析</b><em>1秒</em><i></i><p>候補の手を3つまで。週20局、ふつうの解析と合わせて週100局。</p></li>
-      <li style="--w:58%"><b>勝負所の深読み</b><em>5秒</em><i></i><p>形勢が動いた局面だけを、もう一度深く読みます。</p></li>
-      <li class="inf" style="--w:100%"><b>リアルタイム解析</b><em>止めるまで</em><i></i><p>いま見ている局面を読みつづけます。分岐も自動で。月300分。</p></li>
-    </ol>
-    ${UI.coach ? `<div class="dv-c">${pic('chat-explaining', 'cav')}<p><b>AIコーチ</b>精密解析した対局について、ことばで説明します。質問もできます。</p></div>` : ''}
-    <div class="dv-b">${paid() ? '<b>利用中です</b><button type="button" class="bt" data-a="soon">ストアで管理する</button>' : '<b>月額780円<small>仮の価格です</small></b><button type="button" class="bt mint" data-a="buy">はじめる</button>'}</div></div>`;
-A.buy = () => { DB.plan = 'paid'; A.pop(); if (!$('#game').hidden) { drawCon(); setOpen(GM.open); show(); } deskSync(); toast('有料プランになりました（モックでは課金されません）'); };
-A.med = (v) => { UI.coach = v === 'inv'; if (!UI.coach && GM.tab === 'coach') GM.tab = 'read'; A.mplan(DB.plan); toast(UI.coach ? '招待版：AIコーチがあります' : 'ストア版：AIコーチはありません'); };
+/* ---------- settings, the user's names, about, legal pages ---------- */
+const lvl = (t, a, m, u = '局') => `<div class="tank" style="--w:${Math.max(0, (m - a) / m * 100)}%"><span>${t}</span><b>あと${Math.max(0, Math.ceil(m - a))}<small>${u === '分' ? '分' : `/ ${m}${u}`}</small></b></div>`;
+const tanks = () => { const u = DB.usage; return (paid() ? lvl('精密解析', u.precise, u.preciseMax) + lvl('合計', u.total, u.totalMax) + (rtLeft() < u.rtMax * .1 ? lvl('リアルタイム解析', u.rt, u.rtMax, '分') : '') : lvl('ふつうの解析', u.free, u.freeMax)); };
+PAGES.settings = () => `${pageHead('設定')}<div class="spc">
+    <section class="use"><h3>今週の解析<small>月曜の午前0時にもどります</small></h3>${tanks()}
+      ${mrow('push', 'star', paid() ? '有料プランを利用中' : '有料プラン', paid() ? (DB.cancel ? `${dYear(DB.renew)}まで使えます` : `次の更新は${dLong(DB.renew)}`) : '精密解析・リアルタイム解析', 'plan', go2)}</section>
+    <h3>あなたのこと</h3>${mrow('push', 'person', '自分の対局者名', DB.names.map(esc).join('、') || 'まだ登録していません', 'names', go2)}
+    <h3>アプリ</h3>${mrow('sound', UI.sound ? 'sound' : 'mute', '駒の音', '', '', swit(UI.sound))}${mrow('crew', 'boat', 'グラフに乗るキャラクター', UI.crew ? '' : 'つまみだけにしています', '', swit(UI.crew))}${mrow('push', 'file', 'バックアップと復元', DB.backup ? `最後に書き出した日：${dLong(DB.backup)}` : 'まだ書き出していません', 'backup', go2)}${mrow('onb', 'play', '使い方をもう一度見る', '', '', go2)}${mrow('push', 'info', 'このアプリについて', '', 'about', go2)}
+    <section class="mockbox"><h3>このモックの切り替え</h3>${seg('mplan', [['free', '無料'], ['paid', '有料']], DB.plan, 'プラン')}${seg('mnet', [['on', '通信あり'], ['off', '通信なし']], DB.online ? 'on' : 'off', '通信')}<button type="button" class="bt wide" data-a="push" data-v="map">画面と状態の一覧</button></section></div>`;
 /* the raft on the wave is for fun as much as for use: anyone who wants a plain knob can have one */
-A.crew = () => { UI.crew = !UI.crew; redraw(); if (GM.g && !$('#game').hidden && !GM.quiz) { drawCon(); relayout(true); show(true); } toast(UI.crew ? 'キャラクターがグラフに乗ります' : 'グラフの上は、つまみだけにします'); };
-A.mplan = (v) => { DB.plan = v; redraw(); if (GM.g && !$('#game').hidden && !GM.quiz) { GM.rt = null; drawCon(); setOpen(GM.open); show(); } deskSync(); };
-A.mnet = (v) => { DB.online = v === 'on'; redraw(); deskSync(); toast(DB.online ? '通信がもどりました' : '通信を切りました。保存した対局は見られます'); };
-A.mstate = (v) => { popAll(); if (!$('#game').hidden) closeGame(); clearInterval(runT); RUN = null; if (v === 'first') { clearData(); Object.keys(DONE).forEach((k) => delete DONE[k]); UI.tab = 'home'; drawTabs(); push('onb'); } else { fill(); UI.tab = 'home'; drawTabs(); } deskSync(); };
+A.crew = () => { UI.crew = !UI.crew; koma(.4); redraw(); if (GM.g && !$('#game').hidden && !GM.quiz) { drawCon(); relayout(true); show(true); } toast(UI.crew ? 'キャラクターがグラフに乗ります' : 'グラフの上は、つまみだけにします'); };
+const dYear = (s) => { const d = dObj(s); return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`; };
+
+/* names: what the app looks for in a record to tell which side was the user */
+function rejudge() {
+  for (const g of DB.games) {
+    if (g.sample || g.by.side) continue;
+    const a = hitName(g.sente), b = hitName(g.gote), s = a === b ? null : a ? 's' : 'g';
+    if (s !== g.self) { g.self = s; renew(g); g._q = null; }
+  }
+}
+PAGES.names = () => `${pageHead('自分の対局者名')}<div class="spc"><p class="ld">棋譜の中のこの名前を、あなたとして数えます。いくつでも登録できます。</p>${DB.names.length ? `<ul class="nlist">${DB.names.map((n) => `<li><b>${esc(n)}</b><small>${DB.games.filter((g) => !g.sample && (g.sente === n || g.gote === n)).length}局</small><button type="button" class="rb" data-a="namedel" data-v="${esc(n)}" aria-label="${esc(n)}を外す">${ic('close')}</button></li>`).join('')}</ul>` : blank('対局者名がまだ登録されていません', '', 'onb-6')}<form id="nf" class="inl"><input id="nin" class="in" type="text" placeholder="名前を足す" autocomplete="off" autocapitalize="off" aria-label="足す名前"><button type="submit" class="bt ink">足す</button></form>
+    <p class="nt">名前を足したり外したりすると、自動で見分けた棋譜は判定し直します。手で直した先後と結果は変わりません。全角と半角、大文字と小文字のちがいは、同じ名前として扱います。</p></div>`;
+PAGES.names.after = (p) => { $('#nf', p).onsubmit = (e) => { e.preventDefault(); const n = $('#nin', p).value.trim(); if (!n) { toast('名前を入れてください'); return; } if (hitName(n)) { toast('その名前は登録済みです'); return; } DB.names.push(n); rejudge(); koma(1); redraw(); toast(`「${n}」を足しました`); }; };
+let nameBack = null;
+A.namedel = (n) => { nameBack = [n, DB.names.indexOf(n)]; DB.names = DB.names.filter((x) => x !== n); rejudge(); koma(.5); redraw(); toast(`「${n}」を外しました`, ['元に戻す', 'nameback']); };
+A.nameback = () => { if (!nameBack) return; DB.names.splice(nameBack[1], 0, nameBack[0]); nameBack = null; rejudge(); untoast(); if (onPage('names')) redraw(); };
+
+PAGES.about = () => `${pageHead('このアプリについて')}<div class="spc"><div class="abt">${pic('app-icon', 'appi', 'kifumateのアイコン')}<div><h2 class="wm">kifumate</h2><p>棋譜の記録と振り返り</p><small>バージョン 1.0.0</small></div></div>
+    ${mrow('push', 'file', '利用規約', '', 'terms', go2)}${mrow('push', 'lock', 'プライバシーポリシー', '', 'privacy', go2)}${mrow('contact', 'mail', 'お問い合わせ', '', '', go2)}${mrow('push', 'list', 'ライセンス', 'このアプリに含まれるソフトウェア', 'license', go2)}${shore('onb-2')}</div>`;
+A.contact = () => ask('お問い合わせ', '不具合は公開の報告先にも送れますが、棋譜や名前などの個人情報を載せないでください。', '報告先を開く', () => toast('モックでは開きません'), { no: 'とじる' });
+const doc = (t, l) => `${pageHead(t)}<div class="spc doc"><p class="nt">モックの文面です。公開前に確かめます。</p>${l.map(([h, x]) => `<h3>${h}</h3>${x.map((s) => `<p>${s}</p>`).join('')}`).join('')}</div>`;
+PAGES.terms = () => doc('利用規約', [
+  ['棋譜とバックアップ', ['棋譜と解析結果は、この端末の中に保存します。端末をなくしたときや、アプリを消したときに備えて、バックアップを書き出してください。', '取り込む棋譜は、あなたが使ってよいものに限ります。']],
+  ['解析', ['解析は振り返りを助けるもので、正確性を保証するものではありません。', '通信と回数の上限があります。通信できなくても、保存した結果は読めます。', '対局中の使用は、対局サービスの規約で禁じられていることがあります。対局が終わってから使ってください。']],
+  ['有料プラン', ['1か月ごとに自動で更新します。解約は、ストアの設定からいつでもできます。解約しても、次の更新日の前日までは使えます。', '料金と期間は、購入前にストアで確認できます。', 'iPhoneとAndroidの間では、有料プランを引き継げません。']],
+]);
+PAGES.privacy = () => doc('プライバシーポリシー', [
+  ['端末の中に保存するもの', ['棋譜、対局者名、解析結果、戦法と囲いの修正、設定。']],
+  ['通信するときに送るもの', ['解析には開始局面と指し手を送ります。KIFヘッダー・対局者名・登録名は送りません。', '有料プランの確認には、ストアが発行した購入の情報を使います。']],
+  ['端末の登録と利用権', ['回数を数えるために、アプリを入れた端末ごとの番号を使います。名前やメールアドレスは求めません。']],
+  ['ファイルの取り扱い', ['バックアップとKIFには、対局者名が入ります。渡す相手に気をつけてください。']],
+]);
+PAGES.license = () => doc('ライセンス', [['書体', ['Mochiy Pop One（SIL Open Font License 1.1）', 'M PLUS Rounded 1c（SIL Open Font License 1.1）']], ['ソフトウェア', ['製品版では、含まれるソフトウェアの一覧をここに出します。']]]);

@@ -61,13 +61,18 @@ CREW = {
     "face-mate": ("03-analysis/03-mate-line.png", 260, True),
     "face-work": ("03-analysis/analyzing.png", 260, True),
     "face-tea": ("05-learning/04-break.png", 260, True),
+    "face-best": ("03-analysis/02-best-move.png", 280, True),
+    "face-even": ("03-analysis/05-even-position.png", 260, True),
+    "face-book": ("03-analysis/06-main-line.png", 260, True),
     # 全身
     "onb-1": ("01-onboarding/01-welcome.png", 560, True),
     "onb-2": ("01-onboarding/02-import.png", 400, True),
     "onb-6": ("01-onboarding/06-set-goal.png", 440, False),
     "onb-7": ("01-onboarding/07-ready.png", 440, True),
     "learn-first": ("05-learning/01-first-review.png", 440, True),
+    "learn-routine": ("05-learning/02-routine.png", 400, True),
     "goal": ("05-learning/03-goal-reached.png", 440, True),
+    "peek-side": ("06-layout/03-peek-side.png", 360, True),
     # 状態表示（白い地に置く）
     "sys-empty": ("04-system/01-empty-library.png", 440, True),
     "sys-noresults": ("04-system/02-no-results.png", 360, False),
@@ -75,9 +80,10 @@ CREW = {
     "sys-duplicate": ("04-system/04-duplicate.png", 300, False),
     "sys-limit": ("04-system/06-limit.png", 320, False),
     "sys-offline": ("04-system/05-offline.png", 300, False),
+    "sys-done": ("04-system/07-analysis-done.png", 360, True),
     "sys-backup": ("04-system/08-backup.png", 320, False),
-    # AIコーチの丸枠アイコンとアプリアイコンは、ポップ案と同じ
-    **{k: (*v, False) for k, v in USE.items() if k.startswith("chat-") or k == "app-icon"},
+    # 知らせの横に出す丸い顔とアプリアイコンは、ポップ案と同じ
+    **{k: (*USE[k], False) for k in ("chat-cheer", "app-icon")},
 }
 
 
@@ -110,6 +116,9 @@ def crew(kit: pathlib.Path) -> None:
         im.save(out, "WEBP", quality=86, method=6)
         return out.stat().st_size
 
+    for f in CREW_OUT.glob("*.webp"):  # 使わなくなった画像が残ると、build.py がページに埋め込んでしまう
+        if f.stem not in CREW:
+            f.unlink()
     # 書き出し（WebPの圧縮）に時間がかかるので、並べて動かす
     with ThreadPoolExecutor() as pool:
         total = sum(pool.map(one, CREW.items()))

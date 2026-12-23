@@ -4,7 +4,7 @@
 const HULL = '<svg class="hull" viewBox="-3 -1 116 36" aria-hidden="true"><path class="h1" d="M3 20L80 20L106 11V18L80 30H5Z"/><path class="h0" d="M8 4L78 2L106 11L80 20H3Z"/></svg>';
 /* body: a standing or sitting figure on top of the raft; otherwise the raft hides where the bust ends */
 const raft = (face, cls = '') => `<span class="crew ${cls}" aria-hidden="true"><span class="bob">${[].concat(face).map((f, i) => pic(f, `cf ${f}${i ? '' : ' on'}`)).join('')}${HULL}</span></span>`;
-const FACES = ['face-float', 'face-good', 'face-oops', 'face-hmm', 'face-turn', 'face-miss', 'face-mate', 'face-work', 'face-tea'];
+const FACES = ['face-float', 'face-good', 'face-oops', 'face-hmm', 'face-turn', 'face-miss', 'face-mate', 'face-work', 'face-tea', 'face-best', 'face-even', 'face-book'];
 function setFace(el, f) {
   if (!el || el._f === f) return;
   el._f = f;
@@ -12,16 +12,19 @@ function setFace(el, f) {
   if (!RM.matches) $('.bob', el).animate([{ scale: '1.12 .84' }, { scale: '.92 1.12', offset: .4 }, { scale: '1' }], { duration: 340, easing: 'ease-out' });
 }
 /* how the user is doing right now, said with a face instead of a sentence */
+const MFACE = { '悪手': 'face-oops', '疑問手': 'face-hmm', '詰み逃し': 'face-miss', '好手': 'face-good' };
 function faceOf(c) {
-  const g = GM.g;
-  if (isRun(g)) return 'face-work';
+  const g = GM.g, j = jobOf(g);
+  if (!known(g) && j) return j.st === 'deep' ? 'face-best' : j.st === 'run' ? 'face-work' : 'face-tea';
+  if (!known(g) && g.note) return 'face-hmm';
+  if (rtBusy()) return 'face-best';
+  if (c.br) return c.mate ? (c.by === GM.self ? 'face-mate' : 'face-oops') : GM.br.moves[GM.br.at - 1].line ? 'face-book' : c.w == null ? 'face-float' : c.w > 66 ? 'face-good' : c.w < 30 ? 'face-oops' : 'face-float';
   if (c.w == null) return 'face-float';
-  if (c.br) return GM.br.moves[GM.br.at - 1].line ? 'face-good' : 'face-float';
-  if (c.i === GM.N) return g.win === GM.self ? 'face-mate' : g.win === 'd' ? 'face-float' : 'face-tea';
+  if (c.i === GM.N) return !GM.own || g.win === 'd' || g.win === 'u' ? 'face-float' : g.win === GM.self ? 'face-mate' : 'face-tea';
   const m = markOf(c.i);
-  if (m && c.by === GM.self) return { '悪手': 'face-oops', '疑問手': 'face-hmm', '詰み逃し': 'face-miss', '好手': 'face-good' }[m];
-  if (m && m !== '好手') return 'face-turn';
-  return GM.P[c.i].tsume && c.side === GM.self ? 'face-turn' : c.w > 82 ? 'face-good' : 'face-float';
+  if (m && c.by === GM.self) return MFACE[m];
+  if ((m && m !== '好手') || (GM.P[c.i].tsume && c.side === GM.self)) return 'face-turn';
+  return c.w > 82 ? 'face-good' : c.i >= 24 && Math.abs(c.w - 50) < 5 ? 'face-even' : 'face-float';
 }
 
 /* the raft in the strip under the board. It is the handle for moving through the game, so x follows the
@@ -35,17 +38,18 @@ const Rider = {
     const box = el.parentElement, W = box.clientWidth, H = box.clientHeight, half = parseFloat(getComputedStyle(el).getPropertyValue('--rz')) * .6, first = this.x < 0;
     this.tx = clamp(at / GM.N * W, half, W - half + 1); this.ty = gy(c.w == null ? 50 : c.w) / 100 * H;
     let s = 0;
-    if (c.w != null && !c.br) { const v = (i) => wAt(clamp(i, 0, GM.N)); s = (isRun(GM.g) ? 0 : (v(at - 2) - v(at + 2)) * .92 / 100 * H) / (4 / GM.N * W); }
+    if (c.w != null && !c.br) { const v = (i) => { const w = wAt(clamp(i, 0, GM.N)); return w == null ? c.w : w; }; s = (v(at - 2) - v(at + 2)) * .92 / 100 * H / (4 / GM.N * W); }
     this.ta = clamp(Math.atan(s) * 40, -13, 13);
     const fast = Stage.el.classList.contains('fast'), was = this.w; this.w = c.w == null ? 50 : c.w;
     clearTimeout(this.ft);
-    if (fast) this.ft = setTimeout(() => setFace(el, faceOf(c)), 110); else setFace(el, faceOf(c));
+    const face = () => { if (GM.g && el.isConnected && !(c.br && !GM.br)) setFace(el, faceOf(c)); };   // the game may have been closed in the meantime
+    if (fast) this.ft = setTimeout(face, 110); else face();
     if (first || RM.matches) { this.x = this.tx; this.y = this.ty; this.a = this.ta; this.draw(); return; }
     if (!fast && was != null && Math.abs(this.w - was) > 14) this.splash(this.w < was);
     this.run();
   },
   /* the strip changed size: go straight to the new spot */
-  fit() { if (this.el && topNow && this.x >= 0) { this.x = -1; this.vy = this.va = 0; this.to(topNow, topNow.br ? GM.br.base : topNow.i); } },
+  fit() { if (this.el && GM.g && topNow && this.x >= 0) { this.x = -1; this.vy = this.va = 0; this.to(topNow, atNow(topNow)); } },
   run() {
     if (this.raf) return;
     let last = performance.now();

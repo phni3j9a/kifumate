@@ -85,7 +85,7 @@ const Stage = {
     const out = {};
     for (const s of ['s', 'g']) {
       const ks = [...HAND].filter((k) => st.some((p) => p.hand && p.side === s && p.k === k)), own = s === this.bottom, step = 31;
-      ks.forEach((k, i) => { out[s + k] = own ? [U.x + 360 - (ks.length - i) * step - 3, U.y + 391.5 + 3] : [U.x - 5 + i * step, 3]; });
+      ks.forEach((k, i) => { out[s + k] = own ? [U.x + 360 - (ks.length - i) * step - 3, U.y + 391.5 + 3] : [U.x - 5 + i * step, -1]; });
     }
     return out;
   },
@@ -118,7 +118,9 @@ const Stage = {
     const a = $('.arr', this.el);
     if (!usi) { a.innerHTML = ''; return; }
     const c = ([x, y]) => [x + U.cw / 2, y + U.ch / 2], to = c(this.xy(...sq(usi.slice(2, 4))));
-    const sl = this.slots(this.st), fr = usi[1] === '*' ? [sl[side + usi[0]][0] + 20, sl[side + usi[0]][1] + 18] : c(this.xy(...sq(usi.slice(0, 2))));
+    const h = usi[1] === '*' ? this.slots(this.st)[side + usi[0]] : null;
+    if (usi[1] === '*' && !h) { a.innerHTML = ''; return; }
+    const fr = h ? [h[0] + 20, h[1] + 18] : c(this.xy(...sq(usi.slice(0, 2))));
     const dx = to[0] - fr[0], dy = to[1] - fr[1], L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, tip = [to[0] - ux * 7, to[1] - uy * 7], nk = [tip[0] - ux * 17, tip[1] - uy * 17];
     const p = (q, k, o) => `${(q[0] + ux * o - uy * k).toFixed(1)} ${(q[1] + uy * o + ux * k).toFixed(1)}`;
     a.innerHTML = `<path class="${soft ? 'soft' : ''}" d="M${p(fr, 3.5, 6)}L${p(nk, 4.5, 0)}L${p(nk, 13, -2)}L${p(tip, 0, 2)}L${p(nk, -13, -2)}L${p(nk, -4.5, 0)}L${p(fr, -3.5, 6)}Z"/>`;

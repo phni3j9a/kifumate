@@ -1,30 +1,34 @@
 /* ---------- 次の一手: the user's own mistakes, played again ---------- */
-const QZ = { list: [], n: 0, res: [], step: 'ask', back: null };
+const QZ = { list: [], n: 0, res: [], step: 'ask', back: null, more: false, hint: 0, v: null, tok: null };
 const DONE = {}; /* solved or missed so far: 'gameId:ply' → 'ok' | 'ng' */
 const qKey = (q) => q.g + ':' + q.i;
+const allQuestions = () => byDate().filter((g) => !jobOf(g)).flatMap(questionsOf);
+const undone = () => allQuestions().filter((q) => DONE[qKey(q)] !== 'ok');
+const backTo = () => (GM.g && !$('#game').hidden && !GM.quiz ? { id: GM.g.id, ply: GM.ply, from: GM.back, tab: GM.open && GM.tab } : null);
 
-A.quiz = (id) => { if (!RUN || RUN.id !== id) startQuiz(questionsOf(gameById(id)), GM.g && !$('#game').hidden ? { id, ply: GM.ply } : null); };
-A.quizone = (key) => { const [id, i] = key.split(':'); startQuiz(questionsOf(gameById(id)).filter((q) => q.i === +i), null); };
-A.quizall = () => startQuiz(allQuestions().filter((q) => DONE[qKey(q)] !== 'ok'), null);
-const allQuestions = () => DB.games.filter((g) => g.data && !isRun(g)).flatMap(questionsOf);
+A.quiz = (id) => { if (!jobOf(gameById(id))) startQuiz(questionsOf(gameById(id)), backTo()); };
+A.quizone = (key) => { const [id, i] = key.split(':'), b = backTo(); startQuiz(questionsOf(gameById(id)).filter((q) => q.i === +i), b, !b); };
+/* five at a time: enough to finish while waiting for a train */
+A.quizset = () => { const l = undone(); startQuiz((l.length ? l : allQuestions()).slice(0, 5), null); };
 
-function startQuiz(list, back) {
+function startQuiz(list, back, more) {
   if (!list.length) return;
-  Object.assign(QZ, { list, n: 0, res: [], back });
+  Object.assign(QZ, { list, n: 0, res: [], back, more: !!more });
   openGame(list[0].g, { quiz: true });
   setQuestion(true);
 }
 function quitQuiz() {
   const b = QZ.back;
-  stopAuto(); GM.quiz = false;
+  stopAuto(); GM.quiz = false; QZ.tok = null;
   PH.classList.remove('qdone');
-  if (b) openGame(b.id, { ply: b.ply }); else closeGame();
+  /* back to where the questions were started from: the same move, the same view */
+  if (b) { openGame(b.id, { ply: b.ply, back: b.from, still: true }); if (b.tab) setOpen(true, b.tab); } else closeGame();
 }
 A.qquit = quitQuiz;
 async function setQuestion(first) {
   const q = QZ.list[QZ.n];
   if (GM.g.id !== q.g) openGame(q.g, { quiz: true });
-  QZ.step = 'wait'; QZ.hint = false; QZ.tries = 0;
+  Object.assign(QZ, { step: 'wait', hint: 0, v: null });
   PH.classList.remove('qdone');
   GM.br = null; GM.ply = Math.max(0, q.i - 2);
   drawQuiz();
@@ -35,92 +39,137 @@ async function setQuestion(first) {
   GM.ply = q.i - 1; koma(1); QZ.step = 'ask'; quizShow(); drawQuiz();
 }
 function quizShow(still) {
-  const c = here();
+  const c = here(), q = QZ.list[QZ.n];
   Stage.place(c.st, c.last);
-  Stage.level(c.cp == null ? Stage.w : wSelf(c.cp), still);
+  Stage.level(c.mate ? (c.by === GM.self ? 100 : 0) : c.cp == null ? Stage.w : wSelf(c.cp), still);
   Stage.el.classList.toggle('turn-y', c.side === Stage.bottom); Stage.el.classList.remove('ended');
-  Stage.say('t', QZ.list.length > 1 ? `<span class="pips">${QZ.list.map((_, i) => `<i class="${i === QZ.n ? 'on' : ''} ${QZ.res[i] || ''}"></i>`).join('')}</span>` : '次の一手');
-  if (QZ.step === 'ask' && QZ.hint) { const b = bestBefore(QZ.list[QZ.n].i); if (b.usi[1] !== '*') { const [x, y] = Stage.xy(...sq(b.usi)); $('.hls', Stage.el).insertAdjacentHTML('beforeend', `<i class="hint" style="transform:translate(${x}px,${y}px)"></i>`); } else { const s = Stage.slots(Stage.st)[GM.self + b.usi[0]]; $('.hls', Stage.el).insertAdjacentHTML('beforeend', `<i class="hint" style="transform:translate(${s[0]}px,${s[1]}px)"></i>`); } }
+  Stage.say('t', QZ.list.length > 1 ? `<span class="pips" aria-label="${QZ.list.length}問中の${QZ.n + 1}問目">${QZ.list.map((_, i) => `<i class="${i === QZ.n ? 'on' : ''} ${QZ.res[i] || ''}"></i>`).join('')}</span>` : '次の一手');
+  if (QZ.step === 'ask' && QZ.hint) {
+    const b = bestBefore(q.i), put = ([x, y], k = '') => $('.hls', Stage.el).insertAdjacentHTML('beforeend', `<i class="hint ${k}" style="transform:translate(${x}px,${y}px)"></i>`);
+    put(b.usi[1] === '*' ? Stage.slots(Stage.st)[GM.self + b.usi[0]] : Stage.xy(...sq(b.usi)));
+    if (QZ.hint > 1) put(Stage.xy(...sq(b.usi.slice(2, 4))), 'go');
+  }
+  /* why the move does not work: the reply it allows */
+  if (QZ.step === 'said' && QZ.v.reply && !GM.auto) Stage.arrow(QZ.v.reply, flip(GM.self), true);
 }
+const qbtn = (a, t, icon, cls = '', dis = '') => `<button type="button" class="bt ${cls}" data-a="${a}" ${dis}>${icon ? ic(icon) : ''}${t}</button>`;
 function drawQuiz() {
-  const w = $('#qz'), q = QZ.list[QZ.n], g = GM.g, p = GM.P[q.i], b = bestBefore(q.i), last = QZ.n === QZ.list.length - 1;
-  const before = pct(wAt(q.i - 1)), after = pct(wAt(q.i));
-  const next = `<button type="button" class="bt ink wide" data-a="qnext">${last ? '結果を見る' : '次の問題へ'}</button>`;
-  const head = (t, s) => `<h2>${t}</h2><p>${s}</p>`;
+  const w = $('#qz'), q = QZ.list[QZ.n], g = GM.g, p = GM.P[q.i], b = bestBefore(q.i), end = QZ.n === QZ.list.length - 1;
+  const before = pct(wAt(q.i - 1)), after = pct(wAt(q.i)), left = QZ.more ? undone().filter((x) => qKey(x) !== qKey(q)).length : 0;
+  const next = QZ.more ? `<div class="qb">${qbtn('qquit', 'おわる')}${left ? qbtn('qmore', '次の問題へ', '', 'ink') : ''}</div>` : qbtn('qnext', !end ? '次の問題へ' : QZ.list.length > 1 ? '結果を見る' : 'おわる', '', 'ink wide');
+  const head = (t, s) => `<h2>${t}</h2><p>${s}</p>`, two = (x, y) => `<div class="qb">${x}${y}</div>`;
+  const again = qbtn('qretry', 'もう一度', 'return'), tell2 = qbtn('qshow', '答えを見る', '', 'ink');
   let h, tone = '';
   if (QZ.step === 'ask' || QZ.step === 'wait') {
     h = head(q.mate ? '詰みがあります。どう指す？' : 'ここで、どう指す？', q.mate ? `${q.i}手目、あなたの番。本譜では${q.mate}手詰めを逃しました。` : `${q.i}手目、あなたの番。勝率は${before}%。本譜ではここで${after}%まで下がりました。`)
-      + `<div class="qb"><button type="button" class="bt" data-a="qhint" ${QZ.hint ? 'disabled' : ''}>${ic('bulb')}ヒント</button><button type="button" class="bt" data-a="qshow">答えを見る</button></div>`;
+      + two(qbtn('qhint', QZ.hint ? 'もう少しヒント' : 'ヒント', 'bulb', '', QZ.hint > 1 ? 'disabled' : ''), qbtn('qshow', '答えを見る'));
   } else {
     const v = QZ.v, now = v.w == null ? null : pct(v.w);
-    if (v.kind === 'best') { tone = 'ok'; h = head(q.mate ? `正解！ ${q.mate}手詰めです` : '正解！ 最善の手です', q.mate ? `${b.pv.map(mv).join(' ')} まで。本譜は ${mv(p.move.ja)} でした。` : `勝率は${now}%のまま。本譜の ${mv(p.move.ja)} では${after}%でした。`) + `<div class="qb"><button type="button" class="bt" data-a="qline">${ic('play')}つづきを見る</button></div>${next}`; }
-    else if (v.kind === 'same') { tone = 'wet'; h = head('本譜と同じ手です', q.mate ? `${mv(p.move.ja)} では、すぐには詰みません。` : `${mv(p.move.ja)} で、勝率は${before}%から${after}%に下がります。`) + `<div class="qb"><button type="button" class="bt" data-a="qretry">${ic('return')}もう一度</button><button type="button" class="bt ink" data-a="qshow">答えを見る</button></div>`; }
-    else if (v.kind === 'cand') { const near = before - now < 8; tone = near ? 'ok' : ''; h = head(near ? 'わるくない手です' : 'もっといい手があります', `${mv(v.ja)} なら${now}%。最善の手は${before}%です。`) + `<div class="qb"><button type="button" class="bt" data-a="qretry">${ic('return')}もう一度</button><button type="button" class="bt ink" data-a="qshow">答えを見る</button></div>`; }
-    else if (v.kind === 'none') { h = head('候補にない手です', q.mate ? `${mv(v.ja)} では、${q.mate}手で詰みません。` : `${mv(v.ja)} は、保存した解析の候補に入っていません。`) + `<div class="qb"><button type="button" class="bt" data-a="qretry">${ic('return')}もう一度</button><button type="button" class="bt ink" data-a="qshow">答えを見る</button></div>`; }
-    else { h = head(`答えは ${mv(b.ja)}`, q.mate ? `${b.pv.map(mv).join(' ')} までの${q.mate}手詰めです。` : `勝率${before}%を保てる手です。${b.pv.slice(1, 5).map(mv).join(' ')} と続きます。`) + `<div class="qb"><button type="button" class="bt" data-a="qretry">${ic('return')}自分で指す</button><button type="button" class="bt" data-a="qline">${ic('play')}もう一度見る</button></div>${next}`; }
+    if (v.kind === 'best') { tone = 'ok'; h = head(q.mate ? `正解！ ${q.mate}手詰めです` : '正解！ 最善の手です', q.mate ? `${b.pv.slice(0, q.mate).map(mv).join(' ')} まで。本譜は ${mv(p.move.ja)} でした。` : `勝率は${now}%のまま。本譜の ${mv(p.move.ja)} では${after}%でした。`) + two(qbtn('qline', 'つづきを見る', 'play'), '') + next; }
+    else if (v.kind === 'near') { tone = 'ok'; h = head('それも良い手です！', `${mv(v.ja)} なら${now}%。最善は ${mv(b.ja)} で${before}%です。`) + two(qbtn('qline', '最善の手順を見る', 'play'), '') + next; }
+    else if (v.kind === 'same') { tone = 'wet'; h = head('本譜と同じ手です', q.mate ? `${mv(p.move.ja)} では、すぐには詰みません。` : `${mv(p.move.ja)} で、勝率は${before}%から${after}%に下がります。`) + two(again, tell2); }
+    else if (v.kind === 'cand') h = head('もっといい手があります', `${mv(v.ja)} なら${now}%。${v.rt ? 'リアルタイム解析の数字です。' : ''}最善の手は${before}%です。`) + two(again, tell2);
+    else if (v.kind === 'look') h = head('この手を調べています', `リアルタイム解析で、${mv(v.ja)} の先を読んでいます${dots3}`) + two(again, tell2);
+    else if (v.kind === 'none') h = head('候補にない手です', q.mate ? `${mv(v.ja)} では、${q.mate}手で詰みません。` : `${mv(v.ja)} は、保存した解析の候補に入っていません。`) + (q.mate ? '' : `<button type="button" class="tx ql" data-a="qask">${paid() ? '' : ic('lock')}この手を調べる</button>`) + two(again, tell2);
+    else h = head(`答えは ${mv(b.ja)}`, q.mate ? `${b.pv.slice(0, q.mate).map(mv).join(' ')} までの${q.mate}手詰めです。` : `勝率${before}%を保てる手です。${b.pv.slice(1, 5).map(mv).join(' ')} と続きます。`) + two(qbtn('qretry', '自分で指す', 'return'), qbtn('qline', 'もう一度見る', 'play')) + next;
   }
   w.className = tone;
-  const v = QZ.v, face = QZ.step === 'said' ? { best: 'face-good', same: 'face-oops', cand: tone ? 'face-good' : 'face-turn', none: 'face-hmm', told: 'face-turn' }[v.kind] : QZ.hint ? 'face-turn' : 'face-hmm';
-  w.innerHTML = `<div class="qi">${h.replace('<div class="qb">', `$&${pic(face, 'qf')}`)}</div>`;
+  const v = QZ.v, face = QZ.step === 'said' ? { best: 'face-good', near: 'face-good', same: 'face-oops', cand: 'face-turn', none: 'face-hmm', look: 'face-best', told: 'face-book' }[v.kind] : QZ.hint ? 'face-turn' : 'face-hmm';
+  w.innerHTML = `<div class="qi" aria-live="polite">${h.replace('<div class="qb">', `$&${pic(face, 'qf')}`)}</div>`;
   relayout();
 }
 function quizMove(usi) {
-  if (QZ.step !== 'ask') { return; }
-  const q = QZ.list[QZ.n], b = bestBefore(q.i), P0 = GM.P[q.i - 1], c = (P0.cands || []).find((x) => x.usi === usi);
+  if (QZ.step !== 'ask') return;
+  const q = QZ.list[QZ.n], b = bestBefore(q.i), P0 = GM.P[q.i - 1], c = P0.cands.slice(0, GM.g.an === 'pre' ? 3 : 1).find((x) => x.usi === usi);
   addBranch(usi);
-  const m = GM.br.moves[0], same = GM.P[q.i].move.usi === usi, best = b.usi === usi;
-  const cp = best ? b.cp : same ? GM.P[q.i].cp : q.mate ? null : c ? c.cp : null;
+  const m = GM.br.moves[0], same = GM.P[q.i].move.usi === usi, best = b.usi === usi || (!!q.mate && (m.mate || P0.cands.some((x) => x.usi === usi && x.mate > 0 && x.mate <= q.mate)));
+  const cp = best ? b.cp : same ? GM.P[q.i].cp : q.mate ? null : c ? c.cp : null, w = cp == null ? null : wSelf(cp), near = !best && !same && w != null && wAt(q.i - 1) - w < 5;
   m.cp = cp;
-  QZ.v = { kind: best ? 'best' : same ? 'same' : c && !q.mate ? 'cand' : 'none', w: cp == null ? null : wSelf(cp), ja: m.ja };
-  QZ.tries++;
-  record(best ? 'ok' : 'ng');
+  QZ.v = { kind: best ? 'best' : same ? 'same' : near ? 'near' : cp != null ? 'cand' : 'none', w, ja: m.ja, reply: best || near ? null : same ? (GM.P[q.i].cands[0] || {}).usi : c && !q.mate ? c.pvUsi[1] : null };
+  const ok = best || near;
+  record(ok ? 'ok' : 'ng');
   QZ.step = 'said';
-  koma(1); if (navigator.vibrate) navigator.vibrate(best ? [12, 60, 20] : 24);
+  koma(1); buzz(ok ? [12, 60, 20] : 24);
   quizShow(); drawQuiz();
-  if (best) confetti($('#game')), Stage.el.classList.add('burst'), setTimeout(() => Stage.el.classList.remove('burst'), 900);
+  if (ok) cheer();
 }
+function cheer() { chime(); confetti($('#game')); Stage.el.classList.add('burst'); setTimeout(() => Stage.el.classList.remove('burst'), 900); }
 /* only the first try counts */
-function record(r) { if (!QZ.res[QZ.n]) { QZ.res[QZ.n] = r; } const k = qKey(QZ.list[QZ.n]); if (r === 'ok' || !DONE[k]) DONE[k] = r; }
-A.qhint = () => { QZ.hint = true; quizShow(); drawQuiz(); };
-A.qretry = () => { stopAuto(); GM.br = null; QZ.step = 'ask'; GM.ply = QZ.list[QZ.n].i - 1; koma(.6); quizShow(); drawQuiz(); };
-A.qshow = () => { record('ng'); QZ.step = 'said'; QZ.v = { kind: 'told' }; drawQuiz(); A.qline(); };
+function record(r) { if (!QZ.res[QZ.n]) QZ.res[QZ.n] = r; const k = qKey(QZ.list[QZ.n]); if (r === 'ok' || !DONE[k]) DONE[k] = r; }
+A.qhint = () => { QZ.hint = Math.min(2, QZ.hint + 1); quizShow(); drawQuiz(); };
+A.qretry = () => { stopAuto(); QZ.tok = null; GM.br = null; QZ.step = 'ask'; QZ.v = null; GM.ply = QZ.list[QZ.n].i - 1; koma(.6); quizShow(); drawQuiz(); };
+A.qshow = () => { record('ng'); QZ.tok = null; QZ.step = 'said'; QZ.v = { kind: 'told' }; drawQuiz(); A.qline(); };
 A.qline = async () => {
-  const q = QZ.list[QZ.n], b = bestBefore(q.i), id = ++autoId;
+  const q = QZ.list[QZ.n], b = bestBefore(q.i), id = ++autoId, say = QZ.v;
   GM.auto = id; GM.br = null; GM.ply = q.i - 1; quizShow(); Stage.arrow(b.usi, GM.self);
-  await wait(900);
-  for (let i = 0; i < Math.min(b.pvUsi.length, 5); i++) {
-    if (GM.auto !== id || !GM.quiz) return;
-    addBranch(b.pvUsi[i], b.pv[i]); GM.br.moves[i].cp = b.cp; koma(1); quizShow();
-    await wait(850);
+  await wait(RM.matches ? 60 : 900);
+  for (let i = 0; i < Math.min(b.pvUsi.length, q.mate || 5); i++) {
+    if (GM.auto !== id || !GM.quiz || QZ.v !== say) return;
+    addBranch(b.pvUsi[i]); GM.br.moves[i].cp = b.cp; koma(1); quizShow();
+    await wait(RM.matches ? 60 : 850);
   }
   if (GM.auto === id) GM.auto = 0;
 };
-A.qnext = () => { stopAuto(); if (QZ.n < QZ.list.length - 1) { QZ.n++; setQuestion(); } else quizDone(); };
+/* a move the saved analysis does not know: the real-time analysis answers on the spot */
+A.qask = async () => {
+  if (!paid()) { A.rtinfo(); return; }
+  if (!DB.online) { ask('通信できません', 'つながると、この手の評価値を調べられます。', 'わかった', null, { no: '', pic: 'sys-offline' }); return; }
+  if (rtLeft() <= 0) { ask('今月のリアルタイム解析は残り0分', '月が変わると、また300分使えます。', 'わかった', null, { no: '', pic: 'sys-limit' }); return; }
+  const v = QZ.v, id = QZ.tok = {}, q = QZ.list[QZ.n];
+  v.kind = 'look'; drawQuiz();
+  const [r] = await Promise.all([rtRead(here(), () => QZ.tok !== id), wait(RM.matches ? 60 : 1100)]);
+  if (!r || QZ.tok !== id || !GM.quiz) return;
+  DB.usage.rt = Math.min(DB.usage.rtMax, DB.usage.rt + .1);
+  v.w = wSelf(r.cp); v.rt = true; v.kind = wAt(q.i - 1) - v.w < 5 ? 'near' : 'cand'; v.reply = v.kind === 'near' ? null : r.usi;
+  GM.br.moves[0].cp = r.cp;
+  if (v.kind === 'near') { DONE[qKey(q)] = QZ.res[QZ.n] = 'ok'; cheer(); }
+  quizShow(); drawQuiz();
+};
+A.qnext = () => { stopAuto(); if (QZ.n < QZ.list.length - 1) { QZ.n++; setQuestion(); } else if (QZ.list.length > 1) quizDone(); else quitQuiz(); };
+A.qmore = () => { stopAuto(); const l = undone().filter((x) => qKey(x) !== qKey(QZ.list[QZ.n])); if (!l.length) { quitQuiz(); return; } Object.assign(QZ, { list: [l[0]], n: 0, res: [] }); setQuestion(); };
 function quizDone() {
   const ok = QZ.res.filter((r) => r === 'ok').length, n = QZ.list.length, g = GM.g, one = QZ.list.every((q) => q.g === g.id);
   QZ.step = 'done'; QZ.tok = null;
   PH.classList.add('qdone');
   const w = $('#qz');
   w.className = 'done';
-  w.innerHTML = `${art(g, 'bg', 'end')}<div class="qd"><p class="qs"><b>${ok}</b><span>/ ${n}問</span></p><h2>${ok === n ? 'ぜんぶ自分で見つけました！' : ok ? `${ok}つの悪手を、自分で直せました` : 'もう一度、指してみましょう'}</h2>
-    <ul>${QZ.list.map((q, i) => `<li class="${QZ.res[i]}"><b>${mv(bestBefore(q.i).ja)}</b><small>${one ? '' : `${esc(oppName(gameById(q.g)))}・`}${q.i}手目</small>${ic(QZ.res[i] === 'ok' ? 'check' : 'return')}</li>`).join('')}</ul>
+  w.innerHTML = `${one ? art(g, 'bg', 'end') : '<div class="bg wv2"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="far" d="M-3 26C18 26 30 10 48 14S80 34 103 16L103 104L-3 104Z"/><path class="near" d="M-3 40C24 40 34 26 52 30S82 48 103 36L103 104L-3 104Z"/></svg></div>'}<div class="qd"><p class="qs"><b>${ok}</b><span>/ ${n}問</span></p><h2>${ok === n ? 'ぜんぶ自分で見つけました！' : ok ? `${ok}つの悪手を直せました` : 'もう一度、指してみましょう'}</h2>
+    <ul>${QZ.list.map((q, i) => { const gg = gameById(q.g); return `<li class="${QZ.res[i]}"><b>${mv(positions(gg)[q.i - 1].cands[0].ja)}</b><small>${one ? '' : `${esc(oppName(gg))}・`}${q.i}手目${q.mate ? `・${q.mate}手詰め` : ''}</small>${ic(QZ.res[i] === 'ok' ? 'check' : 'return')}</li>`; }).join('')}</ul>
     ${raft(ok === n ? 'goal' : ok ? 'learn-first' : 'onb-7', 'body qp')}
-    <div class="qb">${ok < n ? '<button type="button" class="bt" data-a="qagain">もう一度解く</button>' : ''}<button type="button" class="bt ink" data-a="qquit">${QZ.back ? '対局にもどる' : 'おわる'}</button></div></div>`;
-  if (ok) { confetti(w, 20 + ok * 10); koma(1); }
+    <div class="qb">${ok < n ? qbtn('qagain', 'もう一度解く') : ''}${qbtn('qquit', QZ.back ? '対局にもどる' : 'おわる', '', 'ink')}</div></div>`;
+  if (ok) { confetti(w, 20 + ok * 10); koma(1); chime(ok === n ? [784, 988, 1175, 1568] : [784, 988]); }
 }
 A.qagain = () => { const l = QZ.list.filter((_, i) => QZ.res[i] !== 'ok'); startQuiz(l, QZ.back); };
 
 /* ---------- the tab: every question collected from the user's games ---------- */
+const NX = { f: 'left', n: 10 };
+const NF = [['left', 'まだ', (q) => !DONE[qKey(q)]], ['ng', 'もう一度', (q) => DONE[qKey(q)] === 'ng'], ['mate', '詰み', (q) => q.mate], ['ok', 'できた', (q) => DONE[qKey(q)] === 'ok'], ['all', 'すべて', () => true]];
+const qState = (q) => stAt(gameById(q.g), q.i - 1);
+const qw = (q, d) => pct(series(gameById(q.g))[q.i + d]);
 function drawNext() {
-  const all = allQuestions(), left = all.filter((q) => DONE[qKey(q)] !== 'ok'), top = left[0] || all[0], pg = $('#pg-next');
+  const all = allQuestions(), pg = $('#pg-next'), left = all.filter((q) => DONE[qKey(q)] !== 'ok'), y = pg.scrollTop;
   if (!all.length) {
-    pg.innerHTML = `<div class="empty">${seaArt(raft('face-hmm', 'emp'))}<h1>解く問題は、まだありません</h1><p>対局を解析すると、あなたの悪手がここで<span class="nw">「次の一手」</span>の問題になります。</p><button type="button" class="bt ink wide" data-a="${DB.games.length ? 'tab' : 'push'}" data-v="${DB.games.length ? 'home' : 'import'}">${DB.games.length ? '棋譜を見る' : '棋譜を取り込む'}</button></div>`;
+    const has = DB.games.length;
+    pg.innerHTML = `<div class="empty">${seaArt(raft('face-hmm', 'emp'))}<h1>解く問題は、まだありません</h1><p>対局を解析すると、あなたの悪手がここで<span class="nw">「次の一手」</span>の問題になります。</p><button type="button" class="bt ink wide" data-a="${has ? 'tab' : 'push'}" data-v="${has ? 'home' : 'import'}">${has ? '棋譜を見る' : '棋譜を取り込む'}</button></div>`;
     return;
   }
-  const st = (q) => { const P = gameById(q.g).data.positions; let s = startState(P[0].sfen); for (let i = 1; i < q.i; i++) s = play(s, P[i].move.usi, moverSide(i)); return s; };
-  const g = gameById(top.g), P = g.data.positions, bd = (q, big) => { const gg = gameById(q.g), m = gg.data.positions[q.i - 1].move; return miniBoard(st(q), gg.self, big && m ? sq(m.to) : null); };
-  pg.innerHTML = `<div class="nx"><header><h1>次の一手</h1><p>自分の対局で、勝率が<br>大きく下がった場面です。</p>${pic('face-hmm', 'nxc')}</header>
-    <button type="button" class="nxb" data-a="quizone" data-v="${qKey(top)}"><span class="nxm">${bd(top, true)}</span><span class="nxt"><b>${top.mate ? `${top.mate}手詰めを見つける` : `${pct(series(g)[top.i - 1])}%を守る手は？`}</b><small>${esc(oppName(g))} 戦・${top.i}手目</small></span></button>
-    ${left.length > 1 ? `<button type="button" class="bt ink wide" data-a="quizall">のこり${left.length}問をつづけて解く</button>` : ''}
-    <ul class="nxl">${all.map((q) => { const s = DONE[qKey(q)], gg = gameById(q.g); return `<li><button type="button" data-a="quizone" data-v="${qKey(q)}"><span class="s">${bd(q)}</span><span><b>${q.mate ? `${q.mate}手詰め` : `${pct(series(gg)[q.i - 1])}% → ${pct(series(gg)[q.i])}%`}</b><small>${esc(oppName(gg))} 戦・${q.i}手目</small></span>${s === 'ok' ? `<em class="ok">${ic('check')}</em>` : s ? '<em>もう一度</em>' : ''}</button></li>`; }).join('')}</ul></div>`;
+  const top = left.find((q) => !DONE[qKey(q)]) || left[0] || all[0], g = gameById(top.g), ok = all.length - left.length;
+  if (!all.some(NF.find((f) => f[0] === NX.f)[2])) NX.f = 'all';
+  const l = all.filter(NF.find((f) => f[0] === NX.f)[2]), m = positions(g)[top.i - 1].move;
+  const li = (q) => { const s = DONE[qKey(q)], gg = gameById(q.g); return `<li><button type="button" data-a="quizone" data-v="${qKey(q)}"><span class="s">${miniBoard(qState(q), gg.self)}</span><span><b>${q.mate ? `${q.mate}手詰め` : `${qw(q, -1)}<u>→</u>${qw(q, 0)}%`}</b><small>${esc(oppName(gg))} 戦・${q.i}手目<br>${dShort(gg.date)}</small></span>${s === 'ok' ? `<em class="ok">${ic('check')}</em>` : s ? '<em>もう一度</em>' : ic('next')}</button></li>`; };
+  pg.innerHTML = `<div class="nx"><header><h1>次の一手</h1><p>自分の対局で、勝率が<br>大きく下がった場面です。</p>${pic(left.length ? 'face-hmm' : 'learn-routine', 'nxc')}</header>
+    <button type="button" class="nxb" data-a="quizone" data-v="${qKey(top)}"><span class="nxm">${miniBoard(qState(top), g.self, m ? sq(m.to) : null)}</span><span class="nxt"><b>${top.mate ? `${top.mate}手詰めを見つける` : `${qw(top, -1)}%を守る手は？`}</b><small>${esc(oppName(g))} 戦・${top.i}手目</small></span></button>
+    <button type="button" class="bt ink wide" data-a="quizset">${left.length ? `${Math.min(5, left.length)}問つづけて解く` : 'もう一度、5問解く'}</button>
+    <div class="nxp"><p><b>${ok}</b>問できた<small>／ ${all.length}問</small></p><i style="--w:${(ok / all.length * 100).toFixed(1)}%"></i></div>
+    <div class="chips sc">${NF.map(([k, t, f]) => `<button type="button" data-a="nxf" data-v="${k}" aria-pressed="${NX.f === k}">${t}<small>${all.filter(f).length}</small></button>`).join('')}</div>
+    ${l.length ? `<ul class="nxl">${l.slice(0, NX.n).map(li).join('')}</ul>` : ''}${l.length > NX.n ? `<button type="button" class="bt wide" data-a="nxmore">もっと見る<small>あと${l.length - NX.n}問</small></button>` : ''}</div>`;
+  pg.scrollTop = y;
+  const c = $('.chips [aria-pressed=true]', pg); if (c) c.parentElement.scrollLeft = c.offsetLeft - 60;
+}
+A.nxf = (v) => { NX.f = v; NX.n = 10; drawNext(); };
+A.nxmore = () => { NX.n += 15; drawNext(); };
+/* a few months of practice, for the state the mock opens in */
+function seedDone() {
+  for (const k of Object.keys(DONE)) delete DONE[k];
+  allQuestions().forEach((q, i) => { const old = gameById(q.g).date < '2026-10-20'; if (old && i % 5) DONE[qKey(q)] = i % 7 === 3 ? 'ng' : 'ok'; else if (!old && i % 6 === 5) DONE[qKey(q)] = 'ng'; });
 }

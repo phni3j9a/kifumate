@@ -1,7 +1,9 @@
 <title>kifumate 潮案</title>
 <style>
 /*__FONTS__*/
-/*#include ushio/ushio.css*/
+/*#include ushio/base.css*/
+/*#include ushio/game.css*/
+/*#include ushio/pages.css*/
 </style>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -9,41 +11,57 @@
   <symbol id="u-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
   <symbol id="u-up" viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></symbol>
   <symbol id="u-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
-  <symbol id="u-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.4"/></symbol>
-  <symbol id="u-plus" viewBox="0 0 24 24"><path d="M12 4.5v15M4.5 12h15"/></symbol>
-  <symbol id="u-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></symbol>
-  <symbol id="u-gear" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></symbol>
-  <symbol id="u-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.500z" fill="currentColor"/></symbol>
+  <symbol id="u-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.6"/></symbol>
+  <symbol id="u-plus" viewBox="0 0 24 24"><path d="M12 4.500v15M4.500 12h15"/></symbol>
+  <symbol id="u-search" viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L21 21"/></symbol>
+  <symbol id="u-gear" viewBox="0 0 24 24"><path d="M4 7h10M18.500 7H20M4 17h1.500M10 17h10"/><circle cx="16" cy="7" r="2.300"/><circle cx="8" cy="17" r="2.300"/></symbol>
+  <symbol id="u-filter" viewBox="0 0 24 24"><path d="M4 6.500h16M7 12h10M10.500 17.500h3"/></symbol>
+  <symbol id="u-bars" viewBox="0 0 24 24"><path d="M5.500 19v-5M12 19V5M18.500 19v-9" stroke-width="3.6"/></symbol>
+  <symbol id="u-play" viewBox="0 0 24 24"><path d="M8 5.500v13l10.500-6.500z" fill="currentColor"/></symbol>
+  <symbol id="u-pause" viewBox="0 0 24 24"><path d="M8.500 6v12M15.500 6v12" stroke-width="3.600"/></symbol>
+  <symbol id="u-first" viewBox="0 0 24 24"><path d="M6 5.500v13M18 6l-7 6 7 6"/></symbol>
+  <symbol id="u-last" viewBox="0 0 24 24"><path d="M18 5.500v13M6 6l7 6-7 6"/></symbol>
   <symbol id="u-star" viewBox="0 0 24 24"><path d="M12 3.800l2.500 5.300 5.800.700-4.300 4 1.100 5.700-5.100-2.800-5.100 2.800 1.100-5.700-4.300-4 5.800-.700z"/></symbol>
+  <symbol id="u-starf" viewBox="0 0 24 24"><path d="M12 3.800l2.500 5.300 5.800.700-4.300 4 1.100 5.700-5.100-2.800-5.100 2.800 1.100-5.700-4.300-4 5.800-.700z" style="fill:var(--you)"/></symbol>
   <symbol id="u-lock" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 017 0v3"/></symbol>
   <symbol id="u-check" viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></symbol>
-  <symbol id="u-send" viewBox="0 0 24 24"><path d="M12 19V5M5.500 11.500L12 5l6.500 6.500"/></symbol>
   <symbol id="u-flip" viewBox="0 0 24 24"><path d="M7 20V5M3.500 8.500L7 5l3.500 3.500M17 4v15M13.500 15.500L17 19l3.500-3.500"/></symbol>
+  <symbol id="u-refresh" viewBox="0 0 24 24"><path d="M19.500 12a7.500 7.500 0 11-2.300-5.400M19.500 3.500V8H15"/></symbol>
+  <symbol id="u-return" viewBox="0 0 24 24"><path d="M9 5L4.500 9.500 9 14M4.500 9.500H15a4.500 4.500 0 010 9H9"/></symbol>
+  <symbol id="u-edit" viewBox="0 0 24 24"><path d="M4.500 19.500l1-4.200L16 4.800l3.200 3.200L8.700 18.500zM13.500 7.300l3.200 3.200"/></symbol>
   <symbol id="u-sound" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 010 6M18 6.500a7.500 7.500 0 010 11"/></symbol>
+  <symbol id="u-mute" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/></symbol>
   <symbol id="u-out" viewBox="0 0 24 24"><path d="M12 15V4M7.500 8L12 3.500 16.500 8M5 13v7h14v-7"/></symbol>
+  <symbol id="u-in" viewBox="0 0 24 24"><path d="M12 3.500V15M7.500 11L12 15.500l4.500-4.500M5 13v7h14v-7"/></symbol>
+  <symbol id="u-share" viewBox="0 0 24 24"><circle cx="17.500" cy="5.500" r="2.500"/><circle cx="6" cy="12" r="2.500"/><circle cx="17.500" cy="18.500" r="2.500"/><path d="M8.200 10.800l7-4M8.200 13.200l7 4"/></symbol>
   <symbol id="u-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 11v5M12 7.800h.01"/></symbol>
   <symbol id="u-trash" viewBox="0 0 24 24"><path d="M4.500 7h15M9.500 7V4.500h5V7M6.500 7l1 13h9l1-13"/></symbol>
+  <symbol id="u-copy" viewBox="0 0 24 24"><path d="M9 8.500h10v11.500H9zM15 8.500V4H5v11.500h4"/></symbol>
   <symbol id="u-paste" viewBox="0 0 24 24"><path d="M8.500 5H6v15h12V5h-2.500M9 3.500h6V7H9zM9 12h6M9 15.500h4"/></symbol>
   <symbol id="u-file" viewBox="0 0 24 24"><path d="M13.500 3.500H6v17h12V8zM13.500 3.500V8H18"/></symbol>
   <symbol id="u-grid" viewBox="0 0 24 24"><path d="M4.500 4.500h6v8h-6zM13.500 4.500h6v5h-6zM4.500 15.500h6v4h-6zM13.500 12.500h6v7h-6z"/></symbol>
   <symbol id="u-list" viewBox="0 0 24 24"><path d="M4.500 6.500h15M4.500 12h15M4.500 17.500h15"/></symbol>
-  <symbol id="u-return" viewBox="0 0 24 24"><path d="M9 5L4.500 9.500 9 14M4.500 9.500H15a4.500 4.500 0 010 9H9"/></symbol>
   <symbol id="u-boat" viewBox="0 0 24 24"><path d="M3 12h12l6 2.500-4 3.500H5zM9 12V5l5 4H9M2.500 21c2 0 2-1 4-1s2 1 4 1 2-1 4-1 2 1 4 1 2-1 3-1"/></symbol>
   <symbol id="u-bulb" viewBox="0 0 24 24"><path d="M9.500 17.500h5M10.500 20.500h3M8.500 14.500a6 6 0 117 0v1h-7z"/></symbol>
+  <symbol id="u-bolt" viewBox="0 0 24 24"><path d="M13.500 3L5.500 13.500H11L10 21l8.500-11H13z"/></symbol>
+  <symbol id="u-mail" viewBox="0 0 24 24"><path d="M3.500 6h17v12.500h-17zM4 7l8 6.500L20 7"/></symbol>
+  <symbol id="u-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.700"/><path d="M4.800 20c.6-4 3.400-6 7.200-6s6.600 2 7.200 6"/></symbol>
+  <symbol id="u-cloud" viewBox="0 0 24 24"><path d="M8 18.500h9a4 4 0 001-7.900A6 6 0 007 9.500a4.500 4.500 0 001 9M4 4l16 16"/></symbol>
 </svg>
 
-<div class="desk" id="desk">
+<div class="desk" id="desk" lang="ja">
   <div class="dk-sea" id="dk-sea" aria-hidden="true"></div>
 
   <section class="dk dk-l">
     <h1>kifumate 潮案</h1>
-    <p>黄色があなた、青が相手。黄色が高いほど、あなたの勝率が高い局面です。手を動かすと、盤の色もグラフも一緒に動きます。</p>
-    <h2>画面を開く</h2>
-    <div class="dk-j" id="dk-j"></div>
+    <p>黄色があなた、青が相手。黄色が高いほど、あなたの勝率が高い局面です。</p>
+    <h2>画面と状態の一覧</h2>
+    <div class="dk-m" id="dk-m"></div>
   </section>
 
   <div class="phone" id="ph">
     <div class="sbar" aria-hidden="true"><b>9:41</b><i></i><span><svg viewBox="0 0 46 14"><path d="M1 9h3v4H1zM6 6.500h3V13H6zM11 3.500h3V13h-3zM16 1h3v12h-3z" fill="currentColor"/><rect x="25" y="2" width="18" height="10" rx="3" fill="none" stroke="currentColor"/><rect x="27" y="4" width="12" height="6" rx="1.400" fill="currentColor"/></svg></span></div>
+    <div id="net" role="status"><svg class="ic" aria-hidden="true"><use href="#u-cloud"/></svg>通信なし・保存した棋譜は見られます</div>
     <main id="tabs">
       <section class="pg" id="pg-home"></section>
       <section class="pg" id="pg-next" hidden></section>
@@ -66,34 +84,44 @@
     <div class="dk-c" id="dk-c"></div>
     <h2>ためしてほしい操作</h2>
     <ul>
-      <li>対局画面で、グラフの舟をつかんで動かす</li>
+      <li>グラフの舟をつかんで、左右に動かす</li>
       <li>舟のミーアキャットを、動かさずに押す</li>
-      <li>49手目で止めて「▲1八飛 なら」を押す</li>
-      <li>「ふりかえる」で、悪手の場面を自分で指し直す</li>
-      <li id="dk-co">コーチの文中の手を押す（盤は隠れません）</li>
       <li>盤の駒を直接さわって、別の手を試す</li>
+      <li>「ふりかえる」で、悪手を指し直す</li>
+      <li>「読み」「勝負所」などを押す</li>
+      <li>＋から、手元のKIFを貼り付ける</li>
+      <li>解析が進むあいだに、ほかの画面を見る</li>
     </ul>
-    <p class="dk-n">対局者名・戦績・価格は架空です。解析の数字は見本のデータで、実際の解析結果ではありません。</p>
+    <p class="dk-n">対局者名・戦績・価格は架空です。解析の数字は見本のデータです。貼り付けた棋譜は、このページの外に送りません。</p>
   </section>
 </div>
 
-<script>window.KIFU = /*__GAME__*/null; window.KIFU2 = /*__GAME2__*/null;</script>
+<script>window.GAMES = /*__GAMES__*/null;</script>
 <script>
 {
 /*#include app/shogi.js*/
-/*#include app/data.js*/
+/*#include ushio/data.js*/
 /*#include ushio/core.js*/
 /*#include ushio/art.js*/
 /*#include ushio/stage.js*/
 /*#include ushio/crew.js*/
+/*#include ushio/kif.js*/
+/*#include ushio/mini.js*/
+/*#include ushio/jobs.js*/
 /*#include ushio/game.js*/
+/*#include ushio/panel.js*/
+/*#include ushio/rt.js*/
+/*#include ushio/menu.js*/
 /*#include ushio/quiz.js*/
-/*#include ushio/coach.js*/
+/*#include ushio/filter.js*/
 /*#include ushio/home.js*/
 /*#include ushio/stats.js*/
 /*#include ushio/import.js*/
 /*#include ushio/settings.js*/
+/*#include ushio/plan.js*/
+/*#include ushio/backup.js*/
 /*#include ushio/onboard.js*/
+/*#include ushio/map.js*/
 /*#include ushio/boot.js*/
 }
 </script>
