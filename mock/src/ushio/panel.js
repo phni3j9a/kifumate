@@ -4,7 +4,7 @@ function drawTab(top) {
   if (!cb) return;
   const y = cb.scrollTop, h = { read: tabRead, key: tabKey, kifu: tabKifu, info: tabInfo }[GM.tab](), c = 'cb t-' + GM.tab;
   if (cb.className === c) patch(cb, h); else { cb.className = c; cb.innerHTML = h; }
-  const on = $('[aria-current=true]', cb);
+  const on = (GM.tab === 'kifu' && $('.kbr', cb)) || $('[aria-current=true]', cb);
   if ((GM.tab === 'kifu' || GM.tab === 'key') && on) { const a = on.getBoundingClientRect(), b = cb.getBoundingClientRect(), h = Math.min(a.height, 60); cb.scrollTop += a.top - b.top - (GM.tab === 'key' ? $('.kft', cb).offsetHeight - 2 : cb.clientHeight / 2 - h / 2); } else cb.scrollTop = top ? 0 : y;
 }
 const deepText = '精密解析では、勝負所を5秒ずつ深く読みます';
@@ -89,13 +89,14 @@ A.jump = (v) => { const i = +v; if (GM.br) { GM.br = null; show(); } if (Math.ab
 /* ---------- 棋譜: every move, with how far ahead the user was after it ---------- */
 function tabKifu() {
   const to = evTo(GM.g), b = GM.br, cur = GM.ply;
-  let h = `<button type="button" data-a="jump" data-v="0" aria-current="${!cur && !b}" class="st"><small>0</small><b>開始局面</b></button>`;
+  /* a branch hangs under the move it starts from */
+  const br = b ? `<div class="kbr"><small>分岐</small><p class="seq">${b.moves.map((x, k) => `<button type="button" data-a="brgo" data-v="${k + 1}" class="${x.side === GM.self ? 'y' : 'o'}" aria-current="${k + 1 === b.at}">${mv(x.ja)}</button>`).join('')}</p></div>` : '';
+  let h = `<button type="button" data-a="jump" data-v="0" aria-current="${!cur && !b}" class="st"><small>0</small><b>開始局面</b></button>${b && !b.base ? br : ''}`;
   for (let i = 1; i <= GM.N; i++) {
     const w = i <= to ? wAt(i) : null, m = markOf(i);
-    h += `<button type="button" data-a="jump" data-v="${i}" aria-current="${i === cur && !b}"><small>${i}</small><b>${mv(GM.P[i].move.ja)}</b>${stamp(m)}${w == null ? '' : `<span class="db" aria-hidden="true"><i class="${w >= 50 ? 'y' : 'o'}" style="width:${(Math.abs(w - 50)).toFixed(0)}%"></i></span><em>${pct(w)}%</em>`}</button>`;
+    h += `<button type="button" data-a="jump" data-v="${i}" aria-current="${i === cur && !b}"><small>${i}</small><b>${mv(GM.P[i].move.ja)}</b>${stamp(m)}${w == null ? '' : `<span class="db" aria-hidden="true"><i class="${w >= 50 ? 'y' : 'o'}" style="width:${(Math.abs(w - 50)).toFixed(0)}%"></i></span><em>${pct(w)}%</em>`}</button>${b && b.base === i ? br : ''}`;
   }
-  const br = b ? `<div class="kbr"><p class="seq">${b.moves.map((x, k) => `<button type="button" data-a="brgo" data-v="${k + 1}" class="${x.side === GM.self ? 'y' : 'o'}" aria-current="${k + 1 === b.at}">${mv(x.ja)}</button>`).join('')}</p></div>` : '';
-  return `<div class="kfh"><button type="button" class="bt sm" data-a="jump" data-v="0">${ic('first')}最初へ</button><button type="button" class="bt sm ink" data-a="play">${ic(playing ? 'pause' : 'play')}${playing ? '止める' : '再生'}</button><button type="button" class="bt sm" data-a="jump" data-v="${GM.N}">最後へ${ic('last')}</button></div>${br}<div class="mvs">${h}<p class="end">${GM.N}手 ${esc(GM.g.end)}・${resText(GM.g)}</p></div>`;
+  return `<div class="kfh"><button type="button" class="bt sm" data-a="jump" data-v="0">${ic('first')}最初へ</button><button type="button" class="bt sm ink" data-a="play">${ic(playing ? 'pause' : 'play')}${playing ? '止める' : '再生'}</button><button type="button" class="bt sm" data-a="jump" data-v="${GM.N}">最後へ${ic('last')}</button></div><div class="mvs">${h}<p class="end">${GM.N}手 ${esc(GM.g.end)}・${resText(GM.g)}</p></div>`;
 }
 
 /* ---------- 情報: whose game it is, how it was played, how it ended; all of it can be corrected ---------- */

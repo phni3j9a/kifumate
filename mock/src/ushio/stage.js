@@ -35,6 +35,16 @@ function wavePath(W, H, y, a, t, ph = 0, close = true) {
 }
 
 /* ---------- pieces keep their identity through the whole game, so every step can be animated ---------- */
+/* where a piece in hand may be put: a pawn may not be dropped to give mate */
+function dropsOf(g, k, side) {
+  const l = legalDrops(g, k, side), foe = flip(side), e = k === 'P' && kingOf(g, foe), r = e && e[1] + (side === 's' ? 1 : -1);
+  if (!e || !l.some(([a, b]) => a === e[0] && b === r)) return l;
+  g[r - 1][e[0] - 1] = { k, side, prom: false };
+  let out = false;
+  for (let y = 1; y <= 9 && !out; y++) for (let x = 1; x <= 9 && !out; x++) { const c = g[y - 1][x - 1]; out = !!c && c.side === foe && legalFrom(g, x, y).length > 0; }
+  g[r - 1][e[0] - 1] = null;
+  return out ? l : l.filter(([a, b]) => a !== e[0] || b !== r);
+}
 const startState = (sfen) => parseSfen(sfen).cells.map((c) => ({ k: c.k, side: c.side, f: c.f, r: c.r, prom: c.prom, hand: false }));
 function play(st, usi, side) {
   const n = st.slice(), [tf, tr] = sq(usi.slice(2, 4));
@@ -188,7 +198,7 @@ const Stage = {
   take(i) {
     this.unpick();
     const p = this.st[i], g = gridOf(posOf(this.st));
-    this.pick = { i, to: p.hand ? legalDrops(g, p.k, p.side) : legalFrom(g, p.f, p.r) };
+    this.pick = { i, to: p.hand ? dropsOf(g, p.k, p.side) : legalFrom(g, p.f, p.r) };
     this.arrow(null);
     this.nodes[i].classList.add('pick');
     this.dots(this.pick.to);

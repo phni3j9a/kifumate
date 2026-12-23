@@ -103,7 +103,7 @@ const MINI = (() => {
   async function think(st, side, stop, ms = 700) {
     const s = side === 's' ? 0 : 1, g = gridOf(posOf(st)), t0 = performance.now();
     const root = []; load(st); gen(s, root);
-    const own = (u) => (u[1] === '*' ? true : legalFrom(g, +u[0], u.charCodeAt(1) - 96).some(([a, b]) => toSq(a, b) === u.slice(2, 4)));
+    const may = {}, own = (u) => { const f = u.slice(0, 2); return (may[f] || (may[f] = new Set((u[1] === '*' ? dropsOf(g, u[0], side) : legalFrom(g, +u[0], u.charCodeAt(1) - 96)).map(([a, b]) => toSq(a, b))))).has(u.slice(2, 4)); };
     let list = root.map((m) => ({ m, v: gain(m), pv: [m] })).filter((x) => own(usi(x.m))).sort((a, b) => b.v - a.v), res = null;
     if (!list.length) return { v: s ? 3000 : -3000, mate: 0, pv: [] };
     for (let d = 1; d <= 3; d++) {

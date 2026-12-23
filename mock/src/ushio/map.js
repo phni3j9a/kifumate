@@ -2,7 +2,7 @@
    Beside the phone on a wide window; a page of its own (設定 → 画面と状態の一覧) on a phone. */
 const MAP = [
   ['基本の画面', [['棋譜', 'home'], ['対局', 'game'], ['次の一手', 'next'], ['戦績', 'stats'], ['取り込み', 'import'], ['設定', 'settings'], ['はじめて開いたとき', 'onb']]],
-  ['対局画面のなか', [['読み', 'read'], ['勝負所', 'key'], ['棋譜の手順', 'kifu'], ['情報', 'info'], ['戦法と囲いを直す', 'tags'], ['別の手を試す（分岐）', 'branch'], ['深く読む', 'hold'], ['評価値の見かた', 'help'], ['メニュー', 'gmenu'], ['KIFを書き出す', 'kif'], ['自分以外の対局', 'watch']]],
+  ['対局画面のなか', [['読み', 'read'], ['勝負所', 'key'], ['棋譜の手順', 'kifu'], ['情報', 'info'], ['戦法と囲いを直す', 'tags'], ['別の手を試す（分岐）', 'branch'], ['深く読む', 'hold'], ['深く読む（休止中）', 'rt:rest'], ['深く読む（混雑）', 'rt:busy'], ['評価値の見かた', 'help'], ['メニュー', 'gmenu'], ['KIFを書き出す', 'kif'], ['自分以外の対局', 'watch']]],
   ['ふりかえり', [['問題を解く', 'quiz'], ['詰み逃しの問題', 'mate'], ['結果', 'qdone']]],
   ['解析の進み', [['まだ解析していない', 'none'], ['解析中', 'run'], ['勝負所を深読み中', 'deep'], ['解析待ち', 'wait'], ['通信が切れて中断', 'pause'], ['終えられなかった', 'fail'], ['途中までの結果', 'part'], ['前回の結果が不明', 'lost'], ['はじめての解析', 'first']]],
   ['さがす・絞り込む', [['リスト表示', 'list'], ['絞り込み', 'filter'], ['絞り込んだあと', 'filtered'], ['当てはまらない', 'nohit'], ['検索', 'search'], ['戦績からの一覧', 'record']]],
@@ -18,7 +18,7 @@ function resetAll() {
   JOBS.length = 0; clearTimeout(jobT); clearTimeout(arrowT); untoast();
   if (sheetOn()) A.closesheet();
   $('#dlg').hidden = true; dlgOk = dlgNo = null;
-  popAll(); stopAuto(); RT.hold = RT.on = RT.low = false; RT.told = false; rtOff();
+  popAll(); stopAuto(); RT.hold = RT.on = RT.low = RT.jam = RT.nap = false; RT.told = false; rtOff();
   if (!$('#game').hidden) { $('#game').hidden = true; PH.classList.remove('ingame', 'qdone'); layers(); }
   Object.assign(GM, { quiz: false, g: null, back: null, br: null, old: null });
   DB.plan = 'paid'; DB.cancel = false; DB.online = true; PH.classList.remove('off'); UI.store = 'found'; UI.shelf = 'art';
@@ -41,7 +41,7 @@ A.jump2 = async (v) => {
   else if (v === 'read' || v === 'key' || v === 'kifu' || v === 'info') at(v === 'read' ? big.i - 1 : big.i, () => setOpen(true, v));
   else if (v === 'tags') at(big.i, () => { setOpen(true, 'info'); A.tagedit(GM.self); });
   else if (v === 'branch') at(big.i - 1, () => { RT.on = RT.told = true; tryMove(freeMove(GM.P[GM.ply])); });
-  else if (v === 'hold') at(big.i - 1, () => { setOpen(true, 'read'); A.deep(); $('#cb').scrollTop = 999; });
+  else if (v === 'hold') at(big.i - 1, () => { setOpen(true, 'read'); A.deep(); });
   else if (v === 'help' || v === 'gmenu' || v === 'kif') at(big.i, () => A[v]());
   else if (v === 'watch') game(byKey('kiji-1101'), { ply: 65 });
   else if (v === 'quiz') { tab('home'); A.quiz(GAME1.id); }
@@ -70,7 +70,7 @@ A.jump2 = async (v) => {
   else if (v === 'norestore') { DB.plan = 'free'; UI.store = 'none'; tab('home'); push('plan'); soon(A.restore, 500); }
   else if (v === 'free') { DB.plan = 'free'; const g = byKey('sekirei-1112'), q = questionsOf(g)[0]; game(g, { ply: q.i }); soon(() => { go(q.i); setOpen(true, 'key'); }, 1700); }
   else if (a === 'lim') { if (b === 'free') { DB.plan = 'free'; DB.usage.free = 10; } else if (b === 'pre') DB.usage.precise = 20; else DB.usage.total = 100; game(none, { ply: 0 }); soon(() => A.analyze(b === 'free' ? 'std' : 'pre'), 900); }
-  else if (a === 'rt') { DB.usage.rt = b === 'low' ? 282 : 300; at(big.i - 1, () => { setOpen(true, 'read'); if (b === 'low') A.deep(); else { RT.hold = true; rtGo(); drawTab(); } $('#cb').scrollTop = 999; }); }
+  else if (a === 'rt') { DB.usage.rt = b === 'low' ? 282 : b === '0' ? 300 : 48; at(big.i - 1, () => { setOpen(true, 'read'); RT.jam = b === 'busy'; RT.nap = b === 'rest'; if (b !== '0') A.deep(); else { RT.hold = true; rtGo(); drawTab(); rtFull(true); } }); }
   else if (v === 'onb') { clearData(); tab('home'); push('onb'); OB.n = 0; OB.ok = false; OB.first = true; redraw(); }
   else if (v === 'empty') { clearData(); tab('home'); }
   else if (v === 'offline') { setOnline(false); tab('home'); }

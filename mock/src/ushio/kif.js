@@ -75,7 +75,7 @@ function parseKif(text) {
       if (!c || c.side !== side || c.k !== k || !legalFrom(g, f, r).some(([a, b]) => a === to[0] && b === to[1])) return no();
       u = toSq(f, r) + toSq(...to) + (m[3] === '成' ? '+' : '');
     } else {
-      if (!st.some((p) => p.hand && p.side === side && p.k === k) || !legalDrops(g, k, side).some(([a, b]) => a === to[0] && b === to[1])) return no();
+      if (!st.some((p) => p.hand && p.side === side && p.k === k) || !dropsOf(g, k, side).some(([a, b]) => a === to[0] && b === to[1])) return no();
       u = `${k}*${toSq(...to)}`;
     }
     st = play(st, u, side); usi.push(u); last = to;

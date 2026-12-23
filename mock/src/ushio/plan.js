@@ -43,4 +43,4 @@ function planChanged() {
   deskSync();
 }
 A.mplan = (v) => { DB.plan = v; DB.cancel = false; redraw(); planChanged(); };
-A.mnet = (v) => { setOnline(v === 'on'); redraw(); deskSync(); if (!$('#game').hidden) relayout(true); if (!JOBS.length) toast(DB.online ? '通信がもどりました' : '通信を切りました。保存した棋譜は見られます'); };
+A.mnet = (v) => { const busy = JOBS.length; setOnline(v === 'on'); redraw(); deskSync(); if (!$('#game').hidden) relayout(true); if (!busy) toast(DB.online ? '通信がもどりました' : '通信を切りました。保存した棋譜は見られます'); };

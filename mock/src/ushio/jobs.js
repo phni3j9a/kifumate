@@ -1,7 +1,7 @@
 /* ---------- the analysis: one game at a time, the others wait their turn ----------
    It belongs to the app, not to a screen: it goes on while other pages are open, stops when the connection is lost
    and picks up where it was. Only a finished analysis is counted. */
-const JOBS = [];   // { id, kind: std|pre, st: wait|run|deep|pause, at, n, deep: [plies], dk, was, fail }
+const JOBS = [];   // { id, kind: std|pre, st: wait|run|deep|pause, at, n, deep: [plies], dk, was, fail, stop }
 const jobOf = (g) => (g && JOBS.find((j) => j.id === g.id)) || null;
 const known = (g) => g.an === 'std' || g.an === 'pre';
 const live = (g) => { const j = jobOf(g); return !!j && j.st !== 'wait'; };
@@ -33,6 +33,7 @@ function jobLoop() {
   const j = JOBS[0];
   if (!j) return;
   if (!DB.online) { if (j.st !== 'pause') { j.was = j.st === 'wait' ? 'run' : j.st; j.st = 'pause'; jobSay(j, 'pause'); } return; }
+  const off = JOBS.filter((x) => x.stop); if (off.length) { off.forEach((x) => { dropJob(x); jobSay(x, 'stop'); }); toast('解析を中止しました'); jobLoop(); return; }
   if (j.st === 'pause') { j.st = j.was; toast('通信がもどりました。解析をつづけます'); jobSay(j, 'resume'); }
   if (j.st === 'wait') { j.st = 'run'; jobSay(j, 'run'); }
   let ms = 50;
@@ -68,13 +69,14 @@ function jobSay(j, what) {
 A.jobstop = (id) => {
   const g = gameById(id), j = jobOf(g);
   if (!j) return;
-  if (j.st === 'wait') { dropJob(j); jobSay(j, 'stop'); toast('解析待ちをやめました'); return; }
-  ask('解析を中止しますか', 'ここまでの結果は残りません。中止した解析は、回数に数えません。', '中止する', () => { if (!JOBS.includes(j)) return; dropJob(j); clearTimeout(jobT); jobSay(j, 'stop'); toast('解析を中止しました'); jobLoop(); }, { no: 'つづける' });
+  const later = () => { j.stop = true; jobSay(j, 'pause'); toast('中止を依頼しました。通信が戻ると中止します'); };
+  if (j.st === 'wait') { if (!DB.online) { later(); return; } dropJob(j); jobSay(j, 'stop'); toast('解析待ちをやめました'); return; }
+  ask('解析を中止しますか', 'ここまでの結果は残りません。中止した解析は、回数に数えません。', '中止する', () => { if (!JOBS.includes(j)) return; if (!DB.online) { later(); return; } dropJob(j); clearTimeout(jobT); jobSay(j, 'stop'); toast('解析を中止しました'); jobLoop(); }, { no: 'つづける' });
 };
 /* the words for each state, the same on the list, on the covers and on the game screen */
 function stateOf(g) {
   const j = jobOf(g);
-  if (j) return j.st === 'wait' ? ['wait', '解析待ち'] : j.st === 'pause' ? ['pause', '中断中'] : j.st === 'deep' ? ['run', `深読み中 ${Math.min(j.dk, j.deep.length)}/${j.deep.length}`] : ['run', `解析中 ${Math.max(0, j.at)}/${j.n}`];
+  if (j) return j.stop ? ['pause', '中止待ち'] : j.st === 'wait' ? ['wait', '解析待ち'] : j.st === 'pause' ? ['pause', '中断中'] : j.st === 'deep' ? ['run', `深読み中 ${Math.min(j.dk, j.deep.length)}/${j.deep.length}`] : ['run', `解析中 ${Math.max(0, j.at)}/${j.n}`];
   if (g.note === 'lost') return ['ask', '要確認'];
   if (g.note === 'fail') return ['ask', '解析できませんでした'];
   return g.an === 'none' ? ['none', '未解析'] : g.an === 'part' ? ['none', '途中まで解析'] : g.an === 'pre' ? ['pre', '精密解析'] : ['std', ''];

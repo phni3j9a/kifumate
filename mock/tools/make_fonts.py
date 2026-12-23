@@ -27,7 +27,7 @@ KOMA = "王玉飛角金銀桂香歩と竜馬龍全圭杏成先手後"
 
 
 def used() -> str:
-    files = [ROOT / "src" / "app-ushio.html", ROOT / "src" / "app" / "shogi.js", ROOT / "src" / "app" / "data.js"]
+    files = [ROOT / "src" / "app-ushio.html", ROOT / "src" / "app" / "shogi.js", ROOT / "data" / "ushio-games.json"]
     files += sorted((ROOT / "src" / "ushio").glob("*"))
     text = "".join(f.read_text(encoding="utf-8") for f in files)
     text += "".join(chr(c) for c in range(0x20, 0x7F)) + "".join(chr(c) for c in range(0x3041, 0x30FF))

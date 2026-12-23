@@ -189,6 +189,7 @@ part('stop-and-net', {}, async (t) => {
   await t.side('mnet', 'on'); await t.shows('#rc', '精密解析しています'); await t.shows('#toast', '通信がもどりました');
   await t.tap('#rc [data-a=jobstop]'); await t.tap('[data-a=dlgno]'); await t.shows('#rc', '精密解析しています'); await t.tap('#rc [data-a=jobstop]'); await t.tap('[data-a=dlgok]'); await t.shows('#rc', '精密解析する'); t.has('not counted', await t.text('#rc'), '今週あと12局');
   await t.side('mnet', 'off'); await t.tap('#rc [data-a=analyze]'); t.has('no connection', await t.text('#dlg'), '通信できません'); await t.side('mnet', 'on'); await t.tap('[data-a=dlgok]'); await t.shows('#rc', '精密解析しています');
+  await t.side('mnet', 'off'); await t.shows('#rc', '中断中'); await t.tap('#rc [data-a=jobstop]'); await t.tap('[data-a=dlgok]'); await t.shows('#toast', '通信が戻ると中止します'); t.has('stopping waits for the line', await t.text('#rc'), '中止を依頼しました'); t.is('and is asked for once', await t.n_('#rc [data-a=jobstop]'), 0); await t.side('mnet', 'on'); await t.shows('#rc', '精密解析する'); t.has('then it is stopped', await t.text('#toast'), '解析を中止しました');
 });
 part('fail-lost-part', { calm: true }, async (t) => {
   await t.jump('fail'); await t.shows('#rc', '解析を終えられませんでした', 12000); t.has('not counted', await t.text('#rc'), '回数は減っていません'); await t.tap('[role=tab][data-v=read]'); t.has('the panel says the same', await t.text('.cb'), '解析を終えられませんでした'); await t.tap('.cb [data-a=refail]'); await t.shows('#rc', '精密解析しています'); await t.until('it finishes this time', () => document.querySelectorAll('#scr .mk').length > 0, null, 20000);
@@ -219,6 +220,11 @@ part('limits', { calm: true }, async (t) => {
   await t.jump('lim:pre'); await t.shows('#dlg', '今週の精密解析は残り0局'); await t.tap('[data-a=dlgok]'); await t.shows('#rc', '解析しています'); t.ok('as a plain one', !(await t.text('#rc')).includes('精密'));
   await t.jump('lim:all'); await t.shows('#dlg', '今週の解析は残り0局'); await t.tap('[data-a=dlgok]'); await t.gone('#dlg');
   await t.jump('rt:low'); await t.shows('.rtc', '残り18分'); await t.jump('rt:0'); await t.shows('.rtc', '残り0分'); await t.tap('.rtc [data-a=deep]'); await t.tap('.deep'); await t.shows('#dlg', '今月のリアルタイム解析は残り0分');
+  await t.jump('rt:busy'); await t.shows('.rtc', '混み合っています'); await t.tap('.rtc [data-a=rtwake]'); await t.shows('.rtc', '読み進めています');
+  const whole = () => t.p.evaluate(() => { const a = document.querySelector('#cb').getBoundingClientRect(), b = document.querySelector('.rtc').getBoundingClientRect(); return b.bottom <= a.bottom + 1 && b.top >= a.top - 1; });
+  await t.jump('read'); await t.tap('#cb .deep'); await t.shows('.rtc', '深く読んだ結果'); await t.wait(500); t.ok('the whole card is in sight after pressing 深く読む', await whole());
+  await t.jump('hold'); await t.shows('.rtc', '深く読んだ結果'); await t.wait(500); t.ok('and when it is opened from the list', await whole());
+  await t.jump('rt:rest'); await t.shows('.rtc', '休止中です'); await t.wait(500); t.ok('the button to go on is in sight', await t.p.evaluate(() => document.querySelector('.rtc [data-a=rtwake]').getBoundingClientRect().bottom <= document.querySelector('#cb').getBoundingClientRect().bottom)); t.has('what it found stays', await t.text('.rtc'), '深く読んだ結果'); await t.tap('.rtc [data-a=rtwake]'); await t.shows('.rtc', '読み進めています'); await t.tap('.rtc [data-a=deep]'); await t.gone('.rtc');
 });
 
 /* ---------- 次の一手 ---------- */
@@ -387,6 +393,30 @@ for (const [w, h] of [PHONE, SMALL, LARGE]) for (let k = 0; k < 2; k++) part(`st
     for (const x of await t.p.evaluate(look)) t.fail(`${v}: ${x}`); t.n++; }
 });
 
+/* ---------- lines of Japanese text in browsers that cannot break between phrases by themselves (Safari, Firefox) ---------- */
+function lines() {
+  const F = ':is(h1,h2,p,dd,.im-n,.opt,.nt,.dk li)', out = [], ok = /[\u200b\s、。」）・！？!?…–→/]/;
+  for (const el of document.querySelectorAll('#ph ' + F)) {
+    if (!el.offsetParent || getComputedStyle(el).whiteSpace === 'nowrap') continue;
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let at = null, was = '', line = '', rows = 0; const end = () => { if (rows && /^[^\d]{1,2}$/.test(line.trim())) out.push(`a line with only "${line.trim()}"`); };
+    for (let n; (n = w.nextNode());) {
+      if (n.parentElement.closest(F) !== el) continue;
+      const q = n.previousSibling, own = getComputedStyle(n.parentElement).display; if ((q && (q.nodeName === 'BR' || (q.nodeType === 1 && getComputedStyle(q).display !== 'inline'))) || !/^inline$/.test(own) && n.parentElement !== el) { end(); at = null; was = line = ''; rows = 0; }
+      for (let i = 0; i < n.data.length; i++) {
+        const g = document.createRange(); g.setStart(n, i); g.setEnd(n, i + 1); const b = g.getClientRects()[0], c = n.data[i];
+        if (b && b.width) { if (at && b.left < at.left && b.top > at.top + b.height * .5) { if (!ok.test(was)) out.push(`breaks inside a phrase: "${line.slice(-8)}|${n.data.slice(i, i + 6)}"`); line = ''; rows++; } at = b; line += c; }
+        was = c;
+      }
+    }
+    end();
+  }
+  return [...new Set(out)];
+}
+for (const [w, h] of [PHONE, SMALL]) part(`fold-${w}`, { size: [w, h], calm: true, init: () => { const s = CSS.supports.bind(CSS); CSS.supports = (...a) => (/auto-phrase/.test(a.join(' ')) ? false : s(...a)); } }, async (t) => {
+  t.ok('the page marks the phrases itself', await t.p.evaluate(() => document.documentElement.classList.contains('fold') && document.querySelector('.dk li').textContent.includes('\u200b')));
+  for (const v of STATES.filter((x) => !/^(run|deep|wait|list|filter|search|record|first)$/.test(x))) { await t.jump(v); await t.wait(120); for (const x of await t.p.evaluate(lines)) t.fail(`${v}: ${x}`); t.n++; }
+});
+
 /* ---------- the page as a file ---------- */
 part('file', { calm: true }, async (t) => {
   const html = fs.readFileSync(FILE, 'utf8'), src = html.replace(/data:[\w/+-]+;base64,[\w+/=]+/g, '');
@@ -395,6 +425,10 @@ part('file', { calm: true }, async (t) => {
   const acts = new Set([...src.matchAll(/\bA\.(\w+) = /g)].map((m) => m[1])), used = new Set([...src.matchAll(/data-a="(\w+)"/g)].map((m) => m[1])); used.delete('name'); for (const a of used) t.ok(`the button "${a}" does something`, acts.has(a));
   const icons = new Set([...src.matchAll(/<symbol id="u-(\w+)"/g)].map((m) => m[1])), want = new Set([...src.matchAll(/\bic\('(\w+)'/g)].map((m) => m[1])); for (const i of want) t.ok(`the icon ${i} is drawn`, icons.has(i));
   const pics = new Set(Object.keys(JSON.parse(html.match(/const IMG = (\{.*?\});/)[1]))), need = new Set([...src.matchAll(/'((?:face|sys|onb|peek|learn|goal|app-icon|chat)[\w-]*)'/g)].map((m) => m[1]).filter((x) => /-|goal/.test(x))); for (const i of need) t.ok(`the picture ${i} is there`, pics.has(i)); for (const i of pics) t.ok(`the picture ${i} is used`, need.has(i));
+  /* a letter that is missing from the cut-down fonts is drawn by the fallback font, so it looks exactly like one drawn without them */
+  const dir = path.join(__dirname, '../src'), all = [...fs.readdirSync(path.join(dir, 'ushio')).map((f) => path.join(dir, 'ushio', f)), path.join(dir, 'app-ushio.html'), path.join(dir, 'app/shogi.js'), path.join(dir, '../data/ushio-games.json')].map((f) => fs.readFileSync(f, 'utf8')).join('');
+  const miss = await t.p.evaluate(async (l) => { const c = Object.assign(document.createElement('canvas'), { width: 32, height: 32 }), x = c.getContext('2d', { willReadFrequently: true }), draw = (font, s) => { x.clearRect(0, 0, 32, 32); x.font = font; x.fillText(s, 2, 26); return x.getImageData(0, 0, 32, 32).data.join(); }; const f2 = ['--u', '--d'].map((v) => getComputedStyle(document.documentElement).getPropertyValue(v).split(',')[0].trim()); await Promise.all(f2.map((f) => document.fonts.load(`24px ${f}`))); return f2.map((f) => { return [f, l.filter((s) => draw(`24px ${f}, monospace`, s) === draw('24px monospace', s)).join('')]; }); }, [...new Set(all.match(/[ぁ-ヿ一-鿿]/g))]);
+  for (const [f, l] of miss) t.is(`every letter is in ${f}`, l, '');
   await t.p.goto(`file://${FILE}#stats`); await t.p.reload(); await t.wait(400); t.ok('a link can lead to a state', await t.seen('#pg-stats .tiles'));
 });
 
@@ -405,7 +439,7 @@ part('file', { calm: true }, async (t) => {
   const one = async (p) => {
     const c = await b.newContext({ viewport: { width: p.size[0], height: p.size[1] }, hasTouch: p.touch !== false, isMobile: p.touch !== false, reducedMotion: p.calm ? 'reduce' : 'no-preference', acceptDownloads: true });
     await c.grantPermissions(['clipboard-read', 'clipboard-write']);
-    const g = await c.newPage(), t = new Page(g, p.name), s = Date.now(); g.setDefaultTimeout(5000);
+    const g = await c.newPage(); if (p.init) await g.addInitScript(p.init); const t = new Page(g, p.name), s = Date.now(); g.setDefaultTimeout(5000);
     t.tap2 = async (x) => { await g.locator(x).first().click(); };
     g.on('pageerror', (e) => t.fail(`error after ${t.at}: ${e.message.split('\n')[0]} ${((e.stack || '').split('\n')[1] || '').trim()}`)); g.on('console', (m) => { if (m.type() === 'error') t.fail(`console after ${t.at}: ${m.text()}`); });
     try { await g.goto('file://' + FILE); await g.waitForFunction(() => document.querySelector('#pg-home').children.length); await p.run(t); } catch (e) { t.fail(`stopped at ${t.at}: ${e.message.split('\n')[0]}`); }

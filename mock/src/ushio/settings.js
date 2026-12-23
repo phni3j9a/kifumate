@@ -20,7 +20,7 @@ function rejudge() {
   }
 }
 PAGES.names = () => `${pageHead('自分の対局者名')}<div class="spc"><p class="ld">棋譜の中のこの名前を、あなたとして数えます。いくつでも登録できます。</p>${DB.names.length ? `<ul class="nlist">${DB.names.map((n) => `<li><b>${esc(n)}</b><small>${DB.games.filter((g) => !g.sample && (g.sente === n || g.gote === n)).length}局</small><button type="button" class="rb" data-a="namedel" data-v="${esc(n)}" aria-label="${esc(n)}を外す">${ic('close')}</button></li>`).join('')}</ul>` : blank('対局者名がまだ登録されていません', '', 'onb-6')}<form id="nf" class="inl"><input id="nin" class="in" type="text" placeholder="名前を足す" autocomplete="off" autocapitalize="off" aria-label="足す名前"><button type="submit" class="bt ink">足す</button></form>
-    <p class="nt">名前を足したり外したりすると、自動で見分けた棋譜は判定し直します。手で直した先後と結果は変わりません。全角と半角、大文字と小文字のちがいは、同じ名前として扱います。</p></div>`;
+    <p class="nt">名前を足したり外したりすると、自動で見分けた棋譜は判定し直します。手で直した先後と結果は変わりません。全角と半角、大文字と小文字は区別しません。</p></div>`;
 PAGES.names.after = (p) => { $('#nf', p).onsubmit = (e) => { e.preventDefault(); const n = $('#nin', p).value.trim(); if (!n) { toast('名前を入れてください'); return; } if (hitName(n)) { toast('その名前は登録済みです'); return; } DB.names.push(n); rejudge(); koma(1); redraw(); toast(`「${n}」を足しました`); }; };
 let nameBack = null;
 A.namedel = (n) => { nameBack = [n, DB.names.indexOf(n)]; DB.names = DB.names.filter((x) => x !== n); rejudge(); koma(.5); redraw(); toast(`「${n}」を外しました`, ['元に戻す', 'nameback']); };

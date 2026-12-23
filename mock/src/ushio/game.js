@@ -182,7 +182,7 @@ function step(d) {
 /* no way out of a check: the side to move has lost */
 function mated(st, side) {
   const pos = posOf(st), g = gridOf(pos);
-  return inCheck(g, side) && !pos.cells.some((c) => c.side === side && legalFrom(g, c.f, c.r).length) && !Object.keys(pos.hands[side]).some((k) => legalDrops(g, k, side).length);
+  return inCheck(g, side) && !pos.cells.some((c) => c.side === side && legalFrom(g, c.f, c.r).length) && !Object.keys(pos.hands[side]).some((k) => dropsOf(g, k, side).length);
 }
 /* a line the saved analysis has already read, as long as the branch keeps to it */
 function savedLine(b) { return known(GM.g) ? GM.P[b.base].cands.find((x) => b.moves.slice(0, b.at).every((q, i) => x.pvUsi[i] === q.usi)) : null; }
@@ -301,6 +301,7 @@ function rowC(c, i, m) {
   if (c.br) return rowBr(c);
   if (j) {
     const n = j.st === 'deep' ? `${Math.min(j.dk, j.deep.length)}/${j.deep.length}` : `${Math.max(0, j.at)} / ${j.n}手`;
+    if (j.stop) return said('中止を依頼しました', '通信が戻ると中止します', 'run');
     const [b, s] = j.st === 'wait' ? ['解析待ち', 'いまの解析のあとに始まります'] : j.st === 'pause' ? ['中断中', '通信が戻ると、続きから再開します'] : j.st === 'deep' ? ['勝負所を深く読んでいます', `<i class="n">${n}</i>・1局面に5秒`] : [`${j.kind === 'pre' ? '精密解析' : '解析'}しています`, `<i class="n">${n}</i>・アプリを閉じても続きます`];
     return said(b, s, 'run') + (!known(g) && !GM.follow && (j.st === 'run' || j.st === 'deep') ? side2('follow', '', '', 'いまの', '局面へ') : '') + side2('jobstop', g.id, '', j.st === 'wait' ? 'やめる' : '中止');
   }
@@ -328,7 +329,7 @@ function rowBr(c) {
   if (!paid()) return q.line ? (nx ? card('brnext', '', 'q', 'play', `次は ${mv(nx)}`, '保存した解析の読み筋です') : said('読み筋はここまでです', '駒を動かすと、別の手も試せます')) + home : card('rtinfo', '', 'q', 'lock', 'この局面の形勢', 'リアルタイム解析は有料プランの機能です') + home;
   const sw = `<button type="button" class="swb" data-a="rton" role="switch" aria-checked="${RT.on}" aria-label="リアルタイム解析">${swit(RT.on)}</button>`;
   const lab = RT.on ? txt : q.line ? '保存した解析の読み筋です' : 'オンにすると、この局面を読みます';
-  return `<div class="alt duo${RT.on ? ' on' : ''}">${nx ? `<button type="button" data-a="brnext">${ic('play')}<span><b>次は ${mv(nx)}</b>${lab}</span></button>` : `<div><span><b>${RT.on ? rtHead() : q.line ? '読み筋はここまでです' : 'リアルタイム解析はオフ'}</b>${lab}</span></div>`}${sw}</div>${home}`;
+  return `<div class="alt duo${RT.on ? ' on' : ''}">${nx ? `<button type="button" data-a="brnext">${ic('play')}<span><b>次は ${mv(nx)}</b>${lab}</span></button>` : RT.on && RT.st === 'busy' ? `<button type="button" data-a="rtwake">${ic('refresh')}<span><b>${rtHead()}</b>押して、もう一度試す</span></button>` : `<div><span><b>${RT.on ? rtHead() : q.line ? '読み筋はここまでです' : 'リアルタイム解析はオフ'}</b>${lab}</span></div>`}${sw}</div>${home}`;
 }
 A.analyze = (kind) => { if (GM.g) askJob(GM.g, kind || (paid() ? 'pre' : 'std')); };
 A.refail = (id) => { const g = gameById(id); askJob(g, g.lastKind || (paid() ? 'pre' : 'std')); };
