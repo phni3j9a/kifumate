@@ -27,12 +27,10 @@ class Tide {
     this.raf = requestAnimationFrame(f);
   }
 }
+const waveAt = (x, y, a, t, ph = 0) => y + a * (Math.sin(x * .016 + t * 4.2 + ph) * .62 + Math.sin(x * .031 - t * 5.6 + ph * 2) * .38);
 function wavePath(W, H, y, a, t, ph = 0, close = true) {
   let d = '';
-  for (let x = 0; x <= W + 7; x += 8) {
-    const q = y + a * (Math.sin(x * .016 + t * 4.2 + ph) * .62 + Math.sin(x * .031 - t * 5.6 + ph * 2) * .38);
-    d += (d ? 'L' : 'M') + x + ' ' + q.toFixed(1);
-  }
+  for (let x = 0; x <= W + 7; x += 8) d += (d ? 'L' : 'M') + x + ' ' + waveAt(x, y, a, t, ph).toFixed(1);
   return close ? `${d}L${W + 8} ${H}L0 ${H}Z` : d;
 }
 

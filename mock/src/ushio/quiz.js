@@ -60,7 +60,8 @@ function drawQuiz() {
     else { h = head(`答えは ${mv(b.ja)}`, q.mate ? `${b.pv.map(mv).join(' ')} までの${q.mate}手詰めです。` : `勝率${before}%を保てる手です。${b.pv.slice(1, 5).map(mv).join(' ')} と続きます。`) + `<div class="qb"><button type="button" class="bt" data-a="qretry">${ic('return')}自分で指す</button><button type="button" class="bt" data-a="qline">${ic('play')}もう一度見る</button></div>${next}`; }
   }
   w.className = tone;
-  w.innerHTML = `<div class="qi">${h}</div>`;
+  const v = QZ.v, face = QZ.step === 'said' ? { best: 'face-good', same: 'face-oops', cand: tone ? 'face-good' : 'face-turn', none: 'face-hmm', told: 'face-turn' }[v.kind] : QZ.hint ? 'face-turn' : 'face-hmm';
+  w.innerHTML = `<div class="qi">${h.replace('<div class="qb">', `$&${pic(face, 'qf')}`)}</div>`;
   relayout();
 }
 function quizMove(usi) {
@@ -103,7 +104,7 @@ function quizDone() {
   w.className = 'done';
   w.innerHTML = `${art(g, 'bg')}<div class="qd"><p class="qs"><b>${ok}</b><span>/ ${n}問</span></p><h2>${ok === n ? 'ぜんぶ自分で見つけました' : ok ? `${ok}つの悪手を、自分で直せました` : 'もう一度、指してみましょう'}</h2>
     <ul>${QZ.list.map((q, i) => `<li class="${QZ.res[i]}"><b>${mv(bestBefore(q.i).ja)}</b><small>${one ? '' : `${esc(oppName(gameById(q.g)))}・`}${q.i}手目</small>${ic(QZ.res[i] === 'ok' ? 'check' : 'return')}</li>`).join('')}</ul>
-    ${pic(ok === n ? 'learn-first' : 'onb-7', 'qp')}
+    ${raft(ok === n ? 'goal' : ok ? 'learn-first' : 'onb-7', 'body qp')}
     <div class="qb">${ok < n ? '<button type="button" class="bt" data-a="qagain">もう一度解く</button>' : ''}<button type="button" class="bt ink" data-a="qquit">${QZ.back ? '対局にもどる' : 'おわる'}</button></div></div>`;
 }
 A.qagain = () => { const l = QZ.list.filter((_, i) => QZ.res[i] !== 'ok'); startQuiz(l, QZ.back); };
@@ -112,12 +113,12 @@ A.qagain = () => { const l = QZ.list.filter((_, i) => QZ.res[i] !== 'ok'); start
 function drawNext() {
   const all = allQuestions(), left = all.filter((q) => DONE[qKey(q)] !== 'ok'), top = left[0] || all[0], pg = $('#pg-next');
   if (!all.length) {
-    pg.innerHTML = `<div class="nx zero"><h1>次の一手</h1>${pic('chat-idea', 'nxp')}<p>対局を解析すると、あなたの悪手がここで<span class="nw">「次の一手」</span>の問題になります。</p><button type="button" class="bt ink" data-a="${DB.games.length ? 'tab' : 'push'}" data-v="${DB.games.length ? 'home' : 'import'}">${DB.games.length ? '棋譜を見る' : '棋譜を取り込む'}</button></div>`;
+    pg.innerHTML = `<div class="empty">${seaArt(raft('face-hmm', 'emp'))}<h1>解く問題は、まだありません</h1><p>対局を解析すると、あなたの悪手がここで<span class="nw">「次の一手」</span>の問題になります。</p><button type="button" class="bt ink wide" data-a="${DB.games.length ? 'tab' : 'push'}" data-v="${DB.games.length ? 'home' : 'import'}">${DB.games.length ? '棋譜を見る' : '棋譜を取り込む'}</button></div>`;
     return;
   }
   const st = (q) => { const P = gameById(q.g).data.positions; let s = startState(P[0].sfen); for (let i = 1; i < q.i; i++) s = play(s, P[i].move.usi, moverSide(i)); return s; };
   const g = gameById(top.g), P = g.data.positions, bd = (q, big) => { const gg = gameById(q.g), m = gg.data.positions[q.i - 1].move; return miniBoard(st(q), gg.self, big && m ? sq(m.to) : null); };
-  pg.innerHTML = `<div class="nx"><header><h1>次の一手</h1><p>あなたの対局で、勝率が大きく下がった場面です。</p></header>
+  pg.innerHTML = `<div class="nx"><header><h1>次の一手</h1><p>自分の対局で、勝率が<br>大きく下がった場面です。</p>${pic('face-hmm', 'nxc')}</header>
     <button type="button" class="nxb" data-a="quizone" data-v="${qKey(top)}"><span class="nxm">${bd(top, true)}</span><span class="nxt"><b>${top.mate ? `${top.mate}手詰めを見つける` : `${pct(series(g)[top.i - 1])}%を守る手は？`}</b><small>${esc(oppName(g))} 戦・${top.i}手目</small></span></button>
     ${left.length > 1 ? `<button type="button" class="bt ink wide" data-a="quizall">のこり${left.length}問をつづけて解く</button>` : ''}
     <ul class="nxl">${all.map((q) => { const s = DONE[qKey(q)], gg = gameById(q.g); return `<li><button type="button" data-a="quizone" data-v="${qKey(q)}"><span class="s">${bd(q)}</span><span><b>${q.mate ? `${q.mate}手詰め` : `${pct(series(gg)[q.i - 1])}% → ${pct(series(gg)[q.i])}%`}</b><small>${esc(oppName(gg))} 戦・${q.i}手目</small></span>${s === 'ok' ? `<em class="ok">${ic('check')}</em>` : s ? '<em>もう一度</em>' : ''}</button></li>`; }).join('')}</ul></div>`;

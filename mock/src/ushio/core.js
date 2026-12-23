@@ -11,7 +11,7 @@ const A = {};
 const paid = () => DB.plan === 'paid';
 const preLeft = () => DB.usage.preciseMax - DB.usage.precise;
 const totLeft = () => (paid() ? DB.usage.totalMax - DB.usage.total : DB.usage.freeMax - DB.usage.free);
-const UI = { sound: true, tab: 'home', shelf: 'art', coach: true };   // coach: the invitation edition has it, the store edition does not
+const UI = { sound: true, tab: 'home', shelf: 'art', coach: true, crew: true };   // coach: the invitation edition has it, the store edition does not
 
 /* ---------- sound: a wooden piece on a wooden board, made on the spot ---------- */
 let AC = null, tickAt = 0;
@@ -33,6 +33,14 @@ function koma(vol = 1) {
     n.buffer = b; n.connect(out); n.start(t);
   } catch (e) { /* no audio here: the app works the same without it */ }
 }
+/* a small splash: filtered noise that drops in pitch */
+function chap(vol = 1) {
+  if (!UI.sound || !AC || AC.state !== 'running') return;
+  const t = AC.currentTime, n = AC.createBufferSource(), b = AC.createBuffer(1, AC.sampleRate * .32, AC.sampleRate), c = b.getChannelData(0), f = AC.createBiquadFilter(), g = AC.createGain();
+  for (let i = 0; i < c.length; i++) c[i] = (Math.random() * 2 - 1) * (1 - i / c.length) ** 2;
+  f.type = 'bandpass'; f.Q.value = 1.4; f.frequency.setValueAtTime(1500, t); f.frequency.exponentialRampToValueAtTime(420, t + .3);
+  g.gain.value = .22 * vol; n.buffer = b; n.connect(f).connect(g).connect(AC.destination); n.start(t);
+}
 /* a light tick while the wave is being dragged; at most one every 45 ms */
 function tick() {
   const n = performance.now();
@@ -43,9 +51,9 @@ function tick() {
 
 /* ---------- toast ---------- */
 let toastT = 0;
-function toast(text, act) {
+function toast(text, act, face) {
   const t = $('#toast');
-  t.innerHTML = `<div><span>${esc(text)}</span>${act ? `<button type="button" data-a="${act[1]}" data-v="${act[2] || ''}">${act[0]}</button>` : ''}</div>`;
+  t.innerHTML = `<div>${face ? pic(face, 'tf') : ''}<span>${esc(text)}</span>${act ? `<button type="button" data-a="${act[1]}" data-v="${act[2] || ''}">${act[0]}</button>` : ''}</div>`;
   t.classList.add('on');
   clearTimeout(toastT);
   toastT = setTimeout(() => t.classList.remove('on'), act ? 6000 : 2600);

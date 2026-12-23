@@ -26,7 +26,7 @@ PAGES.import = () => {
     b = `<textarea id="imx" class="in${IM.st === 'bad' ? ' ng' : ''}" rows="7" placeholder="ここにKIF形式の棋譜を貼り付けます" aria-label="棋譜の文字">${esc(IM.st === 'dup' ? '' : IM.text)}</textarea>
       ${IM.st === 'bad' ? `<div class="im-n">${pic('sys-invalid', 'bp')}<p><b>棋譜として読み取れませんでした</b>KIF形式の文字を、最初の行から最後までコピーして貼り付けてください。</p></div>` : IM.st === 'dup' ? `<div class="im-n">${pic('sys-duplicate', 'bp')}<p><b>同じ棋譜が保存されています</b>${dLong(IM.dup.date)}の ${esc(oppName(IM.dup))} との対局です。<button type="button" class="tx" data-a="open" data-v="${IM.dup.id}">ひらく</button></p></div>` : ''}
       <button type="button" class="bt ink wide" data-a="impaste">${ic('paste')}コピーした棋譜を貼り付ける</button><button type="button" class="bt wide" data-a="imfile">${ic('file')}ファイルを選ぶ</button>
-      <p class="nt">このモックでは、「貼り付ける」で新しい対局、「ファイルを選ぶ」で保存済みの対局の見本が入ります。</p>`;
+      <p class="nt">このモックでは、「貼り付ける」で新しい対局、「ファイルを選ぶ」で保存済みの対局の見本が入ります。</p>${IM.st === 'empty' ? shore('onb-2') : ''}`;
   }
   return `${pageHead('棋譜を取り込む')}<div class="spc im">${b}</div>`;
 };

@@ -196,15 +196,16 @@ function drawCon() {
   const g = GM.g;
   $('#con').innerHTML = `<button type="button" class="grab" data-a="grab" aria-label="パネルを開く"></button>
     <div class="ra" id="ra"></div>
-    <div id="scr" role="slider" tabindex="0" aria-label="手数" aria-valuemin="0" aria-valuemax="${GM.N}">${stripArt(g)}</div>
+    <div id="scr" role="slider" tabindex="0" aria-label="手数" aria-valuemin="0" aria-valuemax="${GM.N}"><div class="wv">${stripArt(g)}</div></div>
     <div class="rc" id="rc"></div>
     <div class="bar"><button type="button" class="stp-b" data-step="-1" aria-label="1手もどる">${ic('back')}</button><div role="tablist">${CT().map(([k, t]) => `<button type="button" role="tab" data-a="ctab" data-v="${k}">${t}</button>`).join('')}</div><button type="button" class="stp-b" data-step="1" aria-label="1手すすむ">${ic('next')}</button></div>
     <div class="cb" id="cb"></div>`;
+  Rider.mount(UI.crew ? $('.rider') : null);
   bindScrub(); bindGrab(); bindHold();
 }
 /* the strip: the cover picture again, with the user's own turning points standing on it */
 function stripArt(g) {
-  if (g.an === 'none' && !isRun(g)) return `${art(g)}<span class="nowave">解析すると、ここに形勢の波が現れます</span><div class="head"></div>`;
+  if (g.an === 'none' && !isRun(g)) return `${art(g)}<span class="nowave">解析すると、ここに形勢の波が現れます</span>${helm()}`;
   const N = GM.N, x = (i) => (i / N * 100).toFixed(2);
   const run = isRun(g);
   let h = run ? art({ ...g, an: 'std', _w: null, _art: null }, 'running') : art(g), lastX = -99;
@@ -217,8 +218,11 @@ function stripArt(g) {
       if (mine && m !== '好手' && i * px - lastX > 17) { h += `<span class="mk" data-i="${i}" style="left:${x(i)}%;top:${clamp(y - 13, 11, 80)}%">${stamp(m)}</span>`; lastX = i * px; } else h += `<span class="mk dot ${MK[m][1]}" style="left:${x(i)}%"></span>`;
     }
   }
-  return `${h}<div class="head"><i></i></div>`;
+  return h + helm();
 }
+/* the handle: a raft on the wave, or a plain knob when the user has turned the crew off */
+const helm = () => (UI.crew ? `<div class="head line"></div>${raft(FACES, 'rider')}` : '<div class="head"><i></i></div>');
+let topNow = null;
 function drawTop(c) {
   const g = GM.g, N = GM.N, ra = $('#ra');
   if (!ra || GM.quiz) return;
@@ -231,8 +235,9 @@ function drawTop(c) {
   sc.setAttribute('aria-valuenow', GM.ply); sc.setAttribute('aria-valuetext', `${GM.ply}手目 ${c.w == null ? '' : `勝率${pct(c.w)}%`}`);
   const hd = $('.head', sc);
   hd.style.left = `clamp(10px, ${(c.br ? GM.br.base : i) / N * 100}%, calc(100% - 10px))`;
-  if (hd.firstChild) hd.firstChild.style.top = artY(c.w == null ? 50 : c.w) + '%';
-  $$('.mk[data-i]', sc).forEach((k) => k.classList.toggle('under', Math.abs(k.dataset.i - i) / N * sc.clientWidth < 12));
+  if (hd.firstChild) hd.firstChild.style.top = artY(c.w == null ? 50 : c.w) + '%'; else hd.style.top = artY(c.w == null ? 50 : c.w) + '%';
+  topNow = c; Rider.to(c, c.br ? GM.br.base : i);
+  $$('.mk[data-i]', sc).forEach((k) => k.classList.toggle('under', Math.abs(k.dataset.i - i) / N * sc.clientWidth < (UI.crew ? 24 : 12)));
   $('#rc').innerHTML = rowC(c, i, m);
 }
 function rowC(c, i, m) {
@@ -257,11 +262,16 @@ function rowC(c, i, m) {
 /* ---------- dragging the strip, pulling the panel, holding a step button ---------- */
 function bindScrub() {
   const s = $('#scr');
-  const at = (e) => { const r = s.getBoundingClientRect(); return Math.round((e.clientX - r.left) / r.width * GM.N); };
-  let on = false;
-  s.onpointerdown = (e) => { on = true; try { s.setPointerCapture(e.pointerId); } catch (x) { /* synthetic pointer */ } s.classList.add('drag'); stopAuto(); const i = clamp(at(e), 0, GM.N); if (Math.abs(i - GM.ply) > 6) sweep(i); else go(i, { fast: true }); };
-  s.onpointermove = (e) => { if (on && Math.abs(at(e) - GM.ply) > 0 && !GM.auto) go(at(e), { fast: true }); else if (on && GM.auto && e.buttons) { stopAuto(); go(at(e), { fast: true }); } };
-  s.onpointerup = s.onpointercancel = () => { if (!on) return; on = false; s.classList.remove('drag'); if (!GM.auto) { Stage.el.classList.remove('fast'); show(); if (GM.open) drawTab(); } };
+  const at = (e) => { const r = s.getBoundingClientRect(); return Math.round((e.clientX - off - r.left) / r.width * GM.N); };
+  let on = false, off = 0, x0 = 0, held = false;
+  s.onpointerdown = (e) => {
+    on = true; off = 0; held = false; x0 = e.clientX;
+    /* taking hold of the raft must not make it jump under the finger; letting go without moving makes it hop */
+    const r = UI.crew && $('.rider', s) ? $('.rider .hull', s).getBoundingClientRect() : null;
+    if (r && !GM.br && Math.abs(e.clientX - r.left - r.width / 2) < 28 && e.clientY < r.bottom + 14) { held = true; off = e.clientX - s.getBoundingClientRect().left - GM.ply / GM.N * s.clientWidth; }
+    try { s.setPointerCapture(e.pointerId); } catch (x) { /* synthetic pointer */ } s.classList.add('drag'); stopAuto(); if (held) return; const i = clamp(at(e), 0, GM.N); if (Math.abs(i - GM.ply) > 6) sweep(i); else go(i, { fast: true }); };
+  s.onpointermove = (e) => { if (held) { if (Math.abs(e.clientX - x0) < 4) return; held = false; } if (on && Math.abs(at(e) - GM.ply) > 0 && !GM.auto) go(at(e), { fast: true }); else if (on && GM.auto && e.buttons) { stopAuto(); go(at(e), { fast: true }); } };
+  s.onpointerup = s.onpointercancel = () => { if (!on) return; on = false; s.classList.remove('drag'); if (held) { Rider.hop(); return; } if (!GM.auto) { Stage.el.classList.remove('fast'); show(); if (GM.open) drawTab(); } };
   s.onkeydown = (e) => { const d = { ArrowLeft: -1, ArrowRight: 1, PageDown: -10, PageUp: 10 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); go(GM.ply + d); } else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); e.stopPropagation(); go(e.key === 'Home' ? 0 : GM.N); } };
 }
 function bindHold() {
@@ -291,6 +301,7 @@ function relayout(still) {
   con.style.height = LAY.H - LAY.top + 'px';
   con.style.transform = `translateY(${top}px)`;
   Stage.layout(LAY.H, top, GM.open ? 1 : 0, still);
+  Rider.fit();
 }
 function setOpen(on, tab) {
   if (tab) GM.tab = tab;
@@ -313,7 +324,7 @@ function bindGrab() {
       if (!on) return;
       const dy = e.clientY - y0;
       if (!moved && Math.abs(dy) < 6) return;
-      if (!moved) { moved = true; con.classList.add('noanim'); Stage.el.classList.add('noanim'); if (!GM.open) { con.classList.add('up'); drawTab(true); } }
+      if (!moved) { moved = true; con.classList.add('noanim'); Stage.el.classList.add('noanim'); if (!GM.open) { con.classList.add('up'); Rider.fit(); drawTab(true); } }
       const y = clamp(base + dy, LAY.top, LAY.compact);
       con.style.transform = `translateY(${y}px)`; Stage.layout(LAY.H, y, 0, true);
     };
@@ -422,7 +433,7 @@ function endRun(g, seen) {
   if (RUN.kind === 'pre') { u.precise++; u.total++; } else if (paid()) u.total++; else u.free++;
   g.an = RUN.kind; g._w = g._art = null; if (g.an === 'pre') g.deep = deepOf(g.data);
   RUN = null;
-  if (!seen) { toast(`${oppName(g)}との対局の解析が終わりました`, ['開く', 'open', g.id]); if ($('#game').hidden) drawTabs(); return; }
+  if (!seen) { toast(`${oppName(g)}との対局の解析が終わりました`, ['開く', 'open', g.id], 'chat-cheer'); if ($('#game').hidden) drawTabs(); return; }
   drawCon(); relayout(); Stage.el.classList.remove('fast'); koma(1); show();
   setTimeout(() => { if (GM.g !== g || GM.quiz) return; const qs = questionsOf(g); if (qs.length) { sweep(qs.slice().sort((a, b) => b.loss - a.loss)[0].i); setTimeout(() => { if (GM.g === g && !GM.br) { GM.fresh = true; drawTop({ ...here(), w: wAt(GM.ply) }); } }, 1900); } }, 700);
 }

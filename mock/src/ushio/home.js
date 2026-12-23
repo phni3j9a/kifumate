@@ -15,7 +15,7 @@ function heroCard(g) {
     <button type="button" class="hop" data-a="open" data-v="${g.id}" aria-label="${esc(whoOf(g))}との対局を開く"></button>
     ${lettering(g, t)}
     <div class="hin"><small>${g.sample ? '見本の対局' : dLong(g.date)}</small><b>${esc(whoOf(g))}</b><span>${sub}</span></div>
-    ${run ? '' : g.an === 'none' ? `<button type="button" class="bt ink" data-a="hanalyze" data-v="${g.id}">解析する</button>` : qs.length ? `<button type="button" class="bt ink" data-a="quiz" data-v="${g.id}">ふりかえる<small>${qs.length}問</small></button>` : `<button type="button" class="bt ink" data-a="open" data-v="${g.id}">ひらく</button>`}
+    ${run ? '' : pic('face-float', 'pk')}${run ? '' : g.an === 'none' ? `<button type="button" class="bt ink" data-a="hanalyze" data-v="${g.id}">解析する</button>` : qs.length ? `<button type="button" class="bt ink" data-a="quiz" data-v="${g.id}">ふりかえる<small>${qs.length}問</small></button>` : `<button type="button" class="bt ink" data-a="open" data-v="${g.id}">ひらく</button>`}
   </article>`;
 }
 A.hanalyze = (id, el) => { openGame(id, { ply: 0, from: el.closest('[data-cover]') }); setTimeout(() => A.analyze(paid() ? 'pre' : 'std'), 620); };
@@ -32,7 +32,7 @@ function drawHome() {
   const top = `<header class="top"><b class="wm">kifumate</b><button type="button" class="rb" data-a="push" data-v="search" aria-label="検索">${ic('search')}</button><button type="button" class="rb" data-a="push" data-v="settings" aria-label="設定">${ic('gear')}</button></header>`;
   if (!all.length) {
     pg.classList.remove('pale');
-    pg.innerHTML = `${top}<div class="empty"><div class="em-art"><i class="sun"></i><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="far" d="M0 62C20 62 30 44 48 48S80 70 100 52V101H0Z"/><path class="near" d="M0 74C24 74 34 60 52 64S82 82 100 70V101H0Z"/></svg>${pic('sys-empty', 'emp')}</div><h1>最初の一局を迎えましょう</h1><p>KIF形式の棋譜を貼り付けると、対局の流れが一枚の絵になります。</p><button type="button" class="bt ink wide" data-a="push" data-v="import">棋譜を取り込む</button><button type="button" class="bt wide" data-a="sample">見本の対局を見る</button></div>`;
+    pg.innerHTML = `${top}<div class="empty">${seaArt(raft('sys-empty', 'body emp'))}<h1>最初の一局を迎えましょう</h1><p>KIF形式の棋譜を貼り付けると、対局の流れが一枚の絵になります。</p><button type="button" class="bt ink wide" data-a="push" data-v="import">棋譜を取り込む</button><button type="button" class="bt wide" data-a="sample">見本の対局を見る</button></div>`;
     return;
   }
   const list = all.filter((g) => hit(g, HM.f));

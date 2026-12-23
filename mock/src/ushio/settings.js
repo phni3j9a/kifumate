@@ -6,7 +6,7 @@ PAGES.settings = () => {
     <section class="use"><h3>今週の解析<small>月曜の午前0時にもどります</small></h3>${paid() ? lvl('精密解析', u.precise, u.preciseMax) + lvl('合計', u.total, u.totalMax) : lvl('ふつうの解析', u.free, u.freeMax)}
       ${mrow('push', 'star', paid() ? '有料プランを利用中' : '有料プランを見る', paid() ? '内容を確認する' : `精密解析・リアルタイム解析${UI.coach ? '・AIコーチ' : ''}`, 'plan')}</section>
     <h3>あなたのこと</h3>${mrow('push', 'info', '自分の対局者名', DB.names.map(esc).join('、') || '未登録', 'names')}${UI.coach ? mrow('push', 'bulb', '学習プロフィール', p.practice.join('・') || p.goal ? esc([p.practice.join('・'), p.goal].filter(Boolean).join(' / ')).slice(0, 42) : '練習中の戦法と目標', 'profile') : ''}
-    <h3>アプリ</h3>${mrow('sound', 'sound', '駒の音', UI.sound ? 'オン' : 'オフ')}${mrow('push', 'file', 'バックアップと復元', '機種変更のときはここから', 'backup')}${mrow('push', 'info', 'このアプリについて', '', 'about')}${mrow('onb', 'play', '使い方をもう一度見る')}
+    <h3>アプリ</h3>${mrow('sound', 'sound', '駒の音', UI.sound ? 'オン' : 'オフ')}${mrow('crew', 'boat', '波に乗るキャラクター', UI.crew ? 'オン' : 'オフ（つまみだけにします）')}${mrow('push', 'file', 'バックアップと復元', '機種変更のときはここから', 'backup')}${mrow('push', 'info', 'このアプリについて', '', 'about')}${mrow('onb', 'play', '使い方をもう一度見る')}
     <section class="mockbox"><h3>このモックの切り替え</h3>${seg('mplan', [['free', '無料'], ['paid', '有料']], DB.plan)}${seg('mstate', [['lived', '利用中'], ['first', '初回起動']], DB.first ? 'first' : 'lived')}${seg('mnet', [['on', '通信あり'], ['off', '通信なし']], DB.online ? 'on' : 'off')}${seg('med', [['inv', '招待版'], ['store', 'ストア版']], UI.coach ? 'inv' : 'store')}</section></div>`;
 };
 PAGES.names = () => `${pageHead('自分の対局者名')}<div class="spc"><p class="ld">棋譜の中のこの名前を、あなたとして数えます。いくつでも登録できます。</p><ul class="nlist">${DB.names.map((n) => `<li><b>${esc(n)}</b><button type="button" class="rb" data-a="namedel" data-v="${esc(n)}" aria-label="${esc(n)}を削除">${ic('close')}</button></li>`).join('')}</ul><form id="nf" class="inl"><input id="nin" class="in" type="text" placeholder="名前を追加" autocomplete="off" aria-label="追加する名前"><button type="submit" class="bt ink">追加</button></form></div>`;
@@ -34,6 +34,8 @@ PAGES.plan = () => `${pageHead('有料プラン')}<div class="spc dive">
     <div class="dv-b">${paid() ? '<b>利用中です</b><button type="button" class="bt" data-a="soon">ストアで管理する</button>' : '<b>月額780円<small>仮の価格です</small></b><button type="button" class="bt mint" data-a="buy">はじめる</button>'}</div></div>`;
 A.buy = () => { DB.plan = 'paid'; A.pop(); if (!$('#game').hidden) { drawCon(); setOpen(GM.open); show(); } deskSync(); toast('有料プランになりました（モックでは課金されません）'); };
 A.med = (v) => { UI.coach = v === 'inv'; if (!UI.coach && GM.tab === 'coach') GM.tab = 'read'; A.mplan(DB.plan); toast(UI.coach ? '招待版：AIコーチがあります' : 'ストア版：AIコーチはありません'); };
+/* the raft on the wave is for fun as much as for use: anyone who wants a plain knob can have one */
+A.crew = () => { UI.crew = !UI.crew; redraw(); if (GM.g && !$('#game').hidden && !GM.quiz) { drawCon(); relayout(true); show(true); } toast(UI.crew ? 'キャラクターが波に乗ります' : '波の上は、つまみだけにします'); };
 A.mplan = (v) => { DB.plan = v; redraw(); if (GM.g && !$('#game').hidden && !GM.quiz) { GM.rt = null; drawCon(); setOpen(GM.open); show(); } deskSync(); };
 A.mnet = (v) => { DB.online = v === 'on'; redraw(); deskSync(); toast(DB.online ? '通信がもどりました' : '通信を切りました。保存した対局は見られます'); };
 A.mstate = (v) => { popAll(); if (!$('#game').hidden) closeGame(); clearInterval(runT); RUN = null; if (v === 'first') { clearData(); Object.keys(DONE).forEach((k) => delete DONE[k]); UI.tab = 'home'; drawTabs(); push('onb'); } else { fill(); UI.tab = 'home'; drawTabs(); } deskSync(); };

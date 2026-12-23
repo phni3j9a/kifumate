@@ -112,6 +112,36 @@ for (const w of ['やねうら', '水匠', 'YaneuraOu', 'Suisho', 'NNUE', '将�
     await t.tap('[data-a=tab][data-v=stats]'); await t.wait(700); await t.look('empty-stats'); await t.tap('[data-a=tab][data-v=next]'); await t.look('empty-next');
     await t.tap('[data-a=tab][data-v=home]'); await t.tap('[data-a=sample]'); await t.wait(3000); t.ok((await t.text('#ra')).includes('49手目'), 'the sample game does not open');
   };
+  /* the raft on the wave: it is the handle, so it must never hide the figures or leave the screen */
+  const crew = async (t) => {
+    await t.tap('.hero .hop'); await t.wait(3200);
+    const over = () => t.p.evaluate(() => {
+      const R = (e) => e.getBoundingClientRect(), hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+      const f = R(document.querySelector('.rider .cf.on')), h = R(document.querySelector('.rider .hull')), ph = R(document.querySelector('#ph')), out = [];
+      const range = document.createRange(); range.selectNodeContents(document.querySelector('#pcn')); if (hit(f, { left: R(range).left, right: R(range).right, top: R(range).top, bottom: R(range).bottom - 6 })) out.push('win rate');
+      for (const s of ['.mv b', '.bar', '#rc']) { const e = document.querySelector(s), r = R(e); if (r.width && getComputedStyle(e).display !== 'none' && (hit(f, r) || hit(h, r))) out.push(s); }
+      if (h.left < ph.left - 4 || h.right > ph.right + 4) out.push('screen edge');
+      return out.join(', ');
+    });
+    for (const open of [false, true]) {
+      if (open) { await t.tap('[role=tab][data-v=read]'); await t.wait(700); }
+      const s = await t.p.locator('#scr').boundingBox();
+      for (const x of [.004, .3, .57, .75, .9, .998]) {
+        await t.p.mouse.click(s.x + s.width * x, s.y + s.height - 4); await t.wait(x === .004 ? 2100 : 1500);
+        const o = await over(); t.ok(!o, `the raft covers ${o} at ${x}${open ? ' with the panel open' : ''}`);
+      }
+      await t.look(open ? 'open' : 'closed');
+    }
+    /* hold and let go: a hop, not a move. Hold and pull: it follows */
+    const ply = () => t.p.evaluate(() => +document.querySelector('#scr').getAttribute('aria-valuenow')), at = async () => { const b = await t.p.locator('.rider .hull').boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    let [x, y] = await at(); const p0 = await ply();
+    await t.p.mouse.move(x, y); await t.p.mouse.down(); await t.p.mouse.up(); await t.wait(1100); t.ok((await ply()) === p0, 'tapping the raft changes the move');
+    [x, y] = await at(); await t.p.mouse.move(x, y); await t.p.mouse.down(); await t.p.mouse.move(x - 60, y, { steps: 6 }); await t.wait(120); await t.look('drag'); await t.p.mouse.up(); await t.wait(500);
+    t.ok((await ply()) < p0, 'pulling the raft does not move through the game');
+    await t.tap('[data-a=back]'); await t.wait(450); await t.tap('[data-a=back]'); await t.wait(400);
+    await t.tap('.top [data-v=settings]'); await t.wait(400); await t.tap('[data-a=crew]'); await t.tap('.sp [data-a=pop]'); await t.tap('.hero .hop'); await t.wait(3000);
+    t.ok(!(await t.p.locator('.rider').count()) && (await t.p.locator('.head i').count()) === 1, 'turning the crew off does not bring the plain knob back'); await t.look('off');
+  };
   /* the store edition: the word must be gone everywhere, and three tabs must still fill the bar */
   const store = async (t) => {
     const gone = async (n) => { await t.look(n); t.ok(!(await t.p.evaluate(() => [...document.querySelectorAll('#ph > :not(#toast)')].map((e) => e.innerText).join())).includes('コーチ'), `${n}: the store edition still names the coach`); };
@@ -123,7 +153,7 @@ for (const w of ['やねうら', '水匠', 'YaneuraOu', 'Suisho', 'NNUE', '将�
     await t.tap('[data-a=back]'); await t.wait(450); await t.tap('.hl-m'); await t.tap('[data-a=gdel]'); await gone('delete');
   };
   const sizes = (process.argv[4] || '393x852,360x640,430x932').split(',').map((s) => s.split('x').map(Number));
-  for (const z of sizes) await Promise.all([run('review', z, review), run('quiz', z, quiz), run('import', z, take), run('rest', z, rest), run('first', z, first), run('store', z, store)]);
+  for (const z of sizes) await Promise.all([run('review', z, review), run('quiz', z, quiz), run('import', z, take), run('rest', z, rest), run('first', z, first), run('store', z, store), run('crew', z, crew)]);
   await browser.close();
   console.log(bad.length ? [...new Set(bad)].join('\n') : 'ok: no errors, no failed steps, nothing cut off');
   process.exit(bad.length ? 1 : 0);
