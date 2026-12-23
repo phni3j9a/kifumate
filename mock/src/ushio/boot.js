@@ -23,4 +23,5 @@ document.fonts && document.fonts.ready.then(() => relayout(true));
   s.addEventListener('click', (e) => { if (s._sw && e.timeStamp - s._sw < 80) { e.stopPropagation(); e.preventDefault(); } }, true);
 }
 /* #run, #plan …: open the page at one of the states in the list */
-if (location.hash.length > 1) { const v = decodeURIComponent(location.hash.slice(1)); if (MAP.some(([, l]) => l.some((x) => x[1] === v))) A.jump2(v); }
+const hashGo = () => { const h = location.hash.slice(1), x = MAP.flatMap(([, l]) => l).find(([, v]) => v === h || hashOf(v) === h); if (x && x[1] !== A.jump2.v) A.jump2(x[1]); };
+addEventListener('hashchange', hashGo); hashGo();

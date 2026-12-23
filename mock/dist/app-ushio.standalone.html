@@ -2522,7 +2522,9 @@ A.gdel = () => {
 };
 A.kif = () => sheet('KIFを書き出す', `<pre class="kif" tabindex="0">${esc(kifOf(GM.g))}</pre><p class="nt">対局者名も入ります。渡す相手に気をつけてください。</p>`, '', `<div class="two"><button type="button" class="bt" data-a="kiffile">${ic('out')}ファイル</button><button type="button" class="bt ink" data-a="kifcopy">${ic('copy')}コピーする</button></div>`);
 A.kifcopy = () => { const t = $('.kif').textContent; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { A.closesheet(); toast('KIFをコピーしました'); }, () => toast('コピーできませんでした。文字を長押しして選んでください')); };
-A.kiffile = () => { save(`${GM.g.date}_${oppOf(GM.g)}.kif`, $('.kif').textContent); A.closesheet(); toast('KIFを書き出しました'); };
+A.kiffile = () => { if (FRAMED) { toast('このページの中では、ファイルを作れません。コピーは使えます'); return; } save(`${GM.g.date}_${oppOf(GM.g)}.kif`, $('.kif').textContent); A.closesheet(); toast('KIFを書き出しました'); };
+/* shown inside another page, this one may not hand over files: then it says so */
+const FRAMED = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
 /* hands the text over as a file; where the page may not do that, nothing else breaks */
 function save(name, text) { try { const a = document.createElement('a'), u = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); } catch (e) { /* not allowed here */ } }
 
@@ -3017,10 +3019,13 @@ function sampleKif(k) {
 }
 A.ims = (k) => { readKif(sampleKif(k)); koma(1); redraw(); const s = $('.sp-import .spc'); if (s) s.scrollTop = 0; };
 A.impaste = async () => {
-  let t = '';
-  try { t = await navigator.clipboard.readText(); } catch (e) { /* the page may not be allowed to look */ }
-  if (/^\s*\d+\s+\S+/m.test(t)) { readKif(t); koma(1); redraw(); } else { A.ims('new'); toast('クリップボードに棋譜がないので、見本の棋譜を入れました'); }
+  let t = '', shut = false;
+  try { t = await navigator.clipboard.readText(); } catch (e) { shut = true; /* the page may not be allowed to look */ }
+  if (/^\s*\d+\s+\S+/m.test(t)) { readKif(t); koma(1); redraw(); return; }
+  A.ims('new');
+  if (shut) toast('ここではクリップボードを読めないので、見本を入れました', ['自分で貼る', 'imown']); else toast('クリップボードに棋譜がないので、見本の棋譜を入れました');
 };
+A.imown = () => { untoast(); A.imclear(); const x = $('#imx'); if (x) x.focus(); };
 A.imclear = () => { readKif(''); redraw(); };
 A.imside = (v) => { IM.side = v; IM.why = 'hand'; IM.seen = true; koma(.6); redraw(); };
 A.imkind = (v) => { IM.kind = v; IM.seen = true; redraw(); };
@@ -3330,10 +3335,13 @@ function resetAll() {
   Object.assign(HM, { k: 'all', q: '', f: newF() }); SS.f = newF(); SS.dim = 'my'; NX.f = 'left'; NX.n = 10; Object.assign(BK, { st: 'idle', bad: null }); readKif('');
   UI.tab = 'home'; $$('.pg').forEach((p) => { p.scrollTop = 0; });
 }
+/* every state has an address of its own: #run, #im-new … ("settings" is taken by the page this one may be shown in) */
+const hashOf = (v) => (v === 'settings' ? 'prefs' : v.replace(':', '-'));
 const byKey = (k) => DB.games.find((g) => g.key === k) || DB.games[0];
 const NONE = 'tsugumi-1114';                      // the game that has not been analysed yet
 A.jump2 = async (v) => {
   resetAll();
+  A.jump2.v = v; try { history.replaceState(null, '', '#' + hashOf(v)); } catch (e) { /* not allowed here */ }
   const id = A.jump2.n = (A.jump2.n || 0) + 1, still = () => A.jump2.n === id, soon = (f, ms = 750) => setTimeout(() => { if (still()) { stopAuto(); f(); } }, RM.matches ? 60 : ms);
   const tab = (t) => { UI.tab = t; drawTabs(); }, game = (g, o) => { tab('home'); openGame((g || GAME1).id, o); }, none = byKey(NONE), big = questionsOf(GAME1).slice().sort((a, b) => b.loss - a.loss)[0];
   /* a game at one move, with something done to it once the board has arrived */
@@ -3415,7 +3423,8 @@ document.fonts && document.fonts.ready.then(() => relayout(true));
   s.addEventListener('click', (e) => { if (s._sw && e.timeStamp - s._sw < 80) { e.stopPropagation(); e.preventDefault(); } }, true);
 }
 /* #run, #plan …: open the page at one of the states in the list */
-if (location.hash.length > 1) { const v = decodeURIComponent(location.hash.slice(1)); if (MAP.some(([, l]) => l.some((x) => x[1] === v))) A.jump2(v); }
+const hashGo = () => { const h = location.hash.slice(1), x = MAP.flatMap(([, l]) => l).find(([, v]) => v === h || hashOf(v) === h); if (x && x[1] !== A.jump2.v) A.jump2(x[1]); };
+addEventListener('hashchange', hashGo); hashGo();
 
 }
 </script>

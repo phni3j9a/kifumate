@@ -26,10 +26,13 @@ function resetAll() {
   Object.assign(HM, { k: 'all', q: '', f: newF() }); SS.f = newF(); SS.dim = 'my'; NX.f = 'left'; NX.n = 10; Object.assign(BK, { st: 'idle', bad: null }); readKif('');
   UI.tab = 'home'; $$('.pg').forEach((p) => { p.scrollTop = 0; });
 }
+/* every state has an address of its own: #run, #im-new … ("settings" is taken by the page this one may be shown in) */
+const hashOf = (v) => (v === 'settings' ? 'prefs' : v.replace(':', '-'));
 const byKey = (k) => DB.games.find((g) => g.key === k) || DB.games[0];
 const NONE = 'tsugumi-1114';                      // the game that has not been analysed yet
 A.jump2 = async (v) => {
   resetAll();
+  A.jump2.v = v; try { history.replaceState(null, '', '#' + hashOf(v)); } catch (e) { /* not allowed here */ }
   const id = A.jump2.n = (A.jump2.n || 0) + 1, still = () => A.jump2.n === id, soon = (f, ms = 750) => setTimeout(() => { if (still()) { stopAuto(); f(); } }, RM.matches ? 60 : ms);
   const tab = (t) => { UI.tab = t; drawTabs(); }, game = (g, o) => { tab('home'); openGame((g || GAME1).id, o); }, none = byKey(NONE), big = questionsOf(GAME1).slice().sort((a, b) => b.loss - a.loss)[0];
   /* a game at one move, with something done to it once the board has arrived */

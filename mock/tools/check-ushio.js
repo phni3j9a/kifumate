@@ -280,7 +280,7 @@ part('search', { calm: true }, async (t) => {
 part('stats', {}, async (t) => {
   await t.jump('stats'); await t.wait(400); const mine = GAMES.filter((g) => g.me && g.an !== 'import'), n = (k) => mine.filter((g) => (g.w === 'd' || g.w === 'u' ? g.w : g.w === g.me ? 'w' : 'l') === k).length;
   t.is('won, lost, drawn, not known', (await t.texts('.tiles b')).join(), [n('w'), n('l'), n('d'), n('u')].join()); t.has('the rate leaves the last two out', await t.text('.sf.o .wr'), `${Math.round(n('w') / (n('w') + n('l')) * 100)}%`);
-  await t.tap('.tiles .w'); await t.wait(300); t.is('their list', await t.n_('.sp .rw'), n('w')); await t.p.evaluate(() => { document.querySelector('.sp .spc').scrollTop = 420; }); const y = await t.p.evaluate(() => document.querySelector('.sp .spc').scrollTop); await t.p.locator('.sp .rwb').nth(8).tap(); await t.until('the game opens', () => !document.querySelector('#game').hidden); await t.wait(600); await t.tap('.hl-b'); await t.wait(300); t.is('back at the same place of the list', await t.p.evaluate(() => Math.round(document.querySelector('.sp .spc').scrollTop)), Math.round(y)); await t.tap('.sp [data-a=pop]'); await t.gone('.sp');
+  await t.tap('.tiles .w'); await t.wait(300); t.is('their list', await t.n_('.sp .rw'), n('w')); await t.p.evaluate(() => { document.querySelector('.sp .spc').scrollTop = 420; addEventListener('click', () => { window.wasAt = document.querySelector('.sp .spc').scrollTop; }, { capture: true, once: true }); }); /* what counts is where the list was when it was tapped: the tool may move it before that */ await t.p.locator('.sp .rwb').nth(8).tap(); await t.until('the game opens', () => !document.querySelector('#game').hidden); await t.wait(600); await t.tap('.hl-b'); await t.wait(300); t.is('back at the same place of the list', await t.p.evaluate(() => Math.round(document.querySelector('.sp .spc').scrollTop)), await t.p.evaluate(() => Math.round(window.wasAt))); await t.tap('.sp [data-a=pop]'); await t.gone('.sp');
   for (const d of ['op', 'cs', 'my']) { await t.tap(`[data-a=sdim][data-v=${d}]`); t.ok(`by ${d}`, await t.n_('.vs [data-a=vsel]') > 2); }
   const v = await t.p.locator('.vs [data-a=vsel]').nth(1).innerText(), k = +v.match(/(\d+)局/)[1]; await t.tap('.vs [data-a=vsel]', 1); await t.wait(300); t.is('a bar leads to its games', await t.n_('.sp .rw'), k); await t.tap('.sp [data-a=pop]'); await t.gone('.sp');
   await t.tap('[data-a=sper][data-v="30"]'); await t.wait(200); const w = (await t.texts('.tiles b')).map(Number); t.is('the last 30 days', w[0] + w[1] + w[2] + w[3], mine.filter((g) => g.d >= '2026-10-17').length); await t.tap('.night .hs'); t.ok('one ball is one game', await t.seen('#shw .cov')); await t.tap('#shw .cvt'); await t.until('it opens', () => !document.querySelector('#game').hidden); await t.wait(500); await t.tap('.hl-b');
@@ -352,7 +352,9 @@ part('focus-ring', {}, async (t) => {
 
 /* ---------- every state, at three sizes: errors, cut-off words, small targets, names for the screen reader ---------- */
 const STATES = [...fs.readFileSync(path.join(__dirname, '../src/ushio/map.js'), 'utf8').matchAll(/\['[^']+', '([\w:]+)'\]/g)].map((m) => m[1]);
-function look() {
+function look(anyway) {
+  /* half-faded words would read as too pale: come back when everything has settled */
+  if (!anyway && document.getAnimations().some((a) => a.playState === 'running' && isFinite(a.effect.getComputedTiming().endTime))) return null;
   const ph = document.querySelector('#ph').getBoundingClientRect(), out = [], add = (k, e, x = '') => out.push(`${k} "${(e.getAttribute('aria-label') || e.innerText || e.className || e.tagName).toString().trim().replace(/\s+/g, ' ').slice(0, 26)}"${x}`);
   const roll = (e, y) => { for (let q = e.parentElement; q && q.id !== 'ph'; q = q.parentElement) { const c = getComputedStyle(q); if (/auto|scroll/.test(y ? c.overflowY : c.overflowX) && (y ? q.scrollHeight > q.clientHeight + 1 : q.scrollWidth > q.clientWidth + 1)) return q; } return null; };
   const layer = document.querySelector('#dlg:not([hidden])') || document.querySelector('#shw:not([hidden])') || document.querySelector('.sp:last-child') || (document.querySelector('#game').hidden ? document.querySelector('.pg:not([hidden])') : document.querySelector('#game'));
@@ -389,8 +391,8 @@ function look() {
 }
 for (const [w, h] of [PHONE, SMALL, LARGE]) for (let k = 0; k < 2; k++) part(`states-${w}-${k + 1}`, { size: [w, h], calm: true }, async (t) => {
   for (const v of STATES.filter((_, i) => i % 2 === k)) { await t.jump(v); await t.wait(/^(run|deep|pause|fail|first|wait)$/.test(v) ? 260 : 170);
-    await t.p.waitForFunction(() => !document.getAnimations().some((a) => a.playState === 'running' && isFinite(a.effect.getComputedTiming().endTime)), null, { timeout: 3000 }).catch(() => {}); /* half-faded words would read as too pale */
-    for (const x of await t.p.evaluate(look)) t.fail(`${v}: ${x}`); t.n++; }
+    let l = null; for (let i = 0; i < 40 && !l; i++) { l = await t.p.evaluate(look, i === 39); if (!l) await t.wait(75); }
+    for (const x of l) t.fail(`${v}: ${x}`); t.n++; }
 });
 
 /* ---------- lines of Japanese text in browsers that cannot break between phrases by themselves (Safari, Firefox) ---------- */
@@ -430,6 +432,17 @@ part('file', { calm: true }, async (t) => {
   const miss = await t.p.evaluate(async (l) => { const c = Object.assign(document.createElement('canvas'), { width: 32, height: 32 }), x = c.getContext('2d', { willReadFrequently: true }), draw = (font, s) => { x.clearRect(0, 0, 32, 32); x.font = font; x.fillText(s, 2, 26); return x.getImageData(0, 0, 32, 32).data.join(); }; const f2 = ['--u', '--d'].map((v) => getComputedStyle(document.documentElement).getPropertyValue(v).split(',')[0].trim()); await Promise.all(f2.map((f) => document.fonts.load(`24px ${f}`))); return f2.map((f) => { return [f, l.filter((s) => draw(`24px ${f}, monospace`, s) === draw('24px monospace', s)).join('')]; }); }, [...new Set(all.match(/[ぁ-ヿ一-鿿]/g))]);
   for (const [f, l] of miss) t.is(`every letter is in ${f}`, l, '');
   await t.p.goto(`file://${FILE}#stats`); await t.p.reload(); await t.wait(400); t.ok('a link can lead to a state', await t.seen('#pg-stats .tiles'));
+  await t.jump('im:cut'); t.is('and the address follows', await t.p.evaluate(() => location.hash), '#im-cut'); await t.p.evaluate(() => { location.hash = '#plan'; }); await t.shows('.sp', 'もっと深く読む');
+});
+/* the way it is shown as an artifact: inside a frame that may neither save files nor look at the clipboard */
+part('in-a-frame', { calm: true, quiet: /^Permissions policy violation/ }, async (t) => {
+  const html = fs.readFileSync(FILE, 'utf8');
+  await t.p.route('https://*.test/**', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: new URL(r.request().url()).hostname === 'inner.test' ? html : '<!doctype html><body style="margin:0"><iframe sandbox="allow-scripts allow-same-origin" allow="clipboard-write" src="https://inner.test/#kif" style="border:0;position:fixed;inset:0;width:100%;height:100%"></iframe>' }));
+  await t.p.goto('https://outer.test/'); const f = new Page(await (await t.p.waitForSelector('iframe')).contentFrame(), t.name);
+  await f.shows('#shw', 'KIFを書き出す'); await f.tap('[data-a=kiffile]'); await f.shows('#toast', 'ファイルを作れません'); f.ok('the text can still be copied', await f.seen('[data-a=kifcopy]'));
+  await f.jump('import'); await f.tap('[data-a=impaste]'); await f.shows('.sp', '読み取れました'); f.has('it says that this is a sample', await f.text('#toast'), '見本を入れました'); await f.tap('#toast [data-a=imown]');
+  f.is('and leads to the field', await f.p.evaluate(() => `${document.activeElement.id} ${document.activeElement.value.length}`), 'imx 0');
+  t.n += f.n;
 });
 
 (async () => {
@@ -441,7 +454,7 @@ part('file', { calm: true }, async (t) => {
     await c.grantPermissions(['clipboard-read', 'clipboard-write']);
     const g = await c.newPage(); if (p.init) await g.addInitScript(p.init); const t = new Page(g, p.name), s = Date.now(); g.setDefaultTimeout(5000);
     t.tap2 = async (x) => { await g.locator(x).first().click(); };
-    g.on('pageerror', (e) => t.fail(`error after ${t.at}: ${e.message.split('\n')[0]} ${((e.stack || '').split('\n')[1] || '').trim()}`)); g.on('console', (m) => { if (m.type() === 'error') t.fail(`console after ${t.at}: ${m.text()}`); });
+    g.on('pageerror', (e) => t.fail(`error after ${t.at}: ${e.message.split('\n')[0]} ${((e.stack || '').split('\n')[1] || '').trim()}`)); g.on('console', (m) => { if (m.type() === 'error' && !(p.quiet && p.quiet.test(m.text()))) t.fail(`console after ${t.at}: ${m.text()}`); });
     try { await g.goto('file://' + FILE); await g.waitForFunction(() => document.querySelector('#pg-home').children.length); await p.run(t); } catch (e) { t.fail(`stopped at ${t.at}: ${e.message.split('\n')[0]}`); }
     total += t.n; console.log(`${p.name.padEnd(16)} ${String(t.n).padStart(4)} checks ${((Date.now() - s) / 1000).toFixed(1)} s`); await c.close();
   };

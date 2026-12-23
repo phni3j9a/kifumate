@@ -77,10 +77,13 @@ function sampleKif(k) {
 }
 A.ims = (k) => { readKif(sampleKif(k)); koma(1); redraw(); const s = $('.sp-import .spc'); if (s) s.scrollTop = 0; };
 A.impaste = async () => {
-  let t = '';
-  try { t = await navigator.clipboard.readText(); } catch (e) { /* the page may not be allowed to look */ }
-  if (/^\s*\d+\s+\S+/m.test(t)) { readKif(t); koma(1); redraw(); } else { A.ims('new'); toast('クリップボードに棋譜がないので、見本の棋譜を入れました'); }
+  let t = '', shut = false;
+  try { t = await navigator.clipboard.readText(); } catch (e) { shut = true; /* the page may not be allowed to look */ }
+  if (/^\s*\d+\s+\S+/m.test(t)) { readKif(t); koma(1); redraw(); return; }
+  A.ims('new');
+  if (shut) toast('ここではクリップボードを読めないので、見本を入れました', ['自分で貼る', 'imown']); else toast('クリップボードに棋譜がないので、見本の棋譜を入れました');
 };
+A.imown = () => { untoast(); A.imclear(); const x = $('#imx'); if (x) x.focus(); };
 A.imclear = () => { readKif(''); redraw(); };
 A.imside = (v) => { IM.side = v; IM.why = 'hand'; IM.seen = true; koma(.6); redraw(); };
 A.imkind = (v) => { IM.kind = v; IM.seen = true; redraw(); };

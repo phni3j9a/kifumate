@@ -24,7 +24,9 @@ A.gdel = () => {
 };
 A.kif = () => sheet('KIFを書き出す', `<pre class="kif" tabindex="0">${esc(kifOf(GM.g))}</pre><p class="nt">対局者名も入ります。渡す相手に気をつけてください。</p>`, '', `<div class="two"><button type="button" class="bt" data-a="kiffile">${ic('out')}ファイル</button><button type="button" class="bt ink" data-a="kifcopy">${ic('copy')}コピーする</button></div>`);
 A.kifcopy = () => { const t = $('.kif').textContent; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { A.closesheet(); toast('KIFをコピーしました'); }, () => toast('コピーできませんでした。文字を長押しして選んでください')); };
-A.kiffile = () => { save(`${GM.g.date}_${oppOf(GM.g)}.kif`, $('.kif').textContent); A.closesheet(); toast('KIFを書き出しました'); };
+A.kiffile = () => { if (FRAMED) { toast('このページの中では、ファイルを作れません。コピーは使えます'); return; } save(`${GM.g.date}_${oppOf(GM.g)}.kif`, $('.kif').textContent); A.closesheet(); toast('KIFを書き出しました'); };
+/* shown inside another page, this one may not hand over files: then it says so */
+const FRAMED = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
 /* hands the text over as a file; where the page may not do that, nothing else breaks */
 function save(name, text) { try { const a = document.createElement('a'), u = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 2000); } catch (e) { /* not allowed here */ } }
 
