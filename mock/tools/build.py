@@ -9,6 +9,7 @@
       /*__GAME__*/null         … data/sample-game.json（1局目）
       /*__GAME2__*/null        … data/sample-game-2.json（2局目。使うページだけ）
       /*__IMAGES__*/{}         … assets/mascot/*.webp を「名前: data URI」の形で（使うページだけ）
+      /*__FONTS__*/            … assets/fonts/*.woff2 を @font-face として（使うページだけ）
 出力:
   dist/<name>.html             … 公開用（外枠なしの断片。公開時に <html> 等が付く）
   dist/<name>.standalone.html  … そのままブラウザで開ける単体ファイル
@@ -21,6 +22,8 @@ import re
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 DATA = {"/*__GAME__*/null": "sample-game.json", "/*__GAME2__*/null": "sample-game-2.json"}
+# 埋め込む書体: ファイル名 → (CSSでの名前, 太さ)。サブセットは make_fonts.py で作る
+FONTS = {"display": ("K Display", 800), "ui-400": ("K UI", 400), "ui-700": ("K UI", 700), "koma": ("K Koma", 400)}
 INCLUDE = re.compile(r"/\*#include ([\w./-]+)\*/")
 SHELL_HEAD = (
     '<!doctype html>\n<html lang="ja">\n<head>\n<meta charset="utf-8">\n'
@@ -46,6 +49,14 @@ def images() -> str:
     return json.dumps(out, separators=(",", ":"))
 
 
+def fonts() -> str:
+    out = []
+    for name, (family, weight) in FONTS.items():
+        b64 = base64.b64encode((ROOT / "assets" / "fonts" / f"{name}.woff2").read_bytes()).decode("ascii")
+        out.append(f"@font-face{{font-family:'{family}';font-weight:{weight};src:url(data:font/woff2;base64,{b64}) format('woff2')}}")
+    return "\n".join(out)
+
+
 def expand(text: str) -> str:
     # 部品の中の include も展開する
     return INCLUDE.sub(lambda m: expand((SRC / m.group(1)).read_text(encoding="utf-8")), text)
@@ -63,6 +74,8 @@ def main() -> None:
                 out = out.replace(mark, blob(name))
         if "/*__IMAGES__*/{}" in out:
             out = out.replace("/*__IMAGES__*/{}", images())
+        if "/*__FONTS__*/" in out:
+            out = out.replace("/*__FONTS__*/", fonts())
         (dist / src.name).write_text(out, encoding="utf-8")
         (dist / (src.stem + ".standalone.html")).write_text(SHELL_HEAD + out + SHELL_TAIL, encoding="utf-8")
         print(f"built {src.name}: {len(out) / 1024:.0f} KB")
