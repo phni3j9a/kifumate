@@ -1,0 +1,82 @@
+<title>kifumate 空模様モック</title>
+<meta name="claude:search" content="将棋の棋譜を振り返るスマホアプリ kifumate のデザインモック（空模様案）。形勢を空の色で見せ、棋譜の一覧・対局の再生・自分の悪手の指し直し・解析・AIコーチ・戦績・設定を実際に操作できる。金色の昼と藍色の夜の空、木の将棋盤、ミーアキャットのマスコット。Shogi game review app mockup, interactive UI prototype.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LINE+Seed+JP:wght@400;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yuji+Syuku&display=swap">
+<style>
+/*#include sora/sora.css*/
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.4"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke-width="2.6"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 6v12M15.5 6v12" stroke-width="3.4"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 4l2.4 5.1 5.6.7-4.1 3.8 1.1 5.5L12 16.4 7 19.1l1.1-5.5L4 9.8l5.6-.7z"/></symbol>
+  <symbol id="i-starf" viewBox="0 0 24 24"><path d="M12 4l2.4 5.1 5.6.7-4.1 3.8 1.1 5.5L12 16.4 7 19.1l1.1-5.5L4 9.8l5.6-.7z" fill="currentColor"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M5 5h14v5H5zM5 14h14v5H5z"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M5 19V9M12 19V5M19 19v-7" stroke-width="2.8"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7.5h9M18.5 7.5H20M4 16.5h1.5M11 16.5h9"/><circle cx="15.8" cy="7.5" r="2.6"/><circle cx="8.2" cy="16.5" r="2.6"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1-4 4-5.6 7.5-5.6s6.5 1.6 7.5 5.6"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M6 21V4M6 5h11.5l-2.5 4 2.5 4H6"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M4 5h16v4.5H4zM5.5 9.5V19h13V9.5M10 13h4"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8h.01"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M5 10v4h3l4 3.5v-11L8 10zM15.5 9.5a4 4 0 010 5M18 7a7.5 7.5 0 010 10"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><path d="M6 11h12v8.5H6zM8.5 11V8.5a3.5 3.5 0 017 0V11"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3L6 13.5h5L10.5 21 18 10.5h-5z"/></symbol>
+  <symbol id="i-turn" viewBox="0 0 24 24"><path d="M5 10a7.5 7.5 0 0113.5-2.5M19 14a7.5 7.5 0 01-13.5 2.5M18.8 3.5v4.3h-4.3M5.2 20.5v-4.3h4.3"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4M8 7.5L12 3.7l4 3.8M6 12v7.5h12V12"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" stroke-width="2.8"/></symbol>
+</defs></svg>
+<div class="stage">
+  <aside class="side">
+    <h1>kifumate<br>空模様</h1>
+    <p>形勢が、そのまま空になります。あなたが有利なら日がのぼり、不利なら夜になる。盤の下の日をつまんで、左右に動かしてみてください。</p>
+    <nav aria-label="画面を開く"><button type="button" data-j="game">対局の振り返り</button><button type="button" data-j="retry">指し直し</button><button type="button" data-j="run">解析して霞が晴れる</button><button type="button" data-j="list">棋譜の一覧</button><button type="button" data-j="import">棋譜の取り込み</button><button type="button" data-j="turns">勝負所の一覧</button><button type="button" data-j="ai">AIコーチ</button><button type="button" data-j="stats">戦績</button><button type="button" data-j="set">設定</button><button type="button" data-j="onb">はじめの紹介</button><button type="button" data-j="empty">棋譜がないとき</button></nav>
+    <div class="ctl"><button type="button" data-ctl="paid">有料プラン</button><button type="button" data-ctl="free">無料プラン</button><button type="button" data-ctl="snd">駒音</button></div>
+    <p class="mini">対局者名・戦績・評価値は、見本用の架空のものです。</p>
+  </aside>
+  <main class="phone" id="scr" data-view="root">
+    <div class="sky" data-air-vars aria-hidden="true"><div id="stars"></div><div id="mist"></div><div class="glow"></div><div id="obsun"><b class="orb sun"></b><b class="orb moon"></b></div></div>
+
+    <section class="v" id="vroot"><div class="tab" id="tab"></div>
+      <nav class="tb" aria-label="メニュー"><div><button type="button" data-a="tab" data-v="list"><svg class="ic"><use href="#i-list"/></svg>棋譜</button><button type="button" data-a="tab" data-v="stats"><svg class="ic"><use href="#i-chart"/></svg>戦績</button><button type="button" data-a="tab" data-v="set"><svg class="ic"><use href="#i-gear"/></svg>設定</button></div><button type="button" class="add" data-a="import" aria-label="棋譜を取り込む"><svg class="ic"><use href="#i-plus"/></svg></button></nav></section>
+
+    <section class="v" id="vgame" hidden>
+      <header id="gtop"><button type="button" class="rb" data-a="back" aria-label="戻る"><svg class="ic"><use href="#i-back"/></svg></button>
+        <div id="rate"><div class="rl"><span><i id="yl">あなた</i><b id="yp">51</b></span><em id="vd">互角</em><span><b id="op">49</b><i id="ol">相手</i></span></div><div class="rbr"><i></i></div></div>
+        <button type="button" class="rb" data-a="sheet" data-v="menu" aria-label="この対局のメニュー"><svg class="ic"><use href="#i-more"/></svg></button></header>
+      <div class="nr" id="oppr"><span class="pn" id="oppn"></span><span class="tn">手番</span><button type="button" class="pl2" id="deepb" data-a="deep"><svg class="ic"><use href="#i-bolt"/></svg>深く読む</button></div>
+      <div id="bwrap"><div class="board" id="board" role="img"></div></div>
+      <div class="nr me" id="your"><button type="button" class="pl2" id="tpb" data-a="sheet" data-v="turns"><svg class="ic"><use href="#i-flag"/></svg>勝負所<b id="tpn"></b></button><button type="button" class="pl2 rd" id="brk" data-a="leave" hidden>本譜に戻る</button><button type="button" class="pl2 ai" data-a="coach"><img id="aiav" alt="">AIに聞く</button><span class="tn">手番</span><span class="pn" id="youn"></span></div>
+      <div id="low"><div class="mvl"><button type="button" class="mvb" data-a="sheet" data-v="moves"><small><span id="mvn"></span><span id="mvk"></span></small><strong id="mvj"></strong></button><button type="button" class="nb" id="bprev" data-a="prev" aria-label="1手戻る"><svg class="ic"><use href="#i-back"/></svg></button><button type="button" class="nb" id="bnext" data-a="next" aria-label="1手進む"><svg class="ic"><use href="#i-chev"/></svg></button></div>
+        <div id="cards"></div></div>
+      <div id="rty" hidden><div class="rth"><div id="pips"></div><button type="button" class="pl2" data-a="rtclose">やめる</button></div><div id="rtb"></div></div>
+      <div id="evr"><button type="button" class="pl2" id="bplay" data-a="play"><svg class="ic"><use href="#i-play"/></svg>再生</button><span id="evt"></span></div>
+      <div id="rdg" data-air-vars role="slider" tabindex="0" aria-label="手数" aria-valuemin="0" aria-valuemax="85" aria-valuenow="0"></div>
+    </section>
+
+    <section class="v" id="vimp" hidden><header class="ph"><button type="button" class="rb" data-a="impback" aria-label="閉じる"><svg class="ic"><use href="#i-close"/></svg></button></header><div id="impc"></div></section>
+    <section class="v" id="vonb" data-air-vars hidden><div id="obs"></div><footer><div id="obd"></div><button type="button" class="bt sun wide" id="obn" data-a="obnext">つぎへ</button><button type="button" class="tx-b" data-a="obskip">スキップ</button></footer></section>
+
+    <section id="coach" hidden aria-label="AIコーチ"><header><b>AIコーチ</b><button type="button" class="rb" id="cofull" data-a="cofull"></button><button type="button" class="rb" data-a="coclose" aria-label="閉じる"><svg class="ic"><use href="#i-close"/></svg></button></header><div id="coc"></div><div id="coi" aria-label="質問の候補" hidden></div></section>
+    <section id="sheet" hidden><button type="button" class="scrim" data-a="closesheet" aria-label="閉じる"></button><div id="shb" role="dialog" aria-modal="true" aria-labelledby="sht"><header><h2 id="sht"></h2><button type="button" class="rb" data-a="closesheet" aria-label="閉じる"><svg class="ic"><use href="#i-close"/></svg></button></header><div id="shc"></div></div></section>
+    <div id="toast" role="status" hidden></div>
+  </main>
+</div>
+<script>window.KIFU=/*__GAME__*/null;window.KIFU2=/*__GAME2__*/null;</script>
+<script>
+/*#include app/shogi.js*/
+/*#include app/data.js*/
+/*#include sora/sky.js*/
+/*#include sora/board.js*/
+/*#include sora/game.js*/
+/*#include sora/screens.js*/
+document.getElementById('aiav').src = IMG['chat-default'] || '';
+/*#include sora/boot.js*/
+</script>
