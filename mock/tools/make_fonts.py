@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """潮案（src/app-ushio.html）で使う書体を、モックに出てくる文字だけに絞って assets/fonts に書き出す。
 
-  npm i --ignore-scripts @expo-google-fonts/kaisei-tokumin @expo-google-fonts/line-seed-jp @expo-google-fonts/yuji-boku
+  npm i --ignore-scripts @expo-google-fonts/mochiy-pop-one @expo-google-fonts/m-plus-rounded-1c
   pip install fonttools brotli
   python3 mock/tools/make_fonts.py <上の npm を実行したフォルダ>
 
@@ -18,10 +18,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 OUT = ROOT / "assets" / "fonts"
 # 出力名: (パッケージ, ファイル, 駒の字だけに絞るか)
 USE = {
-    "display": ("kaisei-tokumin", "800ExtraBold/KaiseiTokumin_800ExtraBold.ttf", False),
-    "ui-400": ("line-seed-jp", "400Regular/LINESeedJP_400Regular.ttf", False),
-    "ui-700": ("line-seed-jp", "700Bold/LINESeedJP_700Bold.ttf", False),
-    "koma": ("yuji-boku", "400Regular/YujiBoku_400Regular.ttf", True),
+    "display": ("mochiy-pop-one", "400Regular/MochiyPopOne_400Regular.ttf", False),
+    "ui-400": ("m-plus-rounded-1c", "500Medium/MPLUSRounded1c_500Medium.ttf", False),
+    "ui-700": ("m-plus-rounded-1c", "800ExtraBold/MPLUSRounded1c_800ExtraBold.ttf", False),
+    "koma": ("m-plus-rounded-1c", "900Black/MPLUSRounded1c_900Black.ttf", True),
 }
 KOMA = "王玉飛角金銀桂香歩と竜馬龍全圭杏成先手後"
 

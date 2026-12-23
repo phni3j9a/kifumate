@@ -1,6 +1,6 @@
 /* ---------- the stage: the board standing in the tide ----------
-   Two full-size fields carry the same grid, names and buttons, one in the opponent's blue and one in
-   the user's orange. The orange one is clipped along the waterline, so everything drawn on it changes
+   Two full-size fields carry the same grid, one in the opponent's blue and one in the user's yellow;
+   names and buttons stand in front of both. The yellow one is clipped along the waterline, so everything drawn on it changes
    colour exactly where the water reaches. The waterline is the win rate. */
 const U = { x: 12, y: 52, cw: 40, ch: 43.5, w: 384, h: 488 };
 const HAND = 'RBGSNLP';
@@ -61,10 +61,10 @@ const Stage = {
     const dots = [[3, 3], [6, 3], [3, 6], [6, 6]].map(([a, b]) => `<circle cx="${U.x + a * U.cw}" cy="${U.y + b * U.ch}" r="2.600"/>`).join('');
     const field = (c) => `<div class="fld ${c}">
       <svg class="gauge"></svg>
-      <div class="ug"><svg class="grid" viewBox="0 0 ${U.w} ${U.h}"><path d="${lines}"/><rect x="${U.x}" y="${U.y}" width="${U.cw * 9}" height="${U.ch * 9}"/>${dots}<g class="co"></g></svg>
-        <div class="nm no" data-nm="o"></div><div class="nm ny" data-nm="y"></div></div>
-      <div class="hd"><span class="hb">${ic('back')}</span><span class="ht" data-nm="t"></span><span class="hb">${ic('more')}</span></div></div>`;
-    $('#stage').innerHTML = `${field('opp')}<div class="fld mid"></div>${field('own')}<svg class="foam"><path/></svg>
+      <div class="ug"><svg class="grid" viewBox="0 0 ${U.w} ${U.h}"><rect x="${U.x}" y="${U.y}" width="${U.cw * 9}" height="${U.ch * 9}" rx="9"/><path d="${lines}"/>${dots}<g class="co"></g></svg></div></div>`;
+    $('#stage').innerHTML = `${field('opp')}<div class="fld mid"></div>${field('own')}<svg class="foam"><path/><path/></svg>
+      <div class="ug"><div class="nm no" data-nm="o"></div><div class="nm ny" data-nm="y"></div></div>
+      <div class="hd"><span class="hb">${ic('back')}</span><span class="ht" data-nm="t"></span><span class="hb">${ic('more')}</span></div>
       <div class="ug" id="ugp"><div class="hls"></div><div class="pcs"></div><svg class="arr" viewBox="0 0 ${U.w} ${U.h}"></svg><div class="dots"></div><div class="pro" hidden></div></div>
       <button type="button" class="hit hl-b" data-a="back" aria-label="戻る"></button><button type="button" class="hit hl-m" data-a="gmenu" aria-label="メニュー"></button>`;
     this.el = $('#stage');
@@ -78,7 +78,7 @@ const Stage = {
     for (const s of ['s', 'g']) for (const k of HAND) { const c = document.createElement('i'); c.className = 'cnt'; c.dataset.k = s + k; box.append(c); }
     $('#ugp').addEventListener('click', (e) => this.tap(e));
   },
-  both(k, html) { for (const n of $$(`[data-nm="${k}"]`, this.el)) if (n._h !== html) { n._h = html; n.innerHTML = html; } },
+  say(k, html) { for (const n of $$(`[data-nm="${k}"]`, this.el)) if (n._h !== html) { n._h = html; n.innerHTML = html; } },
   xy(f, r) { const b = this.bottom === 's'; return [U.x + (b ? 9 - f : f - 1) * U.cw, U.y + (b ? r - 1 : 9 - r) * U.ch]; },
   /* where each piece in hand sits: the user's at the lower right, the opponent's at the upper left */
   slots(st) {
@@ -132,12 +132,11 @@ const Stage = {
   wOf(y) { return y <= this.y50 ? 50 + (this.y50 - y) / (this.y50 + 26) * 50 : 50 - (y - this.y50) / (this.H - this.y50 + 26) * 50; },
   paint(l, a, t) {
     const W = this.W, H = this.H + 40;
-    PH.classList.toggle('hi', l < 30);
     $('.fld.own', this.el).style.clipPath = `path('${wavePath(W, H, l, a, t)}')`;
     const mid = $('.fld.mid', this.el);
     mid.style.clipPath = `path('${wavePath(W, H, l - a * .7, a * 1.25, t * .8, 1.9)}')`;
-    const f = $('.foam path', this.el);
-    f.setAttribute('d', wavePath(W, H, l, a, t, 0, false));
+    const d = wavePath(W, H, l, a, t, 0, false);
+    for (const f of $$('.foam path', this.el)) f.setAttribute('d', d);
     /* the figure in the panel rolls with the water */
     const n = $('#pcn');
     if (n) n.firstChild.data = clamp(Math.round(l === this.tide?.to ? this.w : this.wOf(l)), 0, 100);

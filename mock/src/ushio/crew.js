@@ -33,9 +33,9 @@ const Rider = {
     const el = this.el;
     if (!el || !el.isConnected) return;
     const box = el.parentElement, W = box.clientWidth, H = box.clientHeight, half = parseFloat(getComputedStyle(el).getPropertyValue('--rz')) * .6, first = this.x < 0;
-    this.tx = clamp(at / GM.N * W, half, W - half + 1); this.ty = artY(c.w == null ? 50 : c.w) / 100 * H;
+    this.tx = clamp(at / GM.N * W, half, W - half + 1); this.ty = gy(c.w == null ? 50 : c.w) / 100 * H;
     let s = 0;
-    if (c.w != null && !c.br) { const v = (i) => wAt(clamp(i, 0, GM.N)); s = (isRun(GM.g) ? 0 : (v(at - 2) - v(at + 2)) * .74 / 100 * H) / (4 / GM.N * W); }
+    if (c.w != null && !c.br) { const v = (i) => wAt(clamp(i, 0, GM.N)); s = (isRun(GM.g) ? 0 : (v(at - 2) - v(at + 2)) * .92 / 100 * H) / (4 / GM.N * W); }
     this.ta = clamp(Math.atan(s) * 40, -13, 13);
     const fast = Stage.el.classList.contains('fast'), was = this.w; this.w = c.w == null ? 50 : c.w;
     clearTimeout(this.ft);
@@ -81,4 +81,5 @@ function float(el, W, l, a, t, x, ph = 0) {
 /* still water at the foot of a quiet page */
 const shore = (face) => `<div class="shore" aria-hidden="true"><svg viewBox="0 0 393 60" preserveAspectRatio="none"><path class="far" d="M0 24C50 6 96 6 150 20S260 40 310 22 370 8 393 14V61H0Z"/></svg>${raft(face, 'body')}<svg viewBox="0 0 393 60" preserveAspectRatio="none"><path class="near" d="M0 34C60 46 110 46 170 34S290 20 393 38V61H0Z"/></svg></div>`;
 /* a sea with nothing recorded on it yet */
-const seaArt = (r) => `<div class="em-art"><i class="sun"></i><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="far" d="M0 62C20 62 30 44 48 48S80 70 100 52V101H0Z"/><path class="near" d="M0 74C24 74 34 60 52 64S82 82 100 70V101H0Z"/></svg>${r}</div>`;
+const sea = (a, b, r) => `<div class="em-art"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="far" d="${a}L103 104L-3 104Z"/><path class="near" d="${b}L103 104L-3 104Z"/></svg>${r}</div>`;
+const seaArt = (r) => sea('M-3 60C18 60 30 44 48 48S80 68 103 50', 'M-3 74C24 74 34 60 52 64S82 82 103 70', r);

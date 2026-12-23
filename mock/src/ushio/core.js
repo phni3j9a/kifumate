@@ -117,9 +117,18 @@ const dObj = (s) => { const [y, m, d] = s.split('-').map(Number); return new Dat
 const dShort = (s) => { const d = dObj(s); return `${d.getMonth() + 1}/${d.getDate()}`; };
 const dLong = (s) => { const d = dObj(s); return `${d.getMonth() + 1}月${d.getDate()}日（${WD[d.getDay()]}）`; };
 const seg = (act, list, cur) => `<div class="seg" role="group">${list.map(([v, t]) => `<button type="button" data-a="${act}" data-v="${v}" aria-pressed="${v === cur}">${t}</button>`).join('')}</div>`;
-/* one kanji per kind of mark: no legend needed */
-const MK = { '悪手': ['悪', 'bad'], '疑問手': ['疑', 'dub'], '好手': ['好', 'good'], '詰み逃し': ['詰', 'mate'] };
-const stamp = (m, c = '') => (m ? `<i class="stp ${MK[m][1]} ${c}" title="${m}">${MK[m][0]}</i>` : '');
+/* × bad, △ dubious, ◎ good, ! a missed mate: told apart by shape as well as by colour */
+const MK = { '悪手': ['bad', '<path d="M8 8l8 8M16 8l-8 8"/>'], '疑問手': ['dub', '<path d="M12 7.500l5 8.800H7z"/>'], '好手': ['good', '<circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.100"/>'], '詰み逃し': ['mate', '<path d="M12 6.500v6.800M12 17.200v.1"/>'] };
+const stamp = (m, c = '') => (m ? `<i class="stp ${MK[m][0]} ${c}" role="img" aria-label="${m}"><svg viewBox="0 0 24 24">${MK[m][1]}</svg></i>` : '');
+const tag = (m) => (m ? `<em class="tg ${MK[m][0]}">${stamp(m)}${m}</em>` : '');
+/* paper bits for a right answer */
+function confetti(el, n = 26) {
+  if (RM.matches || !el) return;
+  const s = document.createElement('div'), r = (k) => (Math.random() - .5) * k;
+  s.className = 'cft';
+  s.innerHTML = Array.from({ length: n }, () => `<i style="left:${(50 + r(30)).toFixed(0)}%;--x:${r(420).toFixed(0)}px;--y:${(-225 + r(210)).toFixed(0)}px;--r:${r(900).toFixed(0)}deg;--w8:${(Math.random() * .12).toFixed(2)}s"></i>`).join('');
+  el.append(s); setTimeout(() => s.remove(), 1700);
+}
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-a]');

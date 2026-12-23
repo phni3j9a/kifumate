@@ -60,7 +60,7 @@ function morph(from) {
   c.className += ' fly';
   PH.append(c); $('#scr').style.visibility = 'hidden';
   const k = (r) => ({ left: r.left - b.left + 'px', top: r.top - b.top + 'px', width: r.width + 'px', height: r.height + 'px' });
-  c.animate([k(a), k(z)], { duration: 520, easing: 'cubic-bezier(.3,.9,.25,1)', fill: 'forwards' }).onfinish = () => { c.remove(); $('#scr').style.visibility = ''; };
+  c.animate([k(a), k(z)], { duration: 520, easing: 'cubic-bezier(.3,.9,.25,1)', fill: 'forwards' }).onfinish = () => { $('#scr').style.visibility = ''; c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: 'forwards' }).onfinish = () => c.remove(); };
 }
 function closeGame() {
   stopAuto(); clearTimeout(arrowT);
@@ -74,7 +74,7 @@ function names() {
   const g = GM.g, y = GM.self === 's' ? g.sente : g.gote, o = GM.self === 's' ? g.gote : g.sente, yt = GM.self === 's' ? '☗' : '☖', ot = GM.self === 's' ? '☖' : '☗';
   const top = Stage.bottom === GM.self ? [o, ot, GM.own ? '相手' : ''] : [y, yt, GM.own ? 'あなた' : ''], bot = Stage.bottom === GM.self ? [y, yt, GM.own ? 'あなた' : ''] : [o, ot, GM.own ? '相手' : ''];
   const f = ([n, t, w]) => `<b>${esc(n)}</b><span>${t}${w}</span><em>手番</em>`;
-  Stage.both('o', f(top)); Stage.both('y', f(bot));
+  Stage.say('o', f(top)); Stage.say('y', f(bot));
 }
 
 /* ---------- what is on the board right now ---------- */
@@ -93,7 +93,7 @@ function show(still) {
   Stage.level(w, still);
   Stage.el.classList.toggle('turn-y', c.side === Stage.bottom);
   Stage.el.classList.toggle('ended', !c.br && c.i === GM.N);
-  Stage.both('t', c.w == null ? (c.br ? '分岐' : '未解析') : !c.br && c.i === GM.N ? (g.win === 'd' ? '引き分け' : `${nameOf(g.win)}の勝ち`) : lead(w));
+  Stage.say('t', c.w == null ? (c.br ? '分岐' : '未解析') : !c.br && c.i === GM.N ? (g.win === 'd' ? '引き分け' : `${nameOf(g.win)}の勝ち`) : lead(w));
   if (!c.br && known(g)) Stage.badge(markOf(c.i));
   clearTimeout(arrowT);
   if (!GM.auto && !Stage.pick) arrowT = setTimeout(() => { const a = nextBest(); if (a && !GM.auto) Stage.arrow(a.usi, here().side, true); }, 420);
@@ -203,22 +203,14 @@ function drawCon() {
   Rider.mount(UI.crew ? $('.rider') : null);
   bindScrub(); bindGrab(); bindHold();
 }
-/* the strip: the cover picture again, with the user's own turning points standing on it */
+/* the strip: the cover's graph again, with the user's own mistakes pinned to the line */
 function stripArt(g) {
-  if (g.an === 'none' && !isRun(g)) return `${art(g)}<span class="nowave">解析すると、ここに形勢の波が現れます</span>${helm()}`;
-  const N = GM.N, x = (i) => (i / N * 100).toFixed(2);
-  const run = isRun(g);
-  let h = run ? art({ ...g, an: 'std', _w: null, _art: null }, 'running') : art(g), lastX = -99;
-  if (!run) {
-    const px = PH.clientWidth / N;
-    for (let i = 1; i <= N; i++) {
-      const m = markOf(i);
-      if (!m) continue;
-      const mine = moverSide(i) === GM.self && GM.own, y = artY(Math.max(wAt(i), wAt(i - 1)));
-      if (mine && m !== '好手' && i * px - lastX > 17) { h += `<span class="mk" data-i="${i}" style="left:${x(i)}%;top:${clamp(y - 13, 11, 80)}%">${stamp(m)}</span>`; lastX = i * px; } else h += `<span class="mk dot ${MK[m][1]}" style="left:${x(i)}%"></span>`;
-    }
-  }
-  return h + helm();
+  if (g.an === 'none' && !isRun(g)) return `${art(g)}<span class="nowave">解析すると、ここに形勢のグラフが出ます</span>${helm()}`;
+  const run = isRun(g), N = GM.N, W = PH.clientWidth;
+  /* move numbers every 20 moves, kept clear of the two names at the left edge */
+  let ticks = '';
+  for (let i = 20; i < N - 3; i += 20) if (i / N * W > 88) ticks += `<span class="tk" style="left:${(i / N * 100).toFixed(2)}%">${i}</span>`;
+  return `${run ? art({ ...g, an: 'std', _w: null, _art: null }, 'running') : art(g)}<span class="ax t">${youN()}が優勢</span><span class="ax b">${oppN()}が優勢</span>${ticks}${run || !GM.own ? '' : pins(g, 'strip', 17, W)}${helm()}`;
 }
 /* the handle: a raft on the wave, or a plain knob when the user has turned the crew off */
 const helm = () => (UI.crew ? `<div class="head line"></div>${raft(FACES, 'rider')}` : '<div class="head"><i></i></div>');
@@ -227,17 +219,19 @@ function drawTop(c) {
   const g = GM.g, N = GM.N, ra = $('#ra');
   if (!ra || GM.quiz) return;
   const i = c.br ? GM.br.base : c.i, m = !c.br && known(g) ? markOf(i) : null;
-  const cap = c.br ? `分岐 ${GM.br.at}手目` : i ? `${i}手目・${nameOf(c.by)}` : '開始局面', was = !c.br && known(g) && i && m ? pct(wAt(i - 1)) : null;
-  ra.innerHTML = `<div class="mv"><small>${cap}</small><b>${c.ja ? mv(c.ja) : '初手から'}${stamp(m)}</b></div>
-    <div class="pc-n" aria-label="${youN()}の勝率">${c.w == null ? '<b class="na">–</b>' : `<small>${was != null && was !== pct(c.w) ? `${was}% から` : `${youN()}の勝率`}</small><b id="pcn">${pct(c.w)}<i>%</i></b>`}</div>`;
+  const cap = c.br ? `分岐 ${GM.br.at}手目` : i ? `${i}手目・${nameOf(c.by)}` : '開始局面', ev = c.w == null ? '' : !c.br && i === N ? '終局' : c.cp == null ? '' : `評価値 ${cpText(c.cp)}`, was = !c.br && known(g) && i && m ? pct(wAt(i - 1)) : null;
+  ra.innerHTML = `<div class="mv"><small>${cap}${tag(m)}</small><b>${c.ja ? mv(c.ja) : '初手から'}</b></div>
+    <div class="pc-n" aria-label="${youN()}の勝率">${c.w == null ? '<b class="na">–</b>' : `<small>${ev}</small><b id="pcn"${was != null && was !== pct(c.w) ? ` data-was="${was}"` : ''}>${pct(c.w)}<i>%</i></b>`}</div>`;
   ra.classList.toggle('br', c.br === true);
   const sc = $('#scr');
   sc.setAttribute('aria-valuenow', GM.ply); sc.setAttribute('aria-valuetext', `${GM.ply}手目 ${c.w == null ? '' : `勝率${pct(c.w)}%`}`);
   const hd = $('.head', sc);
   hd.style.left = `clamp(10px, ${(c.br ? GM.br.base : i) / N * 100}%, calc(100% - 10px))`;
-  if (hd.firstChild) hd.firstChild.style.top = artY(c.w == null ? 50 : c.w) + '%'; else hd.style.top = artY(c.w == null ? 50 : c.w) + '%';
+  /* with the raft on, the line hangs from it down to the move numbers; the plain knob slides on a full-height line */
+  if (hd.firstChild) hd.firstChild.style.top = gy(c.w == null ? 50 : c.w) + '%'; else hd.style.top = gy(c.w == null ? 50 : c.w) + '%';
   topNow = c; Rider.to(c, c.br ? GM.br.base : i);
-  $$('.mk[data-i]', sc).forEach((k) => k.classList.toggle('under', Math.abs(k.dataset.i - i) / N * sc.clientWidth < (UI.crew ? 24 : 12)));
+  $$('.mk', sc).forEach((k) => k.classList.toggle('under', Math.abs(k.dataset.i - i) / N * sc.clientWidth < (UI.crew ? 25 : 14)));
+  $$('.tk', sc).forEach((k) => k.classList.toggle('under', Math.abs(k.textContent - i) / N * sc.clientWidth < 13));
   $('#rc').innerHTML = rowC(c, i, m);
 }
 function rowC(c, i, m) {
@@ -358,9 +352,9 @@ function tabRead() {
     return h;
   }
   const p = GM.P[GM.ply], side = turnSide(GM.ply);
-  if (GM.ply === GM.N) return h + `<h3>終局</h3><p class="nt">${GM.N}手で${nameOf(g.win)}の勝ち（${esc(g.end)}）。波をなぞると、途中の局面にもどれます。</p>`;
+  if (GM.ply === GM.N) return h + `<h3>終局</h3><p class="nt">${GM.N}手で${nameOf(g.win)}の勝ち（${esc(g.end)}）。グラフをなぞると、途中の局面にもどれます。</p>`;
   h += `<h3>${side === GM.self ? youN() : oppN()}の候補</h3>`;
-  if (p.tsume) { const b = bestBefore(GM.ply + 1); h += `<button type="button" class="cd mate" data-a="line" data-v="${GM.ply}:-1"><span class="rk">詰</span><span class="cm"><b>${mv(b.ja)}</b><small>${b.pv.slice(1).map(mv).join(' ') || 'この手で詰み'}</small></span><span class="cw"><b>${p.tsume.len}手</b><small>詰み</small></span><span class="lv" style="--b:${side === GM.self ? 100 : 0}%"><i></i></span></button>`; }
+  if (p.tsume) { const b = bestBefore(GM.ply + 1); h += `<button type="button" class="cd mate" data-a="line" data-v="${GM.ply}:-1"><span class="rk">!</span><span class="cm"><b>${mv(b.ja)}</b><small>${b.pv.slice(1).map(mv).join(' ') || 'この手で詰み'}</small></span><span class="cw"><b>${p.tsume.len}手</b><small>詰み</small></span><span class="lv" style="--b:${side === GM.self ? 100 : 0}%"><i></i></span></button>`; }
   h += (p.cands || []).slice(0, g.an === 'pre' ? 3 : 1).map((x, k) => (on && !k ? row(k + 1, { ...x, cp: clamp(x.cp + rt.j, -3000, 3000) }, side, `${GM.ply}:0`) : row(k + 1, x, side, `${GM.ply}:${k}`))).join('');
   if (g.an === 'std') h += '<p class="nt">ふつうの解析は候補が1手です。精密解析では3手まで出ます。</p>';
   h += `<p class="nt">数字は${youN()}から見た勝率と評価値です。</p>`;

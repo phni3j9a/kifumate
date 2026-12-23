@@ -70,7 +70,7 @@ for (const w of ['やねうら', '水匠', 'YaneuraOu', 'Suisho', 'NNUE', '将�
     await t.tap('[data-a=back]'); await t.wait(400);
     const s = await t.p.locator('#scr').boundingBox();
     await t.p.mouse.click(s.x + s.width - 1, s.y + 30); await t.wait(1900);
-    t.ok((await t.text('.fld.own .ht')).includes('あなたの勝ち') || (await t.p.locator('.fld.own .ht').textContent()).includes('あなたの勝ち'), 'the last position does not say who won'); await t.look('end');
+    t.ok((await t.text('#stage .ht')).includes('あなたの勝ち'), 'the last position does not say who won'); await t.look('end');
   };
   const quiz = async (t) => {
     await t.tap('.hero [data-a=quiz]'); await t.wait(1300); await t.look('ask');
@@ -83,17 +83,30 @@ for (const w of ['やねうら', '水匠', 'YaneuraOu', 'Suisho', 'NNUE', '将�
     await t.tap('[data-a=qshow]'); await t.tap('[data-a=qnext]'); await t.wait(500); t.ok((await t.p.locator('.qd li').count()) === 3, 'the result does not list three moves'); await t.look('result');
     await t.tap('[data-a=qquit]'); await t.tap('[data-a=tab][data-v=next]'); await t.look('next'); await t.tap('.nxl button'); await t.wait(1000); t.ok(await t.p.locator('#qz h2').isVisible(), 'a question in the list does not open');
   };
+  /* inside the graph, the two names, the move numbers and the marks must stay clear of each other */
+  const graph = async (t) => {
+    const hit = await t.p.evaluate(() => {
+      const l = [...document.querySelectorAll('#scr .ax, #scr .tk:not(.under), #scr .mk:not(.under) .stp')].map((e) => [e.textContent || e.getAttribute('aria-label'), e.getBoundingClientRect()]).filter(([, r]) => r.width), out = [];
+      l.forEach(([a, r], i) => l.slice(i + 1).forEach(([b, q]) => { if (r.left < q.right - 1 && q.left < r.right - 1 && r.top < q.bottom - 1 && q.top < r.bottom - 1) out.push(`${a} and ${b}`); }));
+      return (l.length < 5 ? ['labels are missing'] : []).concat(out).join(', ');
+    });
+    t.ok(!hit, `in the graph: ${hit}`);
+  };
   const take = async (t) => {
     await t.tap('.add'); await t.wait(400); await t.look('import');
     await t.p.fill('#imx', 'これは棋譜ではありません'); await t.p.locator('#imx').blur(); await t.wait(200); t.ok((await t.text('.im-n')).includes('読み取れません'), 'a text that is not a record is not refused'); await t.look('invalid');
     await t.tap('[data-a=imfile]'); await t.wait(200); t.ok((await t.text('.im-n')).includes('同じ棋譜'), 'a saved record is not recognised'); await t.look('same');
     await t.tap('[data-a=impaste]'); await t.wait(600); t.ok((await t.text('.im')).includes('一致しました'), 'the user is not recognised by name'); await t.look('ok');
     await t.tap('[data-a=imsave]'); await t.wait(2600); t.ok((await t.text('#rc')).includes('解析しています'), 'the analysis does not start'); await t.look('running');
-    await t.wait(6300); t.ok((await t.text('#rc')).includes('見つかりました'), 'the analysis does not end with the moves to try again'); await t.look('done');
+    /* about six seconds; longer when several sizes are checked at once */
+    const ended = await t.p.waitForFunction(() => document.querySelector('#rc').textContent.includes('見つかりました'), null, { timeout: 15000 }).then(() => true, () => false);
+    t.ok(ended, 'the analysis does not end with the moves to try again'); await graph(t); await t.look('done');
     await t.tap('#rc .alt'); await t.wait(1200); t.ok(await t.p.locator('#qz h2').isVisible(), 'the review does not start');
   };
   const rest = async (t) => {
-    await t.tap('[data-a=tab][data-v=stats]'); await t.wait(1300); await t.look('stats'); await t.tap('[data-a=sper][data-v="30"]'); await t.tap('[data-a=sdim][data-v=cs]'); await t.look('stats-30');
+    await t.tap('[data-a=tab][data-v=stats]'); await t.wait(1300);
+    const gap = await t.p.evaluate(() => { const g = document.createRange(); g.selectNodeContents(document.querySelector('.sf.o .wl')); return document.querySelector('.sr .hull').getBoundingClientRect().left - g.getBoundingClientRect().right; });
+    t.ok(gap >= 3, `the raft is ${gap.toFixed(1)}px from the wins and losses`); await t.look('stats'); await t.tap('[data-a=sper][data-v="30"]'); await t.tap('[data-a=sdim][data-v=cs]'); await t.look('stats-30');
     await t.tap('.vs button'); await t.look('stats-list'); await t.tap('[data-a=closesheet].rb');
     await t.tap('[data-a=tab][data-v=home]'); await t.tap('[data-a=shelf]'); await t.look('rows'); await t.tap('[data-a=hfil][data-v=none]'); await t.look('filter');
     await t.p.evaluate(() => { document.querySelector('#pg-home').scrollTop = 0; });
@@ -114,7 +127,7 @@ for (const w of ['やねうら', '水匠', 'YaneuraOu', 'Suisho', 'NNUE', '将�
   };
   /* the raft on the wave: it is the handle, so it must never hide the figures or leave the screen */
   const crew = async (t) => {
-    await t.tap('.hero .hop'); await t.wait(3200);
+    await t.tap('.hero .hop'); await t.wait(3200); await graph(t);
     const over = () => t.p.evaluate(() => {
       const R = (e) => e.getBoundingClientRect(), hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
       const f = R(document.querySelector('.rider .cf.on')), h = R(document.querySelector('.rider .hull')), ph = R(document.querySelector('#ph')), out = [];

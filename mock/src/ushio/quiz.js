@@ -39,7 +39,7 @@ function quizShow(still) {
   Stage.place(c.st, c.last);
   Stage.level(c.cp == null ? Stage.w : wSelf(c.cp), still);
   Stage.el.classList.toggle('turn-y', c.side === Stage.bottom); Stage.el.classList.remove('ended');
-  Stage.both('t', QZ.list.length > 1 ? `<span class="pips">${QZ.list.map((_, i) => `<i class="${i === QZ.n ? 'on' : ''} ${QZ.res[i] || ''}"></i>`).join('')}</span>` : '次の一手');
+  Stage.say('t', QZ.list.length > 1 ? `<span class="pips">${QZ.list.map((_, i) => `<i class="${i === QZ.n ? 'on' : ''} ${QZ.res[i] || ''}"></i>`).join('')}</span>` : '次の一手');
   if (QZ.step === 'ask' && QZ.hint) { const b = bestBefore(QZ.list[QZ.n].i); if (b.usi[1] !== '*') { const [x, y] = Stage.xy(...sq(b.usi)); $('.hls', Stage.el).insertAdjacentHTML('beforeend', `<i class="hint" style="transform:translate(${x}px,${y}px)"></i>`); } else { const s = Stage.slots(Stage.st)[GM.self + b.usi[0]]; $('.hls', Stage.el).insertAdjacentHTML('beforeend', `<i class="hint" style="transform:translate(${s[0]}px,${s[1]}px)"></i>`); } }
 }
 function drawQuiz() {
@@ -53,7 +53,7 @@ function drawQuiz() {
       + `<div class="qb"><button type="button" class="bt" data-a="qhint" ${QZ.hint ? 'disabled' : ''}>${ic('bulb')}ヒント</button><button type="button" class="bt" data-a="qshow">答えを見る</button></div>`;
   } else {
     const v = QZ.v, now = v.w == null ? null : pct(v.w);
-    if (v.kind === 'best') { tone = 'ok'; h = head(q.mate ? `正解。${q.mate}手詰めです` : '正解。最善の手です', q.mate ? `${b.pv.map(mv).join(' ')} まで。本譜は ${mv(p.move.ja)} でした。` : `勝率は${now}%のまま。本譜の ${mv(p.move.ja)} では${after}%でした。`) + `<div class="qb"><button type="button" class="bt" data-a="qline">${ic('play')}つづきを見る</button></div>${next}`; }
+    if (v.kind === 'best') { tone = 'ok'; h = head(q.mate ? `正解！ ${q.mate}手詰めです` : '正解！ 最善の手です', q.mate ? `${b.pv.map(mv).join(' ')} まで。本譜は ${mv(p.move.ja)} でした。` : `勝率は${now}%のまま。本譜の ${mv(p.move.ja)} では${after}%でした。`) + `<div class="qb"><button type="button" class="bt" data-a="qline">${ic('play')}つづきを見る</button></div>${next}`; }
     else if (v.kind === 'same') { tone = 'wet'; h = head('本譜と同じ手です', q.mate ? `${mv(p.move.ja)} では、すぐには詰みません。` : `${mv(p.move.ja)} で、勝率は${before}%から${after}%に下がります。`) + `<div class="qb"><button type="button" class="bt" data-a="qretry">${ic('return')}もう一度</button><button type="button" class="bt ink" data-a="qshow">答えを見る</button></div>`; }
     else if (v.kind === 'cand') { const near = before - now < 8; tone = near ? 'ok' : ''; h = head(near ? 'わるくない手です' : 'もっといい手があります', `${mv(v.ja)} なら${now}%。最善の手は${before}%です。`) + `<div class="qb"><button type="button" class="bt" data-a="qretry">${ic('return')}もう一度</button><button type="button" class="bt ink" data-a="qshow">答えを見る</button></div>`; }
     else if (v.kind === 'none') { h = head('候補にない手です', q.mate ? `${mv(v.ja)} では、${q.mate}手で詰みません。` : `${mv(v.ja)} は、保存した解析の候補に入っていません。`) + `<div class="qb"><button type="button" class="bt" data-a="qretry">${ic('return')}もう一度</button><button type="button" class="bt ink" data-a="qshow">答えを見る</button></div>`; }
@@ -77,7 +77,7 @@ function quizMove(usi) {
   QZ.step = 'said';
   koma(1); if (navigator.vibrate) navigator.vibrate(best ? [12, 60, 20] : 24);
   quizShow(); drawQuiz();
-  if (best) Stage.el.classList.add('burst'), setTimeout(() => Stage.el.classList.remove('burst'), 900);
+  if (best) confetti($('#game')), Stage.el.classList.add('burst'), setTimeout(() => Stage.el.classList.remove('burst'), 900);
 }
 /* only the first try counts */
 function record(r) { if (!QZ.res[QZ.n]) { QZ.res[QZ.n] = r; } const k = qKey(QZ.list[QZ.n]); if (r === 'ok' || !DONE[k]) DONE[k] = r; }
@@ -102,10 +102,11 @@ function quizDone() {
   PH.classList.add('qdone');
   const w = $('#qz');
   w.className = 'done';
-  w.innerHTML = `${art(g, 'bg')}<div class="qd"><p class="qs"><b>${ok}</b><span>/ ${n}問</span></p><h2>${ok === n ? 'ぜんぶ自分で見つけました' : ok ? `${ok}つの悪手を、自分で直せました` : 'もう一度、指してみましょう'}</h2>
+  w.innerHTML = `${art(g, 'bg', 'end')}<div class="qd"><p class="qs"><b>${ok}</b><span>/ ${n}問</span></p><h2>${ok === n ? 'ぜんぶ自分で見つけました！' : ok ? `${ok}つの悪手を、自分で直せました` : 'もう一度、指してみましょう'}</h2>
     <ul>${QZ.list.map((q, i) => `<li class="${QZ.res[i]}"><b>${mv(bestBefore(q.i).ja)}</b><small>${one ? '' : `${esc(oppName(gameById(q.g)))}・`}${q.i}手目</small>${ic(QZ.res[i] === 'ok' ? 'check' : 'return')}</li>`).join('')}</ul>
     ${raft(ok === n ? 'goal' : ok ? 'learn-first' : 'onb-7', 'body qp')}
     <div class="qb">${ok < n ? '<button type="button" class="bt" data-a="qagain">もう一度解く</button>' : ''}<button type="button" class="bt ink" data-a="qquit">${QZ.back ? '対局にもどる' : 'おわる'}</button></div></div>`;
+  if (ok) { confetti(w, 20 + ok * 10); koma(1); }
 }
 A.qagain = () => { const l = QZ.list.filter((_, i) => QZ.res[i] !== 'ok'); startQuiz(l, QZ.back); };
 

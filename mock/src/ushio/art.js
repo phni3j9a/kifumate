@@ -1,4 +1,4 @@
-/* ---------- one game, one picture: the win rate over the whole game, drawn as sea and mountains ---------- */
+/* ---------- one game, one picture: the win rate over the whole game, as a graph ---------- */
 const wrOf = (cp) => 100 / (1 + Math.exp(-cp / 600));
 function rng(seed) { let h = 2166136261; for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; }
 /* win rates (0–100) seen from the user's side; from first (sente) in a game between others */
@@ -24,36 +24,43 @@ function series(g) {
   out[n] = won ? 100 : 0;
   return (g._w = out);
 }
-/* the picture's vertical scale: room for sky above 100% and water below 0% */
-const artY = (w) => 88 - w * .74;
-function ridge(ws, lift = 0) {
-  const n = ws.length - 1, pts = ws.map((w, i) => [i / n * 100, artY(w) - lift]);
-  let d = `M0 ${pts[0][1].toFixed(2)}`;
-  for (let i = 1; i < pts.length; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], m = (x0 + x1) / 2; d += `C${m.toFixed(2)} ${y0.toFixed(2)} ${m.toFixed(2)} ${y1.toFixed(2)} ${x1.toFixed(2)} ${y1.toFixed(2)}`; }
-  return d + 'L100 101L0 101Z';
+/* where 100% and 0% sit in each kind of graph, as a share of its height */
+const SC = { strip: [4, 96], hero: [38, 74], cover: [38, 90], row: [12, 88], end: [8, 60] };
+const gy = (w, k = 'strip') => SC[k][1] - w * (SC[k][1] - SC[k][0]) / 100;
+/* one smooth line through every move that never overshoots a value (monotone cubic) */
+function curve(ws, k) {
+  const n = ws.length - 1, h = 100 / n, y = ws.map((w) => gy(w, k)), d = y.slice(1).map((v, i) => v - y[i]), f = (v) => v.toFixed(2);
+  const m = y.map((_, i) => (i === 0 ? d[0] : i === n ? d[n - 1] : d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i])));
+  let s = `M0 ${f(y[0])}`;
+  for (let i = 0; i < n; i++) s += `C${f((i + 1 / 3) * h)} ${f(y[i] + m[i] / 3)} ${f((i + 2 / 3) * h)} ${f(y[i + 1] - m[i + 1] / 3)} ${f((i + 1) * h)} ${f(y[i + 1])}`;
+  return s;
 }
-const soften = (ws, k) => ws.map((_, i) => { let s = 0, c = 0; for (let j = Math.max(0, i - k); j <= Math.min(ws.length - 1, i + k); j++) { s += ws[j]; c++; } return s / c; });
-/* the paler ridge behind: it follows the curve loosely but never strays far from it */
-const rim = (ws) => soften(ws, 6).map((s, i) => ws[i] + clamp(s + 8 - ws[i], 3, 15));
-/* the part of the picture below the ridge, near its left edge: lettering that crosses it changes colour there */
-function under(g) {
-  const ws = series(g);
-  if (!ws) return '';
-  const n = ws.length - 1, m = Math.ceil(n * .32), r = rim(ws);
-  return `clip-path:polygon(${r.slice(0, m + 1).map((w, i) => `${(i / n * 100).toFixed(1)}% ${artY(w).toFixed(1)}%`).join(',')},${(m / n * 100).toFixed(1)}% 100%,0 100%)`;
+/* The graph: one ink line, the even line across the middle, and the space between the two filled with the
+   colour of whoever is ahead. Yellow above the middle is the user's lead, blue below it the opponent's. */
+function graph(ws, k = 'strip') {
+  const c = curve(ws, k), m = gy(50, k);
+  return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><rect class="g-o" width="100" height="100"/><path class="g-y" d="${c}L100 101L0 101Z"/>
+    <svg width="100" height="${m}" viewBox="0 0 100 ${m}" preserveAspectRatio="none"><path class="g-yy" d="${c}L100 101L0 101Z"/></svg><svg y="${m}" width="100" height="${100 - m}" viewBox="0 ${m} 100 ${100 - m}" preserveAspectRatio="none"><path class="g-oo" d="${c}L100 -1L0 -1Z"/></svg>
+    <path class="g-m" d="M0 ${m}H100"/><path class="g-l" d="${c}"/></svg>`;
 }
-const lettering = (g, t) => `<span class="vw"><span class="vt" style="--n:${t.length}">${t}</span></span><span class="vw up" aria-hidden="true" style="${under(g)}"><span class="vt" style="--n:${t.length}">${t}</span></span>`;
-/* the move that swung the game most: the sun stands there */
-function pivot(ws) { let b = 1, m = 0; for (let i = 20; i < ws.length; i++) { const d = Math.abs(ws[i] - ws[i - 1]); if (d > m) { m = d; b = i; } } return { i: b, d: m }; }
-function art(g, cls = '') {
+function art(g, cls = '', k = 'strip') {
   const ws = series(g);
-  if (!ws) return `<div class="art flat ${cls}"><i class="hz"></i></div>`;
-  if (g._art) return g._art.replace('class="art', `class="art ${cls}`);
-  const pv = pivot(ws), me = g.self || 's', won = g.win === me, n = ws.length - 1, big = clamp(34 + pv.d * .5, 38, 62);
-  const top = artY(Math.max(ws[pv.i], ws[pv.i - 1]));
-  g._art = `<div class="art${won ? ' won' : ' lost'}"><i class="sun" style="left:${(pv.i / n * 100).toFixed(1)}%;top:${top.toFixed(1)}%;width:${big.toFixed(0)}%"></i>
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="far" d="${ridge(rim(ws))}"/><path class="near" d="${ridge(ws)}"/></svg></div>`;
-  return g._art.replace('class="art', `class="art ${cls}`);
+  if (!ws) return `<div class="art flat ${cls}"></div>`;
+  g._art = g._art || {};
+  return `<div class="art ${cls}">${g._art[k] = g._art[k] || graph(ws, k)}</div>`;
+}
+/* the user's own mistakes, pinned to the line where the drop starts */
+function pins(g, k = 'strip', gap = 0, width = 0) {
+  if (!g.data || !g.self || g.an === 'none') return '';
+  const P = g.data.positions, ws = series(g), N = P.length - 1;
+  let h = '', last = -99;
+  for (let i = 1; i <= N; i++) {
+    const m = P[i].missedTsume ? '詰み逃し' : P[i].mark;
+    if (moverSide(i) !== g.self || !m || m === '好手' || i / N * width - last < gap) continue;
+    last = i / N * width;
+    h += `<span class="mk" data-i="${i}" style="left:${(i / N * 100).toFixed(2)}%;top:${gy(Math.max(ws[i], ws[i - 1]), k).toFixed(1)}%">${stamp(m)}</span>`;
+  }
+  return h;
 }
 
 /* ---------- a small still board ---------- */
@@ -63,6 +70,6 @@ function miniBoard(state, bottom, mark) {
   let h = '';
   for (let i = 1; i < 9; i++) h += `<path d="M${i * 40} 0V391.500M0 ${i * 43.5}H360"/>`;
   const ps = state.filter((p) => !p.hand).map((p) => `<g transform="translate(${X(p.f)} ${Y(p.r)})${p.side !== bottom ? ' rotate(180 20 21.750)' : ''}"><path class="${p.side === bottom ? 'a' : 'b'}" d="${PCD}"/><text x="20" y="32"${p.prom ? ' class="r"' : ''}>${face(p, bottom)}</text></g>`).join('');
-  return `<svg class="mb" viewBox="-3 -3 366 397.500" aria-hidden="true"><g class="g">${h}<rect x="0" y="0" width="360" height="391.500"/></g>${mark ? `<rect class="hl" x="${X(mark[0])}" y="${Y(mark[1])}" width="40" height="43.500"/>` : ''}${ps}</svg>`;
+  return `<svg class="mb" viewBox="-3 -3 366 397.500" aria-hidden="true"><g class="g"><rect x="0" y="0" width="360" height="391.500" rx="9"/>${h}</g>${mark ? `<rect class="hl" x="${X(mark[0])}" y="${Y(mark[1])}" width="40" height="43.500"/>` : ''}${ps}</svg>`;
 }
 const face = (p, bottom) => (p.k === 'K' ? (p.side === bottom ? '玉' : '王') : p.prom ? KJP[p.k] : KJ[p.k]);
