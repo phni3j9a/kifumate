@@ -78,8 +78,6 @@ body{background:var(--pg-bg);color:var(--pg-fg);font-family:var(--f-ui);font-siz
 .body{flex:1;min-height:0;display:flex;flex-direction:column;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
 .sp{display:block;flex:1 1 0;min-height:0}
 .sp-b{flex:1.5 1 10px;min-height:10px}
-body[data-plan="paid"] .lki{display:none}
-body[data-plan="free"] .vc .aib{background:#fff}
 
 /* ============ the pop look ============ */
 .vc{--ink:#242846;--ink2:#565B85;--bg:#FFF8E8;--you:#FFD23F;--opp:#A9C1FF;--mint:#19C6A5;--coral:#FF6464;--orange:#FFA347;
@@ -219,10 +217,6 @@ body[data-plan="free"] .vc .aib{background:#fff}
 .vc .tbx.on{height:27px;background:#fff;color:var(--ink);border-bottom-color:#fff}
 .vc .tbx.lkt{border:1.5px dashed rgba(36,40,70,.55);border-bottom:2px solid var(--ink);background:transparent;font-weight:700;font-size:11px}
 .vc .tbx.lkt .ic{width:12px;height:12px;stroke-width:2.2}
-.vc .aib{margin:0 0 5px auto;height:25px;display:flex;align-items:center;gap:4px;padding:0 10px 0 7px;border:var(--ol);border-radius:99px;background:var(--mint);box-shadow:0 2px 0 var(--ink);font:900 11px/1 var(--f-maru);white-space:nowrap}
-.vc .aib:active{transform:translateY(2px);box-shadow:none}
-.vc .aib .ic{width:14px;height:14px;stroke-width:2.2}
-.vc .aib .lki{width:12px;height:12px}
 .vc .bc{min-height:54px;display:grid;grid-template-columns:1fr auto;gap:0 10px;align-items:center;padding:3px 9px 5px 12px;background:#fff;border:var(--ol);border-radius:16px;box-shadow:var(--sh)}
 .vc .bc .m{display:flex;align-items:center;gap:8px;min-width:0;font:900 21px/1.25 var(--f-maru);white-space:nowrap}
 .vc .bc .m u{font:900 9.5px/1 var(--f-maru);color:var(--ink);border:1.5px solid var(--ink);border-radius:99px;padding:2px 6px}
@@ -383,62 +377,11 @@ body[data-plan="free"] .vc .aib{background:#fff}
 .vc .dlb .dla{display:flex;gap:8px;margin-top:14px}
 .vc .dlb .dla .bt{flex:1;height:40px;padding:0 8px;font-size:13px}
 .vc .kifx{display:block;width:100%;height:210px;padding:10px 12px;border:var(--ol);border-radius:14px;background:#fff;color:var(--ink);font:500 11px/1.5 var(--f-mono);white-space:pre;overflow:auto;resize:none;user-select:text;-webkit-user-select:text}
-.lk{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:18px 10px 8px}
-.lk .ic{width:22px;height:22px}
-.lk b{font-size:13.5px;font-weight:700}
-.lk span{font-size:11.5px;line-height:1.6;opacity:.75;max-width:28em}
-.lk .bt{margin-top:8px}
-.lk .lkim{height:104px;width:auto;margin-bottom:2px}
-.lk .lkav{width:64px;height:64px}
-
-/* ---------- AI commentary: a sheet that leaves the board in view ---------- */
-.vc .aiw{position:absolute;left:0;right:0;bottom:0;z-index:5;max-height:92%;display:flex;flex-direction:column;background:var(--bg);border-top:var(--ol);border-radius:22px 22px 0 0;animation:c-up .2s ease-out}
-.vc .aih2{flex:none;height:48px;display:flex;align-items:center;gap:8px;padding:0 10px 0 14px}
-.vc .aih2 b{flex:none;font:900 15px/1 var(--f-maru);white-space:nowrap}
-.vc .aiav{width:30px;height:30px;flex:none;display:block;margin-left:-4px}
-.vc .ca{display:flex;align-items:flex-start;gap:7px;margin-bottom:9px}
-.vc .ca .cav{width:28px;height:28px;flex:none;margin-top:1px}
-.vc .ca > div{flex:1;min-width:0}
-.vc .ca .blk{margin-bottom:0}
-.vc .aih2 .smp,.vc .mk0{font:700 9.5px/1 var(--f-maru);color:var(--ink2);border:1.5px dashed rgba(36,40,70,.5);border-radius:99px;padding:2px 6px;white-space:nowrap}
-.vc .mk0{display:inline-block;margin:0 4px 0 2px;vertical-align:1px}
-.vc .aihr{margin-left:auto;display:flex;align-items:center;gap:6px}
-.vc .aih2 .sty{position:relative;display:flex;align-items:center;gap:4px;height:28px;padding:0 10px 0 8px;border:1.5px solid var(--ink);border-radius:99px;background:#fff;box-shadow:0 2px 0 var(--ink);font:700 11px/1 var(--f-maru);white-space:nowrap}
-.vc .aih2 .sty::after{content:"";position:absolute;inset:-7px -3px}
-.vc .aih2 .sty .ic{width:12px;height:12px;stroke-width:2.2}
-.vc .aim{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px 12px 10px}
-.vc .aif{flex:none;display:flex;gap:8px;align-items:center;padding:7px 10px 10px;border-top:var(--hair)}
-.vc .aif input{flex:1;min-width:0;height:38px;padding:0 14px;border:var(--ol);border-radius:99px;background:#fff;color:var(--ink);font:500 16px/1 var(--f-maru);outline:none}
-.vc .aif input:focus-visible{box-shadow:0 0 0 2px var(--mint)}
-.vc .aif .rb{background:var(--mint)}
+/* the small "mock" tag used inside dialogs */
+.vc .mk0{display:inline-block;margin:0 4px 0 2px;vertical-align:1px;font:700 9.5px/1 var(--f-maru);color:var(--ink2);border:1.5px dashed rgba(36,40,70,.5);border-radius:99px;padding:2px 6px;white-space:nowrap}
 /* one style for every label above a group of controls */
-.vc .fl,.vc .ail,.vc .optl,.vc .fgrp,.vc .onl{display:block;margin:14px 2px 7px;font:900 12px/1.3 var(--f-maru);color:var(--ink)}
+.vc .fl,.vc .optl,.vc .fgrp,.vc .onl{display:block;margin:14px 2px 7px;font:900 12px/1.3 var(--f-maru);color:var(--ink)}
 .vc .fl:first-child,.vc .fgrp:first-child,.vc .optl:first-child{margin-top:2px}
-.vc .aic{flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 12px 10px;border-top:var(--hair)}
-.vc .ailk{margin-bottom:6px;font:700 11.5px/1.5 var(--f-maru);color:var(--ink2);text-align:center}
-.vc .chw{display:flex;flex-wrap:wrap;gap:6px}
-.vc .blk{margin:0 0 9px;padding:9px 11px 9px;background:#fff;border:var(--ol);border-radius:14px}
-.vc .blk h4{display:flex;align-items:center;gap:6px;margin-bottom:5px;font:900 12.5px/1.3 var(--f-maru)}
-.vc .blk h4 i{margin-left:auto;font:700 10.5px/1 var(--f-maru);padding:3px 7px 4px;border-radius:99px;border:1.5px solid var(--ink);background:#FFE9A8;white-space:nowrap}
-.vc .blk p{font:500 12.5px/1.7 var(--f-maru);user-select:text;-webkit-user-select:text}
-.vc .blk p + p{margin-top:5px}
-.vc .blk small{font:500 11px/1.5 var(--f-maru);color:var(--ink2)}
-.vc .blk.adv{background:#E4F8F3}
-.vc .blk.adv h4 i{background:var(--mint)}
-.vc .mref{display:inline;padding:1px 6px 2px;margin:0 1px;border:1.5px solid var(--ink);border-radius:8px;background:var(--you);font:900 11.5px/1.3 var(--f-maru);white-space:nowrap}
-.vc .mref{position:relative}
-.vc .mref::after{content:"";position:absolute;inset:-7px -2px}
-.vc .mref.opp{background:var(--opp)}
-.vc .mref.pre{background:#fff}
-.vc .ain{margin:2px 2px 10px;font:500 11px/1.6 var(--f-maru);color:var(--ink2)}
-.vc .cq{margin:10px 0 6px auto;max-width:86%;width:fit-content;padding:7px 12px;border-radius:14px 14px 4px 14px;background:var(--ink);color:#fff;font:700 12.5px/1.5 var(--f-maru)}
-.vc .sqs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 2px}
-.vc .sq{position:relative;padding:8px 12px;border:1.5px solid var(--ink);border-radius:99px;background:#fff;font:700 11.5px/1.3 var(--f-maru);text-align:left}
-.vc .prf{display:flex;align-items:center;gap:8px;margin:12px 0;padding:8px 10px;border:1.5px dashed rgba(36,40,70,.45);border-radius:12px}
-.vc .prf div{flex:1;min-width:0;font:500 11px/1.5 var(--f-maru);color:var(--ink2)}
-.vc .prf b{display:block;font:900 11.5px/1.4 var(--f-maru);color:var(--ink)}
-.vc .skl{height:11px;margin:9px 2px;border-radius:6px;background:linear-gradient(90deg,#F1E8CF 0 40%,#FFF6DD 50%,#F1E8CF 60% 100%);background-size:200% 100%;animation:skl 1.1s linear infinite}
-@keyframes skl{from{background-position:100% 0}to{background-position:-100% 0}}
 
 /* ---------- shared pieces for the other screens ---------- */
 .vc .ab{flex:none;height:50px;display:flex;align-items:center;gap:8px;padding:0 12px 0 16px}
@@ -676,20 +619,17 @@ body[data-plan="free"] .vc .aib{background:#fff}
 .vc .opt{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 .vc .opt.rows{flex-direction:column;flex-wrap:nowrap;align-items:stretch}
 .vc .opt.rows .ch{height:44px;justify-content:center;font-size:13.5px}
-/* the coach at full height covers the board: the name row above it would peek out at the corners */
-.vc .vw.aifull .nmr:not(.b){visibility:hidden}
 .vc .ch .n.k{background:var(--you)}
 .vc .ch[aria-pressed="true"] .n.k{color:var(--ink)}
 .vc .optl{margin:4px 2px 6px;font:900 11px/1.3 var(--f-maru);color:var(--ink2)}
 
-.vc .gl,.vc .pgc,.vc .aim,.vc .shc{-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 9px);mask-image:linear-gradient(to bottom,transparent 0,#000 9px)}
+.vc .gl,.vc .pgc,.vc .shc{-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 9px);mask-image:linear-gradient(to bottom,transparent 0,#000 9px)}
 .vc .gl,.vc .pgc{padding-top:9px}
-.vc .aim{padding-top:8px}
 .vc .shc{padding-top:6px}
 
 /* ---------- small controls keep their look but answer to a larger area (about 40px) ---------- */
-.vc .fv,.vc .tx-b,.vc .ed,.vc .rl,.vc .aib,.vc .tbx,.vc .ch,.vc .sg button,.vc .rb,.vc .bt.sm,.vc .fsum button,.vc .upl{position:relative}
-.vc .fv::after,.vc .tx-b::after,.vc .ed::after,.vc .rl::after,.vc .aib::after,.vc .fsum button::after,.vc .upl::after{content:"";position:absolute;inset:-8px -6px}
+.vc .fv,.vc .tx-b,.vc .ed,.vc .rl,.vc .tbx,.vc .ch,.vc .sg button,.vc .rb,.vc .bt.sm,.vc .fsum button,.vc .upl{position:relative}
+.vc .fv::after,.vc .tx-b::after,.vc .ed::after,.vc .rl::after,.vc .fsum button::after,.vc .upl::after{content:"";position:absolute;inset:-8px -6px}
 .vc .rb::after,.vc .bt.sm::after,.vc .ch::after,.vc .sg button::after{content:"";position:absolute;inset:-4px -2px}
 .vc .tbx::after{content:"";position:absolute;inset:-9px -1px 0}
 
@@ -743,12 +683,9 @@ body[data-plan="free"] .vc .aib{background:#fff}
 .vc .ont{flex:none;margin-top:18px;font:900 23px/1.35 var(--f-maru);letter-spacing:.01em}
 .vc .onbd{flex:none;margin-top:6px;font:500 13.5px/1.75 var(--f-maru);color:var(--ink2)}
 .vc .onx{flex:none;margin-top:12px}
-.vc .onx .opt{margin-bottom:10px}
 .vc .onlg{display:flex;flex-wrap:wrap;gap:6px 8px}
 .vc .onlg span{display:inline-flex;align-items:center;gap:5px;height:24px;margin-right:6px;font:700 12px/1 var(--f-maru)}
 .vc .onlg svg{width:18px;height:18px;display:block;overflow:visible}
-.vc .onpaid{display:flex;align-items:center;gap:7px;padding:7px 12px 7px 9px;border:1.5px dashed rgba(36,40,70,.5);border-radius:12px;font:700 11px/1.5 var(--f-maru);color:var(--ink2)}
-.vc .onpaid .ic{width:14px;height:14px;stroke-width:2.2}
 .vc .onft{flex:none;padding:8px 20px 12px}
 .vc .onalt{height:38px;display:grid;place-items:center}
 .vc .onsc.in-r{animation:on-r .22s ease-out}
@@ -773,7 +710,7 @@ body[data-plan="free"] .vc .aib{background:#fff}
 }
 @media (prefers-reduced-motion:reduce){
   .vc .bar .y{transition:none}
-  .vc .shb,.vc .aiw,.vw.in,.vc .onsc.in-r,.vc .onsc.in-l{animation:none}
+  .vc .shb,.vw.in,.vc .onsc.in-r,.vc .onsc.in-l{animation:none}
   .vc .ondots i{transition:none}
-  .vc .dots i,.vc .skl{animation:none}
+  .vc .dots i{animation:none}
 }

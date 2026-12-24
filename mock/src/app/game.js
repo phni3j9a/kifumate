@@ -70,17 +70,10 @@ const totalLeft = () => Math.max(0, DB.usage.totalMax - DB.usage.total);
 const preciseLeft = () => Math.min(totalLeft(), Math.max(0, DB.usage.preciseMax - DB.usage.precise));
 const canRun = (kind) => (!paid() ? freeLeft() : kind === 'pre' ? preciseLeft() : totalLeft()) > 0;
 const WEEK = '月曜の午前0時';
-/* the two limits that stay out of sight: nothing is said until less than a tenth is left */
+/* the limit that stays out of sight: nothing is said until less than a tenth is left */
 const lowOn = (left, max) => left < max / 10;
-const aiLeft = () => Math.max(0, DB.usage.aiMax - DB.usage.ai);
-const aiLow = () => lowOn(aiLeft(), DB.usage.aiMax);
 const rtLeft = () => Math.max(0, DB.usage.rtMax - DB.usage.rt);
 const rtLow = () => lowOn(rtLeft(), DB.usage.rtMax);
-function useAI() {
-  const was = aiLow();
-  DB.usage.ai++;
-  if (!was && aiLow()) toast(`AIコーチは、今月あと${aiLeft()}回使えます`);
-}
 const onGame = (gm) => { const t = topNav(); return !!t && t.t === 'game' && t.id === gm.id; };
 /* how many candidates this record has: three after a precise analysis, else one. What was saved stays
    readable when the plan changes; the plan only limits making new analyses. */
@@ -452,7 +445,6 @@ function readoutHTML() {
 }
 /* how the game ended, as the record says; dropped when the result was corrected to a draw or to unknown */
 const endNote = () => (winnerSide() ? `（${esc(M.endReason)}）` : '');
-const aiBtn = () => '<button type="button" class="aib" data-a="ai"><svg class="ic"><use href="#i-spark"/></svg>AIに聞く<svg class="ic lki"><use href="#i-lock"/></svg></button>';
 const tryBtn = (label, aria) => `<button type="button" class="try" data-a="playline" aria-label="${aria}"><svg class="ic"><use href="#i-play"/></svg>${label}</button>`;
 const pie = (o) => { const w = pct(wrSelf(o)); return `<span class="w" style="background:conic-gradient(var(--you) 0 ${w}%, var(--opp) 0)"><b>${w}%</b><span>勝率</span></span>`; };
 const say = (m, p, btn) => `<div class="bc say"><span class="m">${m}</span><span class="pw"><span class="p">${p}</span></span>${btn || ''}</div>`;
@@ -461,13 +453,13 @@ function todoCard() {
   let h = '<div class="tbs">';
   if (paid()) h += `<button type="button" class="tbx${kind === 'pre' ? ' on' : ''}" data-a="kind" data-v="pre">精密解析</button><button type="button" class="tbx${kind === 'std' ? ' on' : ''}" data-a="kind" data-v="std">ふつう</button>`;
   else h += '<span class="tbx on">解析</span><button type="button" class="tbx lkt" data-a="lockinfo" data-v="precise"><svg class="ic"><use href="#i-lock"/></svg>精密</button>';
-  h += aiBtn() + '</div>';
+  h += '</div>';
   if (waiting()) return h + say('解析待ち', 'いまの解析が終わると、続けて始まります', '<button type="button" class="bt sm x" data-a="unqueue">やめる</button>');
   if (CUR.err) return h + say('解析を終えられませんでした', '回数は減っていません。もう一度試せます', '<button type="button" class="bt pri sm x" data-a="analyze">もう一度</button>');
   if (!paid() && !freeLeft()) return h + say('今週の解析は残り0局', `${WEEK}に、また${DB.usage.freeMax}局使えます`, '<button type="button" class="bt pri sm x" data-a="nav" data-v="plan">プランを見る</button>');
   if (paid() && !totalLeft()) return h + say('今週の解析は残り0局', `${WEEK}に、また${DB.usage.totalMax}局使えます`);
   if (paid() && kind === 'pre' && !preciseLeft()) return h + say('今週の精密解析は残り0局', 'ふつうの解析（候補1手）は使えます', '<button type="button" class="bt pri sm x" data-a="analyzestd">ふつうで解析</button>');
-  const sub = !DB.online ? '通信できません。つながると解析できます' : !paid() ? `今週の解析　あと${freeLeft()}局` : kind === 'pre' ? `候補3手とAIコーチ　今週あと${preciseLeft()}局` : `候補1手・AIコーチなし　今週あと${totalLeft()}局`;
+  const sub = !DB.online ? '通信できません。つながると解析できます' : !paid() ? `今週の解析　あと${freeLeft()}局` : kind === 'pre' ? `候補3手　今週あと${preciseLeft()}局` : `候補1手　今週あと${totalLeft()}局`;
   return h + say('この対局を解析する', sub, '<button type="button" class="bt pri sm x" data-a="analyze">解析する</button>');
 }
 const runProgress = (r) => r.deep ? r.deep.done / r.deep.total : r.done / r.total;
@@ -476,14 +468,14 @@ const runPill = (r) => r.paused ? '中断中' : r.deep ? `深読み中 ${r.deep.
 function runCard() {
   const pz = RUN.paused, deep = RUN.deep && !pz;
   const progress = deep ? `<span class="p rtmeta" data-run="n">${deepText(RUN)}</span>` : '';
-  return `<div class="tbs"><span class="tbx on">${RUN.kind === 'pre' ? '精密解析' : '解析'}</span>${aiBtn()}</div><div class="bc say"><span class="m">${pz ? '中断中<small>通信が戻ると、続きから再開します</small>' : '解析中'}${pz || deep ? '' : `<small data-run="n">${RUN.done} / ${RUN.total}手</small>`}</span>${progress}<span class="pgs${pz ? ' pz' : ''}"><i data-run="bar" style="width:${(100 * runProgress(RUN)).toFixed(1)}%"></i></span><button type="button" class="bt sm x" data-a="stopan">中止</button></div>`;
+  return `<div class="tbs"><span class="tbx on">${RUN.kind === 'pre' ? '精密解析' : '解析'}</span></div><div class="bc say"><span class="m">${pz ? '中断中<small>通信が戻ると、続きから再開します</small>' : '解析中'}${pz || deep ? '' : `<small data-run="n">${RUN.done} / ${RUN.total}手</small>`}</span>${progress}<span class="pgs${pz ? ' pz' : ''}"><i data-run="bar" style="width:${(100 * runProgress(RUN)).toFixed(1)}%"></i></span><button type="button" class="bt sm x" data-a="stopan">中止</button></div>`;
 }
 function branchCard() {
   const e = brNow(), rs = rtState(), a = brShown();
   const top = !OWN ? '最善' : e.turn === SELF ? 'おすすめ' : '相手の最善';
   let h = `<div class="tbs"><span class="tbx on">${a && a.next ? top : '分岐'}</span>`;
   if (rs === 'free') h += '<button type="button" class="tbx lkt" data-a="lockinfo" data-v="rt"><svg class="ic"><use href="#i-lock"/></svg>リアルタイム解析</button>';
-  h += aiBtn() + '</div>';
+  h += '</div>';
   if (rtBusy()) return h + say(`${S.rtWarm ? '解析中' : '準備中'}<span class="dots"><i></i><i></i><i></i></span>`, S.rtWarm ? 'この局面の評価値と最善手を調べています' : '解析の準備をしています');
   const meta = S.rtResult ? `<span class="p rtmeta">リアルタイム解析${depthText()}${S.rtPaused ? '・休止中' : searchingText() ? '・' + searchingText() : ''}</span>` : '';
   if (a && a.next) return h + `<div class="bc"><span class="m">${mv(a.next.ja)}</span><span class="pw"><span class="p">${a.pv.map(mv).join(' ') || '　'}</span>${tryBtn('次の手', 'この読み筋を1手進める')}</span>${meta}${pie(a)}</div>`;
@@ -518,7 +510,7 @@ function candsHTML() {
   const top = !OWN ? '最善' : turnSide(p) === SELF ? 'おすすめ' : '相手の最善';
   rows.forEach((x, i) => { h += `<button type="button" class="tbx${i === S.sel ? ' on' : ''}" data-a="cand" data-v="${i}">${x.rank === 0 ? (isT(x) ? '詰み' : top) : x.rank > 0 ? x.rank + 1 + '位' : '本譜'}</button>`; });
   if (lockedCount(p)) h += `<button type="button" class="tbx lkt" data-a="more23"><svg class="ic"><use href="#${paid() ? 'i-refresh' : 'i-lock'}"/></svg>2位・3位</button>`;
-  h += aiBtn() + '</div>';
+  h += '</div>';
   const r = rows[S.sel];
   if (r) {
     const pv = isT(r) ? t.line.slice(1).map((m) => mv(m.ja)).join(' ') : r.pv.map((m) => mv(m)).join(' ');
@@ -679,7 +671,7 @@ function renderGame() { renderPly(); buildGraph(); if (UI.sheet === 'tp') A.turn
 function clearSel() { S.pick = null; S.targets = []; S.promo = null; }
 function clearPick() { if (S.pick || S.promo) { clearSel(); renderBoard(); } }
 /* Going somewhere else on the game line leaves the branch. A branch is not saved, so when that happens
-   by a tap on the graph, the move list or a move in the coach's text, a way back is offered. */
+   by a tap on the graph or the move list, a way back is offered. */
 function setPly(p) {
   p = Math.max(0, Math.min(N, p));
   if (!S.br && p === S.ply) return;
@@ -799,7 +791,7 @@ A.step = (v) => {
 };
 A.cand = (v) => { S.sel = +v; clearSel(); renderCands(); };
 A.ply = (v) => setPly(+v);
-A.jump = (v) => { closeSheet(); if (AI.open && AI.full) setAIFull(false); setPly(+v); };
+A.jump = (v) => { closeSheet(); setPly(+v); };
 A.toast = (v) => toast(v);
 A.brat = (v) => { S.br.at = +v; closeSheet(); clearSel(); startRt(); renderPly(); };
 A.exitbr = () => { closeSheet(); exitBranch(); };
@@ -807,17 +799,16 @@ A.kf = () => { const d = dparts(CUR.date); openSheet(S.br ? '分岐の手順' : 
 A.kind = (v) => { S.kind = v; renderCands(); };
 /* every lock explains what it is and offers the plan page, the same way */
 const LOCKS = () => ({
-  cands: ['2位・3位の候補は、精密解析で出ます', `精密解析（有料プラン）では、候補を3手まで比べられ、AIコーチも使えます。週${DB.usage.preciseMax}局まで使えます。`],
-  precise: ['精密解析は、有料プランで使えます', `候補を3手まで出し、より深く読みます。AIコーチも、精密解析した対局で使えます。週${DB.usage.preciseMax}局まで使えます。`],
+  cands: ['2位・3位の候補は、精密解析で出ます', `精密解析（有料プラン）では、候補を3手まで比べられ、より深く読みます。週${DB.usage.preciseMax}局まで使えます。`],
+  precise: ['精密解析は、有料プランで使えます', `候補を3手まで出し、より深く読みます。週${DB.usage.preciseMax}局まで使えます。`],
   rt: ['リアルタイム解析は、有料プランで使えます', '本譜の「深く読む」や分岐で、その局面の評価値・最善手・読み筋が出ます。'],
   deep: ['深読みは、有料プランで使えます', `精密解析（有料プラン）では、形勢が大きく動いた局面を5秒ずつ深く読み直し、おすすめの手・評価値・読み筋をこの一覧に出します。週${DB.usage.preciseMax}局まで使えます。`],
 });
 A.lockinfo = (k) => { const x = LOCKS()[k]; ask(x[0], x[1], '有料プランを見る', () => push({ t: 'plan' }), { no: '閉じる' }); };
-const preciseCost = () => `精密解析を1局分使います（今週あと${preciseLeft()}局）。`;
 /* a record that already has an ordinary analysis is done again as a precise one */
 function redoPrecise(after) {
   if (!preciseLeft()) { limitDialog(CUR); return; }
-  ask('精密解析でやり直しますか', `${preciseCost()}候補が3手まで出て、AIコーチも使えるようになります。いまの解析結果は、新しい結果に置きかわります。`, '精密解析する', () => { startAnalysis(CUR, 'pre'); if (after) after(); });
+  ask('精密解析でやり直しますか', '精密解析を1局分使います。新しい解析に成功すると、いまの結果に置きかわります。', '精密解析する', () => { startAnalysis(CUR, 'pre'); if (after) after(); });
 }
 A.more23 = () => {
   if (!paid()) { A.lockinfo('cands'); return; }
@@ -945,7 +936,6 @@ function finishRun() {
   else { DB.usage.total++; if (r.kind === 'pre') DB.usage.precise++; }
   if (onGame(gm)) {
     renderGame();
-    if (AI.open) renderAI();
     if (DB.celebrated) toast('解析が終わりました');
     else {
       DB.celebrated = true;
@@ -978,7 +968,7 @@ A.gmenu = () => {
   const row = (a, icon, label, sub, cls) => `<button type="button" class="mn2" data-a="${a}"><span class="mi${cls || ''}"><svg class="ic"><use href="#${icon}"/></svg></span><span>${label}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
   let h = row('gfav', 'i-star', g.fav ? 'お気に入りから外す' : 'お気に入りに入れる', '', g.fav ? ' on' : '');
   h += row('ginfo', 'i-info', '対局情報', '対局者・結果・戦法と囲い（修正もここから）');
-  if (g.an === 'std' && !busy) h += row('reanalyze', 'i-refresh', '精密解析でやり直す', paid() ? `候補3手とAIコーチ（今週あと${preciseLeft()}局）` : '有料プランの機能です');
+  if (g.an === 'std' && !busy) h += row('reanalyze', 'i-refresh', '精密解析でやり直す', paid() ? `候補3手と深い読み（今週あと${preciseLeft()}局）` : '有料プランの機能です');
   if (!g.self) h += row('gflip', 'i-refresh', '盤の向きを変える', `いまは${BOT === 's' ? '先手' : '後手'}の側から見ています`);
   h += row('kifout', 'i-export', 'KIFを書き出す', 'コピー・ファイルに保存・共有');
   h += row('gdel', 'i-trash', 'この棋譜を削除', '', ' dng');
@@ -1002,7 +992,7 @@ A.copykif = () => {
 };
 A.gdel = () => {
   closeSheet();
-  ask('この棋譜を削除しますか', '解析結果と、AIコーチの解説・質問の履歴もいっしょに消えます。戦績からも外れます。元には戻せません。使った解析の回数は戻りません。', '削除する', () => {
+  ask('この棋譜を削除しますか', '解析結果もいっしょに消えます。戦績からも外れます。元には戻せません。使った解析の回数は戻りません。', '削除する', () => {
     const g = CUR;
     const qi = QUEUE.findIndex((q) => q.id === g.id);
     if (qi >= 0) QUEUE.splice(qi, 1);

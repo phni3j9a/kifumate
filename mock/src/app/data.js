@@ -10,14 +10,10 @@ const ST_MASTER = {
 };
 const CS_MASTER = ['美濃囲い', '高美濃', '銀冠', '舟囲い', 'エルモ囲い', '金矢倉', '雁木囲い', '左美濃', '居飛車穴熊', '振り飛車穴熊', '中住まい'];
 const CS_PARENT = { '高美濃': '美濃囲い', '銀冠': '高美濃' };
-const PRACTICE = ['四間飛車', '三間飛車', '中飛車', '向かい飛車', '相振り飛車', '矢倉', '角換わり', '相掛かり', '横歩取り', '雁木', '棒銀', '右四間飛車'];
-const FOCUS = ['総合', '序盤の駒組み', '中盤の攻防', '終盤', '悪手・改善点'];
-const DETAIL = ['かんたん', 'ふつう', 'くわしく'];
-
-const DB = { plan: 'paid', first: false, celebrated: true, online: true, names: [], usage: {}, profile: {}, style: {}, games: [] };
+const DB = { plan: 'paid', first: false, celebrated: true, online: true, names: [], usage: {}, games: [] };
 /* Limits. Shown in the settings: free 10 analyses a week; paid 100 a week in all, of which 20 precise.
-   Kept out of sight until less than a tenth is left: the coach (100 uses) and the real-time analysis (300 minutes). */
-const usageInUse = () => ({ free: 3, freeMax: 10, precise: 8, preciseMax: 20, total: 31, totalMax: 100, ai: 37, aiMax: 100, rt: 48, rtMax: 300 });
+   Kept out of sight until less than a tenth is left: the real-time analysis (300 minutes). */
+const usageInUse = () => ({ free: 3, freeMax: 10, precise: 8, preciseMax: 20, total: 31, totalMax: 100, rt: 48, rtMax: 300 });
 let GAME1 = null, GAME3 = null;
 let GSEQ = 0;
 /* st: [family, ...specific names] (empty = unclassified); cs: castles in the order they were built */
@@ -27,7 +23,7 @@ function mkGame(date, opp, side, res, plies, end, my, mycs, op, opcs, an, fav) {
     id: 'g' + (++GSEQ), date, sente: side === 's' ? DB.names[0] : opp, gote: side === 's' ? opp : DB.names[0],
     self: side, win: res === 'w' ? side : other, plies, end,
     tags: { [side]: { st: my, cs: mycs }, [other]: { st: op, cs: opcs } },
-    an, fav: !!fav, data: null, ai: null, edited: false,
+    an, fav: !!fav, data: null, edited: false,
   };
 }
 function gameFromData(G, an, fav) {
@@ -35,7 +31,7 @@ function gameFromData(G, an, fav) {
   return {
     id: 'g' + (++GSEQ), date: m.date, sente: m.sente, gote: m.gote,
     self: m.self === 'gote' ? 'g' : 's', win: m.winner === 'gote' ? 'g' : 's', plies: m.plies, end: m.endReason,
-    tags: { s: t(m.tags.sente), g: t(m.tags.gote) }, an, fav: !!fav, data: G, ai: null, edited: false,
+    tags: { s: t(m.tags.sente), g: t(m.tags.gote) }, an, fav: !!fav, data: G, edited: false,
   };
 }
 // shortcut: 見本の深読み済みの局面は、30・31手目と悪手の前後に固定する。実際はサーバーが勝率の下がり幅で選ぶので、選定の確認は製品テストで行う
@@ -46,8 +42,6 @@ function seedData() {
   DB.first = false; DB.celebrated = true;
   DB.names = ['tsubame', 'つばめ'];
   DB.usage = usageInUse();
-  DB.profile = { practice: ['四間飛車', '矢倉'], goal: 'アマ初段になりたい。終盤で詰みを逃さないようにしたい。' };
-  DB.style = { focus: '総合', detail: 'ふつう' };
   DB.games = [
     mkGame('2026-11-13', 'mozu', 'g', 'w', 112, '投了', [F, '四間飛車'], ['美濃囲い', '高美濃', '銀冠'], [I, '対振り持久戦'], ['居飛車穴熊'], 'pre'),
     mkGame('2026-11-12', 'sekirei', 's', 'l', 98, '投了', [I, '矢倉'], ['金矢倉'], [I, '雁木'], ['雁木囲い'], 'std'),
@@ -59,7 +53,7 @@ function seedData() {
     mkGame('2026-11-03', 'mejiro', 'g', 'w', 89, '投了', [F, '四間飛車'], ['美濃囲い', '高美濃', '銀冠'], [I, '対振り持久戦'], ['左美濃'], 'std'),
     /* one record that is not the user's own game: kept and replayable, left out of the statistics */
     { id: 'g' + (++GSEQ), date: '2026-11-01', sente: 'kiji', gote: 'toki', self: null, win: 's', plies: 128, end: '投了',
-      tags: { s: { st: [I, '矢倉'], cs: ['金矢倉'] }, g: { st: [I, '矢倉'], cs: ['金矢倉'] } }, an: 'std', fav: false, data: null, ai: null, edited: false },
+      tags: { s: { st: [I, '矢倉'], cs: ['金矢倉'] }, g: { st: [I, '矢倉'], cs: ['金矢倉'] } }, an: 'std', fav: false, data: null, edited: false },
     mkGame('2026-10-30', 'hibari', 's', 'l', 104, '投了', [I, '相掛かり'], ['中住まい'], [I, '相掛かり'], ['中住まい'], 'std'),
     mkGame('2026-10-27', 'kakesu', 'g', 'l', 133, '投了', [F, '三間飛車'], ['美濃囲い', '高美濃'], [I, '対振り持久戦'], ['居飛車穴熊'], 'std'),
     mkGame('2026-10-24', 'kawasemi', 's', 'w', 93, '詰み', [I, '対四間飛車急戦'], ['舟囲い'], [F, '四間飛車'], ['美濃囲い'], 'pre', true),
@@ -85,9 +79,7 @@ function seedData() {
 function clearData() {
   DB.first = true; DB.celebrated = false;
   DB.names = [];
-  DB.usage = { free: 0, freeMax: 10, precise: 0, preciseMax: 20, total: 0, totalMax: 100, ai: 0, aiMax: 100, rt: 0, rtMax: 300 };
-  DB.profile = { practice: [], goal: '' };
-  DB.style = { focus: '総合', detail: 'ふつう' };
+  DB.usage = { free: 0, freeMax: 10, precise: 0, preciseMax: 20, total: 0, totalMax: 100, rt: 0, rtMax: 300 };
   DB.games = [];
   GAME1 = null; GAME3 = null;
 }

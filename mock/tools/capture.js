@@ -1,7 +1,7 @@
 // Captures every screen and state of the app mock, and reports text that is cut off or sticks out of the screen.
 // node capture.js <standalone.html> <outDir> [width height]   (needs Playwright)
-const { chromium } = require('playwright');
 const path = require('path');
+const { chromium } = require(require.resolve('playwright', { paths: [__dirname, path.resolve(__dirname, '../../app')] }));
 (async () => {
   const [file, outDir, W = '393', H = '852'] = process.argv.slice(2);
   require('fs').mkdirSync(outDir, { recursive: true });
@@ -53,10 +53,9 @@ const path = require('path');
 
   // first launch
   await jump('onb');
-  for (let i = 1; i <= 7; i++) {
-    if (i === 6) { await act('onbprac', '四間飛車'); await fill('#onb-goal', '初段になりたい'); }
+  for (let i = 1; i <= 5; i++) {
     await shot('onboarding-' + i);
-    if (i < 7) await act('onbnext');
+    if (i < 5) await act('onbnext');
   }
   await act('onbalt'); await shot('first-empty-library');
   await act('tab', 'stats'); await shot('first-empty-stats');
@@ -108,20 +107,13 @@ const path = require('path');
   await act('promo', '0'); await page.waitForTimeout(900); await shot('branch-paid-unknown');
   await ctl('.pg-ctl [data-plan="free"]'); await shot('branch-free');
   await act('step', 'first'); await shot('game-analysed-free');
-  await act('ai'); await shot('ai-locked-free');
   await ctl('.pg-ctl [data-plan="paid"]');
-  await jump('ai'); await shot('ai-setup');
-  await act('aigen'); await page.waitForTimeout(500); await shot('ai-generating');
-  await page.waitForTimeout(1600); await shot('ai-commentary-half');
-  await act('aisize'); await shot('ai-commentary-full');
-  await scrollTo('#scr .aim', 9999); await shot('ai-commentary-full-bottom');
-  await click('#scr .sq'); await page.waitForTimeout(1300); await shot('ai-chat-answer');
   await jump('stats'); await shot('stats-top');
   await scrollTo('#scr .pgc', 9999); await shot('stats-bottom');
   await act('stset', 'dim:mycs'); await scrollTo('#scr .pgc', 9999); await shot('stats-castles');
   await act('strow', '美濃囲い'); await shot('stats-filtered-list');
   await jump('set'); await shot('settings-paid');
-  for (const pg of ['names', 'profile', 'backup', 'plan', 'about']) { await act('nav', pg); await shot('settings-' + pg); await act('back'); }
+  for (const pg of ['names', 'backup', 'plan', 'about']) { await act('nav', pg); await shot('settings-' + pg); await act('back'); }
   await ctl('.pg-ctl [data-plan="free"]');
   await jump('set'); await shot('settings-free');
   await act('nav', 'plan'); await shot('plan-free');
@@ -137,12 +129,12 @@ const path = require('path');
   await act('back'); await shot('offline-list');
   await ctl('.pg-ctl [data-net="on"]'); await page.waitForTimeout(5800); await shot('notice-analysis-done');
   await ctl('.pg-ctl [data-net="off"]');
-  await jump('game'); await ctl('.pg-ctl [data-net="off"]'); await act('ai'); await click('#scr .sq'); await shot('offline-dialog');
-  await click('#scr .dla [data-a="dlgno"]'); await act('aiclose');
-  await act('step', 'prev'); await act('playline'); await page.waitForTimeout(800); await shot('offline-branch');
+  await jump('fresh'); await ctl('.pg-ctl [data-net="off"]'); await act('analyze'); await shot('offline-dialog');
+  await click('#scr .dla [data-a="dlgno"]');
+  await jump('branch'); await ctl('.pg-ctl [data-net="off"]'); await page.waitForTimeout(800); await shot('offline-branch');
   await ctl('.pg-ctl [data-net="on"]');
   await jump('fail'); await page.waitForTimeout(3200); await shot('analysis-failed');
-  await jump('low'); await shot('low-realtime'); await act('ai'); await shot('low-coach'); await act('aiclose');
+  await jump('low'); await shot('low-realtime');
   await jump('game'); await act('evalhelp'); await shot('eval-help');
   await click('#scr .shh [data-a="closesheet"]');
   await act('gmenu'); await act('ginfo'); await act('resedit'); await shot('result-edit');
