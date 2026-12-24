@@ -2775,6 +2775,18 @@ function namesPage() {
     <p class="hint">どの名前にも当てはまらない棋譜や、先手と後手の両方に当てはまる棋譜は、取り込むときにどちらかを選べます。</p>
     <p class="hint">名前を外しても、取り込み済みの棋譜の勝ち負けは変わりません。これから取り込む棋譜で、自動では見分けなくなります。</p></div>` };
 }
+SCR.addEventListener('submit', (e) => {
+  if (e.target.dataset.f !== 'name') return;
+  e.preventDefault();
+  const inp = document.getElementById('name-in'), n = inp.value.trim();
+  if (!n) return;
+  if (DB.names.includes(n)) { toast('その名前は登録済みです'); return; }
+  DB.names.push(n);
+  show();
+  const hit = DB.games.filter((g) => !g.self && !g.sample && (g.sente === n || g.gote === n));
+  if (hit.length) ask(`保存済みの棋譜に「${esc(n)}」がいます`, `${hit.length}局で、対局者の名前が「${esc(n)}」です。自分の対局として戦績に数えますか？`, '数える', () => { hit.forEach((g) => { g.self = g.sente === n ? 's' : 'g'; g._v = null; }); show(); toast(`${hit.length}局を自分の対局にしました`); }, { no: 'そのまま' });
+  else toast(`「${n}」を登録しました`);
+});
 A.namedel = (i) => {
   const n = DB.names.splice(+i, 1)[0];
   show();
