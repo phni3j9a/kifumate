@@ -3,14 +3,12 @@ export { StandardJob, PreciseJob, RealtimeEngine };
 import { normalizeInviteCode } from './invite-code.mjs';
 import { Invitations, limit, type Entitlement } from './invitations';
 export { Invitations } from './invitations';
-import { Coach, parseCoach, signAnalysis, type CoachEnv } from './coach';
-import { coachTags, readCoachResponse } from './coach-tools';
 import { DurableObject } from 'cloudflare:workers';
 import { RealtimeSessions, fetchRealtimeAnalysis } from './realtime';
 import { deepPositions, type PositionResult } from './deep';
 import { ApiError, RETENTION_MS, json, parseInput, readJson, sha256, weekStart, type Input, type Mode } from './model';
 
-export interface Env extends CoachEnv {
+export interface Env {
   DEVICES: DurableObjectNamespace<Device>;
   STD_JOB: DurableObjectNamespace<StandardJob>;
   PRECISE_JOB: DurableObjectNamespace<PreciseJob>;
@@ -70,38 +68,9 @@ interface Job {
 }
 export class Device extends DurableObject<Env> {
   private busy = false;
-  private coach: Coach;
   private entitlement: Entitlement = {paid: false, source: null, expiresAt: null};
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    const coachContainer = (path: 'coach-facts' | 'coach-tools', data: unknown, signal: AbortSignal) => {
-      signal.throwIfAborted();
-      return env.PRECISE_JOB.getByName('coach-' + ctx.id.toString()).fetch('http://container/' + path, {
-        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data), signal,
-      });
-    };
-    type Input = ReturnType<typeof parseCoach>;
-    const classified = new WeakMap<Input, Promise<Awaited<ReturnType<typeof coachTags>> | undefined>>();
-    const game = async (input: Input) => {
-      if (!classified.has(input)) classified.set(input, coachTags(input.input.initial, input.input.moves).catch(() => undefined));
-      return {initial: input.input.initial, moves: input.input.moves, results: input.results,
-        perspective: input.perspective, question: input.question, tags: await classified.get(input)};
-    };
-    this.coach = new Coach(ctx.storage, env, ctx.id.toString(), () => this.paid(), async (input, signal) => {
-      if (env.COACH_PROVIDER === 'fake') return undefined;
-      const response = await coachContainer('coach-facts', await game(input), signal);
-      if (!response.ok) throw new ApiError(502, 'facts_unavailable');
-      return await response.json();
-    }, () => this.refreshEntitlement(), async (input, calls, signal) => {
-      const response = await coachContainer('coach-tools', {game: await game(input), calls}, signal);
-      if (!response.ok) {
-        void response.body?.cancel().catch(() => {});
-        throw new ApiError(502, 'tools_unavailable');
-      }
-      const result = await readCoachResponse(response, signal) as {results?: unknown[]};
-      if (!Array.isArray(result?.results)) throw new ApiError(502, 'tools_unavailable');
-      return result.results;
-    });
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
       CREATE TABLE IF NOT EXISTS jobs (
         id TEXT PRIMARY KEY, fingerprint TEXT UNIQUE NOT NULL, payload TEXT NOT NULL,
@@ -110,7 +79,10 @@ export class Device extends DurableObject<Env> {
         attempts INTEGER NOT NULL DEFAULT 0, error TEXT);
       CREATE TABLE IF NOT EXISTS results (job TEXT NOT NULL, ply INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(job,ply));
       CREATE TABLE IF NOT EXISTS usage (week INTEGER PRIMARY KEY, total INTEGER NOT NULL, precise INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS coach_proofs (job TEXT PRIMARY KEY, data TEXT NOT NULL);`);
+      DROP TABLE IF EXISTS coach_requests;
+      DROP TABLE IF EXISTS coach_tasks;
+      DROP TABLE IF EXISTS coach_weekly_usage;
+      DROP TABLE IF EXISTS coach_proofs;`);
     ctx.storage.transactionSync(() => {
       if (!this.rows<{name: string}>("PRAGMA table_info(jobs)").some(c => c.name === 'deep_targets')) {
         ctx.storage.sql.exec('ALTER TABLE jobs ADD COLUMN deep_targets TEXT; ALTER TABLE jobs ADD COLUMN deep_done INTEGER NOT NULL DEFAULT 0');
@@ -160,14 +132,12 @@ export class Device extends DurableObject<Env> {
     return {id: job.id, mode: job.mode, status: job.status, next: job.cursor,
       total: input.moves.length + 1, createdAt: job.created, finishedAt: job.terminal,
       expiresAt: job.terminal === null ? null : job.terminal + RETENTION_MS, error: job.error,
-      coachProof: job.status === 'completed' && job.mode === 'precise' ? JSON.parse(this.rows<{data: string}>('SELECT data FROM coach_proofs WHERE job=?', job.id)[0]?.data ?? 'null') : null,
       ...(job.mode === 'precise' ? {deep: {total: JSON.parse(job.deep_targets ?? '[]').length, done: Math.max(0, job.deep_done)}} : {}),
       results: from === undefined ? undefined : this.results(job.id, completePrecise ? 0 : from, completePrecise && job.deep_done > 0)};
   }
   private prune(now: number) {
     this.ctx.storage.transactionSync(() => {
       this.ctx.storage.sql.exec('DELETE FROM results WHERE job IN (SELECT id FROM jobs WHERE terminal IS NOT NULL AND terminal<=?)', now - RETENTION_MS);
-      this.ctx.storage.sql.exec('DELETE FROM coach_proofs WHERE job IN (SELECT id FROM jobs WHERE terminal IS NOT NULL AND terminal<=?)', now - RETENTION_MS);
       this.ctx.storage.sql.exec('DELETE FROM jobs WHERE terminal IS NOT NULL AND terminal<=?', now - RETENTION_MS);
       this.ctx.storage.sql.exec('DELETE FROM usage WHERE week<?', weekStart(now) - 7 * 86400_000);
     });
@@ -202,7 +172,6 @@ export class Device extends DurableObject<Env> {
         this.entitlement = result;
         return json(result);
       }
-      if (url.pathname === '/v1/coach' || /^\/v1\/coach\/[a-f0-9-]{36}$/.test(url.pathname)) return await this.coach.fetch(request);
       if (url.pathname === '/v1/realtime' || /^\/v1\/realtime\/[0-9a-f-]{36}$/.test(url.pathname)) {
         const headers = new Headers(request.headers);
         headers.set('X-Realtime-Owner', this.ctx.id.toString());
@@ -272,14 +241,8 @@ export class Device extends DurableObject<Env> {
     if (result?.ply !== ply || deep && (!('score' in result) || !('mate' in result) || !Array.isArray((result as any).candidates))) throw new Error('invalid_result');
     return result;
   }
-  private proof(job: Job, input: Input, results: PositionResult[], now: number) {
-    return job.mode === 'precise' && this.env.COACH_SIGNING_KEY
-      ? signAnalysis(this.env.COACH_SIGNING_KEY, this.ctx.id.toString(), job.id, input, results, now)
-      : null;
-  }
-  private complete(job: Job, proof: Awaited<ReturnType<Device['proof']>>, now: number) {
+  private complete(job: Job, now: number) {
     this.ctx.storage.sql.exec("UPDATE jobs SET status='completed',terminal=? WHERE id=?", now, job.id);
-    if (proof) this.ctx.storage.sql.exec('INSERT INTO coach_proofs VALUES (?,?)', job.id, JSON.stringify(proof));
     this.ctx.storage.sql.exec('INSERT INTO usage VALUES (?,1,?) ON CONFLICT(week) DO UPDATE SET total=total+1,precise=precise+excluded.precise', job.week, job.mode === 'precise' ? 1 : 0);
     console.log(JSON.stringify({event: 'analysis_completed', mode: job.mode}));
   }
@@ -289,9 +252,8 @@ export class Device extends DurableObject<Env> {
   private async runDeep(job: Job, input: Input, targets: number[]) {
     if (job.deep_done === -1 || job.deep_done === targets.length) {
       const now = Date.now();
-      const proof = await this.proof(job, input, this.results(job.id, 0, job.deep_done >= 0), now);
       this.ctx.storage.transactionSync(() => {
-        if (this.stillRunning(job)) this.complete(job, proof, now);
+        if (this.stillRunning(job)) this.complete(job, now);
       });
       return;
     }
@@ -326,7 +288,6 @@ export class Device extends DurableObject<Env> {
     this.busy = true;
     try {
       await this.refreshEntitlement();
-      await this.coach.alarm();
       this.prune(Date.now());
       const job = this.rows<Job & Record<string, SqlStorageValue>>("SELECT * FROM jobs WHERE status IN ('running','queued') ORDER BY CASE status WHEN 'running' THEN 0 ELSE 1 END,created,rowid LIMIT 1")[0];
       if (!job) return;
@@ -345,12 +306,11 @@ export class Device extends DurableObject<Env> {
         const targets = results.length ? deepPositions(input.initial, results) : [];
         const completed = last && !targets.length;
         const completedAt = Date.now();
-        const proof = completed ? await this.proof(job, input, results, completedAt) : null;
         this.ctx.storage.transactionSync(() => {
           if (!this.stillRunning(job)) return;
           this.ctx.storage.sql.exec('INSERT INTO results (job,ply,data) VALUES (?,?,?)', job.id, job.cursor, JSON.stringify(result));
           this.ctx.storage.sql.exec('UPDATE jobs SET cursor=cursor+1,attempts=0,deep_targets=? WHERE id=?', targets.length ? JSON.stringify(targets) : null, job.id);
-          if (completed) this.complete(job, proof, completedAt);
+          if (completed) this.complete(job, completedAt);
         });
       } catch (error) {
         const invalid = error instanceof ApiError && error.status === 422;
@@ -363,14 +323,9 @@ export class Device extends DurableObject<Env> {
       this.busy = false;
       const next = this.rows<{attempts: number}>("SELECT attempts FROM jobs WHERE status IN ('running','queued') ORDER BY CASE status WHEN 'running' THEN 0 ELSE 1 END,created,rowid LIMIT 1")[0];
       const expiry = this.rows<{expiry: number}>('SELECT MIN(terminal) + ? AS expiry FROM jobs WHERE terminal IS NOT NULL', RETENTION_MS)[0]?.expiry;
-      const coachAlarm = this.coach.nextAlarm();
       if (next) await this.ctx.storage.setAlarm(Date.now() + (next.attempts ? Math.min(30_000, 1000 * 2 ** next.attempts) : 100));
       else if (expiry) await this.ctx.storage.setAlarm(Math.max(Date.now() + 100, expiry));
       else await this.ctx.storage.deleteAlarm();
-      if (coachAlarm !== null) {
-        const current = await this.ctx.storage.getAlarm();
-        if (current === null || current > coachAlarm) await this.ctx.storage.setAlarm(Math.max(Date.now() + 100, coachAlarm));
-      }
     }
   }
 }
@@ -411,24 +366,22 @@ export default {
         console.log(JSON.stringify({event: 'device_created'}));
         return json({token}, 201);
       }
-      if (!['/v1/jobs', '/v1/quota', '/v1/realtime', '/v1/coach', '/v1/entitlements', '/v1/invitations/redeem'].includes(url.pathname) && !/^\/v1\/(?:jobs|realtime|coach)\/[0-9a-f-]{36}$/.test(url.pathname)) throw new ApiError(404, 'not_found');
+      if (!['/v1/jobs', '/v1/quota', '/v1/realtime', '/v1/entitlements', '/v1/invitations/redeem'].includes(url.pathname) && !/^\/v1\/(?:jobs|realtime)\/[0-9a-f-]{36}$/.test(url.pathname)) throw new ApiError(404, 'not_found');
       const auth = /^Bearer ([0-9a-f]{64})$/.exec(request.headers.get('Authorization') ?? '');
       if (!auth) throw new ApiError(401, 'unauthorized');
       const hash = await sha256(auth[1]);
       await limit(env.API_LIMITER, hash, env.ENVIRONMENT);
       const family = url.pathname.split('/')[2];
       if (!['GET', 'DELETE'].includes(request.method)) await limit(env.WRITE_LIMITER, hash + ':' + family, env.ENVIRONMENT);
-      if (env.ANALYSIS_DRAIN === 'true' && ['jobs', 'realtime', 'coach'].includes(family) && ['POST', 'PUT'].includes(request.method)) throw new ApiError(503, 'analysis_unavailable');
+      if (env.ANALYSIS_DRAIN === 'true' && ['jobs', 'realtime'].includes(family) && ['POST', 'PUT'].includes(request.method)) throw new ApiError(503, 'analysis_unavailable');
       if (url.pathname === '/v1/invitations/redeem') {
         await limit(env.INVITE_LIMITER, 'device:' + hash, env.ENVIRONMENT);
         await limit(env.INVITE_LIMITER, 'ip:' + ip, env.ENVIRONMENT);
       }
       // 外部ヘッダーは必要なAPI指定だけ許可し、認証・内部設定・偽装した権利を転送しない。
       const headers = new Headers();
-      for (const name of ['Content-Type', 'Prefer']) {
-        const value = request.headers.get(name);
-        if (value !== null) headers.set(name, value);
-      }
+      const contentType = request.headers.get('Content-Type');
+      if (contentType !== null) headers.set('Content-Type', contentType);
       headers.set('X-Invite-IP', ip);
       // 権利判定の結果だけを渡す。secretの値・設定一式はDO自身のenvから読む。
       const paid = ['local', 'staging'].includes(env.ENVIRONMENT) && env.ALLOW_DEV_PAID === 'true'

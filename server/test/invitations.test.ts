@@ -156,7 +156,7 @@ describe('入口のレート制限と管理認証', () => {
     const denied = {limit: async () => ({success: false})};
     const registration = await worker.fetch(new Request('https://api/v1/devices', {method: 'POST'}), {...config, REGISTRATION_LIMITER: denied});
     expect(registration.status).toBe(429); expect(registration.headers.get('Retry-After')).toBe('60');
-    for (const path of ['/v1/quota', '/v1/jobs', '/v1/realtime', '/v1/coach', '/v1/entitlements']) {
+    for (const path of ['/v1/quota', '/v1/jobs', '/v1/realtime', '/v1/entitlements']) {
       expect((await worker.fetch(new Request('https://api' + path, {headers: headers(token)}), {...config, API_LIMITER: denied})).status).toBe(429);
     }
     expect((await worker.fetch(new Request('https://api/v1/jobs', {method: 'POST', headers: headers(token), body: '{}'}), {...config, WRITE_LIMITER: denied})).status).toBe(429);

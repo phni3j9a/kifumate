@@ -4,7 +4,6 @@ import { describe, it, expect, vi } from 'vitest';
 import { parseInput, readJson, sha256, weekStart, RETENTION_MS } from '../src/model';
 import { Device } from '../src/index';
 import { deepPositions } from '../src/deep';
-import { verifyAnalysis } from '../src/coach';
 
 const devices = (env as unknown as {DEVICES: DurableObjectNamespace<Device>}).DEVICES;
 const base = {initial: 'startpos', moves: ['7g7f'], mode: 'std'};
@@ -101,6 +100,19 @@ describe('匿名認証', () => {
     expect((await SELF.fetch('https://api/v1/quota')).status).toBe(401);
     expect((await SELF.fetch('https://api/register', {method: 'POST'})).status).toBe(404);
   });
+});
+
+it('初期化時に旧AIコーチの永続テーブルを削除する', async () => {
+  const stub = await setup();
+  await runInDurableObject(stub, (instance: any, state) => {
+    state.storage.sql.exec(`CREATE TABLE IF NOT EXISTS coach_requests (id TEXT PRIMARY KEY, week INTEGER, status TEXT, deadline INTEGER);
+      CREATE TABLE IF NOT EXISTS coach_tasks (id TEXT PRIMARY KEY, payload TEXT, started INTEGER);
+      CREATE TABLE IF NOT EXISTS coach_weekly_usage (week INTEGER PRIMARY KEY, cost INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS coach_proofs (job TEXT PRIMARY KEY, data TEXT NOT NULL);`);
+    new Device(state, instance.env);
+  });
+  const names = (await sql(stub, "SELECT name FROM sqlite_master WHERE type='table'")).map((row: any) => row.name);
+  for (const name of ['coach_requests', 'coach_tasks', 'coach_weekly_usage', 'coach_proofs']) expect(names).not.toContain(name);
 });
 
 describe('永続ジョブと回数', () => {
@@ -256,21 +268,20 @@ it('分岐APIでも認証を通し、所有者・権利の内部ヘッダーを�
   const reg = await SELF.fetch('https://api/v1/devices', {method: 'POST'});
   const {token} = await reg.json() as any;
   const hash = await sha256(token), stub = devices.getByName(hash);
-  const secrets = {COACH_API_KEY: 'realtime-provider-secret', COACH_SIGNING_KEY: 'realtime-signing-secret',
-    INVITE_ADMIN_KEY: 'realtime-admin-secret', DEV_PAID_HASHES: 'realtime-development-secret'};
+  const secrets = {INVITE_ADMIN_KEY: 'realtime-admin-secret', DEV_PAID_HASHES: 'realtime-development-secret', UNUSED_SECRET: 'realtime-unused-secret'};
   await runInDurableObject(stub, (instance: any) => {
     Object.assign(instance.env, secrets);
     instance.env.RT_ACCOUNTS = {getByName: (slot: string) => ({fetch: async (request: Request) => Response.json({
       slot, owner: request.headers.get('X-Realtime-Owner'), paid: request.headers.get('X-Dev-Paid'),
       auth: request.headers.get('Authorization'), path: new URL(request.url).pathname,
       hash: request.headers.get('X-Device-Hash'), devEntitlement: request.headers.get('X-Dev-Entitlement'),
-      config: request.headers.get('X-Coach-Config'), headers: Object.fromEntries(request.headers), body: await request.text(),
+      config: request.headers.get('X-Internal-Config'), headers: Object.fromEntries(request.headers), body: await request.text(),
     })})};
   });
   const body = JSON.stringify({initial: 'startpos', moves: []});
   const response = await SELF.fetch('https://api/v1/realtime', {method: 'POST', body, headers: {
     'Content-Type': 'application/json', Authorization: 'Bearer ' + token, 'X-Realtime-Owner': 'f'.repeat(64), 'X-Dev-Paid': '1',
-    'X-Dev-Entitlement': '1', 'X-Device-Hash': 'forged', 'X-Coach-Config': 'forged',
+    'X-Dev-Entitlement': '1', 'X-Device-Hash': 'forged', 'X-Internal-Config': 'forged',
   }});
   expect(response.status).toBe(200);
   const result = await response.json() as any;
@@ -287,7 +298,6 @@ describe('精密の2段目', () => {
   const result = (ply: number, deep = false) => ({ply, score: score(deep ? 100 : ply % 2 ? -900 : 0), candidates: [], mate: null});
   async function engine(stub: any, deep: (ply: number) => Response | Promise<Response>) {
     return runInDurableObject(stub, (instance: any) => {
-      instance.env.COACH_SIGNING_KEY = 'deep-device-test-key';
       instance.env.PRECISE_JOB = {getByName: () => ({fetch: async (url: string, init: RequestInit) => {
         const payload = JSON.parse(init.body as string);
         expect(payload).toEqual({...input, ply: payload.ply});
@@ -309,8 +319,9 @@ describe('精密の2段目', () => {
     });
     const path = `/v1/jobs/${data.id}`;
     const stage = (await request(stub, path + '?from=39')).data;
-    expect(stage).toMatchObject({status: 'running', next: 40, deep: {total: 4, done: 0}, coachProof: null,
+    expect(stage).toMatchObject({status: 'running', next: 40, deep: {total: 4, done: 0},
       results: [result(39)], quota: {reserved: {total: 1, precise: 1}, completed: {total: 0, precise: 0}}});
+    expect(stage).not.toHaveProperty('coachProof');
     return {stub, path};
   }
   it('対象の前後を組で選ぶ。序盤・同点・重複・欠損・詰み確定・後手始まりを処理する', () => {
@@ -337,24 +348,23 @@ describe('精密の2段目', () => {
     const rows2 = Array.from({length: 37}, (_, ply) => ({ply, score: mirrored.has(ply) ? score(mirrored.get(ply)!) : null, mate: null}));
     expect(deepPositions('startpos', rows2)).toEqual([30, 31]);
   });
-  it('再起動して続きから探索し、完了時は全件を返して深読みを含む署名と1局を確定する', async () => {
+  it('再起動して続きから探索し、完了時は全件を返して深読み結果を確定する', async () => {
     const called: number[] = [];
     const {stub, path} = await start(ply => { called.push(ply); return Response.json(result(ply, true)); });
     await tick(stub);
     const progress = (await request(stub, path + '?from=40')).data;
-    expect(progress).toMatchObject({status: 'running', next: 40, deep: {total: 4, done: 1}, results: [], coachProof: null});
+    expect(progress).toMatchObject({status: 'running', next: 40, deep: {total: 4, done: 1}, results: []});
     await runInDurableObject(stub, (instance: any, state) => new Device(state, instance.env).alarm());
     for (let i = 0; i < 5; i++) await tick(stub);
     expect(called).toEqual([30, 31, 32, 33]);
     const done = (await request(stub, path + '?from=40')).data;
     expect(done).toMatchObject({status: 'completed', deep: {total: 4, done: 4}, next: 40,
       quota: {reserved: {total: 0, precise: 0}, completed: {total: 1, precise: 1}}});
+    expect(done).not.toHaveProperty('coachProof');
     expect(done.results).toEqual(Array.from({length: 40}, (_, i) => ({...result(i), ...(called.includes(i) ? {deep: result(i, true)} : {})})));
-    await expect(verifyAnalysis('deep-device-test-key', stub.id.toString(), input, done.results, done.coachProof)).resolves.toBeUndefined();
-    await expect(verifyAnalysis('deep-device-test-key', stub.id.toString(), input, done.results.map(({deep: _, ...r}: any) => r), done.coachProof)).rejects.toThrow('invalid_proof');
     await sql(stub, 'UPDATE jobs SET terminal=?', Date.now() - RETENTION_MS);
     await tick(stub);
-    for (const table of ['jobs', 'results', 'coach_proofs']) expect(await sql(stub, `SELECT * FROM ${table}`)).toEqual([]);
+    for (const table of ['jobs', 'results']) expect(await sql(stub, `SELECT * FROM ${table}`)).toEqual([]);
   });
   it.each([404, 503])('HTTP %i では深読みを公開せず精密1局で完了する', async (status) => {
     const called: number[] = [];
@@ -367,10 +377,10 @@ describe('精密の2段目', () => {
     const done = (await request(stub, path + '?from=40')).data;
     expect(done).toMatchObject({status: 'completed', next: 40, error: null, deep: {total: 4, done: 0},
       quota: {reserved: {total: 0, precise: 0}, completed: {total: 1, precise: 1}}});
+    expect(done).not.toHaveProperty('coachProof');
     expect(done.results).toEqual(Array.from({length: 40}, (_, i) => result(i)));
-    await expect(verifyAnalysis('deep-device-test-key', stub.id.toString(), input, done.results, done.coachProof)).resolves.toBeUndefined();
   });
-  it('512手・長い候補・詰み応手を含む全件を返し、コーチの1 MiB上限は維持する', async () => {
+  it('512手・長い候補・詰み応手を含む全件を返す', async () => {
     const stub = await setup(true);
     const long = {...input, moves: Array(512).fill('7g7f')};
     const created = (await request(stub, '/v1/jobs', 'POST', long)).data;
@@ -383,7 +393,6 @@ describe('精密の2段目', () => {
     });
     // 探索結果のサイズだけを検証する人工データ。棋譜の合法性はbridgeのテストで確認する。
     await runInDurableObject(stub, (instance: any, state) => {
-      instance.env.COACH_SIGNING_KEY = 'deep-device-test-key';
       state.storage.transactionSync(() => {
         state.storage.sql.exec("UPDATE jobs SET status='running',cursor=513,deep_targets=?,deep_done=51 WHERE id=?", JSON.stringify(target), created.id);
         for (const r of positions) state.storage.sql.exec('INSERT INTO results VALUES (?,?,?)', created.id, r.ply, JSON.stringify(r));
@@ -394,9 +403,7 @@ describe('精密の2段目', () => {
     expect(reply).toMatchObject({status: 'completed', next: 513, deep: {total: 51, done: 51}});
     expect(reply.results).toEqual(positions);
     expect(new TextEncoder().encode(JSON.stringify(reply)).length).toBeGreaterThan(1_048_576);
-    await expect(verifyAnalysis('deep-device-test-key', stub.id.toString(), long, reply.results, reply.coachProof)).resolves.toBeUndefined();
-    const coach = await request(stub, '/v1/coach', 'POST', {analysis: {...long, results: reply.results}, proof: reply.coachProof});
-    expect(coach).toMatchObject({status: 413, data: {error: 'input_too_large'}});
+    expect(reply).not.toHaveProperty('coachProof');
   });
   it('深読み中に中止すると遅れて届いた結果を保存せず予約を返す', async () => {
     let started!: () => void;
@@ -412,7 +419,7 @@ describe('精密の2段目', () => {
       release(); await running;
     });
     const done = (await request(stub, path)).data;
-    expect(done).toMatchObject({status: 'cancelled', next: 40, deep: {total: 4, done: 0}, coachProof: null,
+    expect(done).toMatchObject({status: 'cancelled', next: 40, deep: {total: 4, done: 0},
       quota: {reserved: {total: 0, precise: 0}, completed: {total: 0, precise: 0}, preciseRemaining: 20}});
     expect(done.results).toEqual(Array.from({length: 40}, (_, i) => result(i)));
   });
