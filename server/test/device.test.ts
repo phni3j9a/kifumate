@@ -107,12 +107,13 @@ it('初期化時に旧AIコーチの永続テーブルを削除する', async ()
   await runInDurableObject(stub, (instance: any, state) => {
     state.storage.sql.exec(`CREATE TABLE IF NOT EXISTS coach_requests (id TEXT PRIMARY KEY, week INTEGER, status TEXT, deadline INTEGER);
       CREATE TABLE IF NOT EXISTS coach_tasks (id TEXT PRIMARY KEY, payload TEXT, started INTEGER);
-      CREATE TABLE IF NOT EXISTS coach_weekly_usage (week INTEGER PRIMARY KEY, cost INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS coach_usage (month INTEGER PRIMARY KEY, total INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS coach_weekly_usage (week INTEGER PRIMARY KEY, used_nano_usd INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS coach_proofs (job TEXT PRIMARY KEY, data TEXT NOT NULL);`);
     new Device(state, instance.env);
   });
   const names = (await sql(stub, "SELECT name FROM sqlite_master WHERE type='table'")).map((row: any) => row.name);
-  for (const name of ['coach_requests', 'coach_tasks', 'coach_weekly_usage', 'coach_proofs']) expect(names).not.toContain(name);
+  for (const name of ['coach_requests', 'coach_tasks', 'coach_usage', 'coach_weekly_usage', 'coach_proofs']) expect(names).not.toContain(name);
 });
 
 describe('永続ジョブと回数', () => {

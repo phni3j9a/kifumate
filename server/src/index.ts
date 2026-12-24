@@ -81,6 +81,7 @@ export class Device extends DurableObject<Env> {
       CREATE TABLE IF NOT EXISTS usage (week INTEGER PRIMARY KEY, total INTEGER NOT NULL, precise INTEGER NOT NULL);
       DROP TABLE IF EXISTS coach_requests;
       DROP TABLE IF EXISTS coach_tasks;
+      DROP TABLE IF EXISTS coach_usage;
       DROP TABLE IF EXISTS coach_weekly_usage;
       DROP TABLE IF EXISTS coach_proofs;`);
     ctx.storage.transactionSync(() => {
