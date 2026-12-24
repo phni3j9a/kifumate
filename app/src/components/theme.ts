@@ -18,9 +18,6 @@ export const colors = {
   trend: "#FFE27A", // 戦績グラフの面
   sand: "#FFE9A8", // タグ・行アイコン・選ばれていないタブ
   sky: "#DCE6FF", // 相手側のタグ
-  advice: "#E4F8F3", // AIコーチの助言
-  skeleton: "#F1E8CF",
-  skeletonHighlight: "#FFF6DD",
   barStripe: "#EFE6CC",
   pausedStripe: "#FFD9A8",
   graphPhase: "#FFF7DF",

@@ -1,5 +1,3 @@
-import { COACH_ENABLED } from "../../analysis/environment";
-import { useCoach } from "../../coach/provider";
 import { useCallback, useRef, useState, type ComponentRef } from "react";
 import { ScrollView } from "react-native";
 import { router, useFocusEffect, useScrollToTop } from "expo-router";
@@ -12,17 +10,15 @@ export default function Settings() {
   const db = useSQLiteContext();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   useScrollToTop(scroll);
-  const { profile, controller: coach } = useCoach();
   const { controller } = useAnalysis();
   const [names, setNames] = useState("");
   useFocusEffect(
     useCallback(() => {
       void controller.sync();
-      if (COACH_ENABLED) void coach.sync();
       listAliases(db)
         .then((a) => setNames(a.map((n) => n.name).join("、")))
         .catch(() => setNames(""));
-    }, [db, controller, coach]),
+    }, [db, controller]),
   );
   return (
     <Screen>
@@ -46,7 +42,7 @@ export default function Settings() {
             onPress={() => router.push("/invitation")}
           />
         </Card>
-        <SectionTitle>{COACH_ENABLED ? "対局と解説" : "対局"}</SectionTitle>
+        <SectionTitle>対局</SectionTitle>
         <Card>
           <Row
             first
@@ -55,14 +51,6 @@ export default function Settings() {
             sub={names || "未登録"}
             onPress={() => router.push("/names")}
           />
-          {COACH_ENABLED && (
-            <Row
-              icon="flag"
-              title="学習プロフィール"
-              sub={`練習中の戦法：${profile.practice.join("・") || "なし"}`}
-              onPress={() => router.push("/profile")}
-            />
-          )}
         </Card>
         <SectionTitle>データ</SectionTitle>
         <Card>

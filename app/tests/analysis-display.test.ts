@@ -388,7 +388,6 @@ test("復元した途中結果は解析済み扱いにせず、結果のない�
     moves: ["7g7f"],
     mode: "precise" as const,
     results: [result(0, 0)],
-    coachProof: null,
     jobId: "",
     partial: true,
   };

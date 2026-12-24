@@ -51,7 +51,6 @@ export interface Job {
   expiresAt: number | null;
   error: string | null;
   results: AnalysisResult[];
-  coachProof: unknown;
   deep?: { total: number; done: number };
 }
 export const deepProgress = (job?: Job | null) =>
@@ -72,7 +71,6 @@ export interface Saved extends Input {
   /** 中断した解析から持ち出した、再送しない閲覧用の途中結果。 */
   partial?: boolean;
   results: AnalysisResult[];
-  coachProof: unknown;
   jobId: string;
 }
 export interface Analysis {

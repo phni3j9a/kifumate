@@ -1,4 +1,3 @@
-import { COACH_ENABLED } from "../analysis/environment";
 import { GraphMarkIcon } from "../components/graph-mark";
 import {
   useCallback,
@@ -23,14 +22,10 @@ import {
 } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import { useCoach } from "../coach/provider";
-import { practices } from "../coach/types";
 import { useAppData } from "../components/data-provider";
-import { Icon } from "../components/icons";
 import { toast } from "../components/overlay";
 import {
   Button,
-  Chip,
   Hint,
   Input,
   mascots,
@@ -58,39 +53,20 @@ const scenes = [
     "分岐を試す",
     "盤の駒を動かして、「こう指していたら？」を確かめられます。本譜（実際に指した手順）や戦績は変わりません。",
   ],
-  [
-    "コーチに質問",
-    "解析結果をもとに、AIコーチが対局を言葉で解説します。気になったことは、続けて質問できます。",
-  ],
-  [
-    "目標を決める",
-    "練習中の戦法と目標を教えてください。コーチ（有料プラン）の解説に反映します。",
-  ],
   ["さあ、はじめよう", "準備ができました。まずは1局、取り込んでみましょう。"],
 ] as const;
-const steps = COACH_ENABLED ? [0, 1, 2, 3, 4, 5, 6] : [0, 1, 2, 3, 6];
+const steps = [0, 1, 2, 3, 6] as const;
 export default function Onboarding() {
   const db = useSQLiteContext(),
     app = useAppData(),
-    coach = useCoach(),
     replay = app.completed;
   const [{ step, direction }, setScene] = useState({ step: 0, direction: 1 }),
     [name, setName] = useState(""),
-    [practice, setPractice] = useState<string[]>([]),
-    [goal, setGoal] = useState(""),
     [saving, setSaving] = useState(false);
   const [stage, setStage] = useState({ width: 0, height: 0 });
   const [progress] = useState(() => new Animated.Value(0));
   const [reduceMotion, setReduceMotion] = useState<boolean | null>(null);
-  const initialized = useRef(false),
-    scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  useEffect(() => {
-    if (coach.ready && !initialized.current) {
-      initialized.current = true;
-      setPractice([...coach.profile.practice]);
-      setGoal(coach.profile.goal);
-    }
-  }, [coach.ready, coach.profile]);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   useEffect(() => {
     let live = true;
     void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
@@ -140,7 +116,7 @@ export default function Onboarding() {
     },
   });
   async function finish(toImport: boolean) {
-    if (saving || (COACH_ENABLED && !coach.ready)) return;
+    if (saving) return;
     setSaving(true);
     try {
       const n = name.trim();
@@ -149,12 +125,6 @@ export default function Onboarding() {
           ...(await listAliases(db)).map((a) => a.name),
           n,
         ]);
-      if (COACH_ENABLED)
-        await coach.controller.setProfile({
-          ...coach.profile,
-          practice,
-          goal: goal.trim(),
-        });
       await app.complete();
       if (replay && !toImport) router.back();
       else router.replace(toImport ? "/import" : "/");
@@ -178,7 +148,7 @@ export default function Onboarding() {
   );
   const sceneId = steps[step]!,
     last = step === steps.length - 1,
-    scene = scenes[sceneId]!,
+    scene = scenes[step]!,
     image = mascots[`onb-${sceneId + 1}` as Mascot];
   // 画像自体を contain 後の寸法にして、縦の余白を残さず底に揃える。
   const imageHeight = Math.max(
@@ -193,13 +163,11 @@ export default function Onboarding() {
       ? replay
         ? ""
         : "バックアップから復元する"
-      : sceneId === 5
-        ? "あとで決める"
-        : last
-          ? replay
-            ? "閉じる"
-            : "あとで"
-          : "";
+      : last
+        ? replay
+          ? "閉じる"
+          : "あとで"
+        : "";
   return (
     <Screen bottom>
       <View
@@ -383,94 +351,23 @@ export default function Onboarding() {
                   gap: 8,
                 }}
               >
-                {(["悪手", "疑問手", "好手", "詰みあり"] as const).map((label) => (
-                  <View
-                    key={label}
-                    style={{
-                      height: 24,
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 5,
-                      marginRight: 6,
-                    }}
-                  >
-                    <GraphMarkIcon kind={label} size={18} />
-                    <Text style={font(700, 12)}>{label}</Text>
-                  </View>
-                ))}
-              </View>
-            )}
-            {sceneId === 4 && (
-              <View
-                style={{
-                  marginTop: 12,
-                  paddingVertical: 7,
-                  paddingHorizontal: 9,
-                  borderWidth: line.thin,
-                  borderStyle: "dashed",
-                  borderColor: colors.dash,
-                  borderRadius: 12,
-                  flexDirection: "row",
-                  gap: 7,
-                  alignItems: "center",
-                }}
-              >
-                <Icon name="lock" size={14} />
-                <Text style={[font(700, 11, 1.5, colors.ink2), { flex: 1 }]}>
-                  AIコーチは有料プランの機能です。解析（週10局まで）と分岐は、無料で使えます。
-                </Text>
-              </View>
-            )}
-            {sceneId === 5 && (
-              <View style={{ marginTop: 12 }}>
-                <Text style={[font(700, 12, 1.5), { marginBottom: 6 }]}>
-                  練習中の戦法（いくつでも）
-                </Text>
-                <View
-                  accessibilityLabel="練習中の戦法"
-                  style={{
-                    flexDirection: "row",
-                    flexWrap: "wrap",
-                    gap: 6,
-                    marginBottom: 10,
-                  }}
-                >
-                  {practices.map((p) => (
-                    <Chip
-                      key={p}
-                      label={p}
-                      multiple
-                      selected={practice.includes(p)}
-                      onPress={() => {
-                        if (!practice.includes(p) && practice.length >= 10) {
-                          toast("練習中の戦法は10個まで選べます");
-                          return;
-                        }
-                        setPractice(
-                          practice.includes(p)
-                            ? practice.filter((v) => v !== p)
-                            : [...practice, p],
-                        );
+                {(["悪手", "疑問手", "好手", "詰みあり"] as const).map(
+                  (label) => (
+                    <View
+                      key={label}
+                      style={{
+                        height: 24,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 5,
+                        marginRight: 6,
                       }}
-                    />
-                  ))}
-                </View>
-                <Text
-                  style={[
-                    font(700, 12, 1.5),
-                    { marginTop: 4, marginBottom: 6 },
-                  ]}
-                >
-                  目標
-                </Text>
-                <Input
-                  accessibilityLabel="目標"
-                  autoComplete="off"
-                  maxLength={60}
-                  placeholder="例：初段になりたい"
-                  value={goal}
-                  onChangeText={setGoal}
-                />
+                    >
+                      <GraphMarkIcon kind={label} size={18} />
+                      <Text style={font(700, 12)}>{label}</Text>
+                    </View>
+                  ),
+                )}
               </View>
             )}
           </Animated.View>
@@ -480,7 +377,7 @@ export default function Onboarding() {
         <Button
           kind="pri"
           wide
-          disabled={saving || (COACH_ENABLED && !coach.ready)}
+          disabled={saving}
           onPress={() => (last ? void finish(true) : go(1))}
         >
           {step === 0
@@ -503,13 +400,7 @@ export default function Onboarding() {
                     params: { restore: "1" },
                   });
                 else if (last) void finish(false);
-                else {
-                  if (!replay) {
-                    setPractice([]);
-                    setGoal("");
-                  }
-                  go(1);
-                }
+                else go(1);
               }}
             >
               {alt}

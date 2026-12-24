@@ -10,6 +10,6 @@ try:
     results = [engine.analyze(dict(initial='startpos', moves=moves, mode='precise', ply=i))
                for i in range(len(moves) + 1)]
     json.dump(dict(initial='startpos', moves=moves, mode='precise', results=results,
-                   coachProof=None, jobId='bundled-sample-v1'), sys.stdout, ensure_ascii=False)
+                   jobId='bundled-sample-v1'), sys.stdout, ensure_ascii=False)
 finally:
     engine.close()

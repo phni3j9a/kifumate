@@ -73,10 +73,10 @@ test("無料残数からプランへ移動し、絞り込みと選択中タブ�
   await tab("戦績").click();
   await atTop(period);
   await tab("設定").click();
-  const profile = button(/^学習プロフィール/);
-  await toMiddle(profile);
+  const backup = button(/^バックアップと復元/);
+  await toMiddle(backup);
   await tab("設定").click();
-  await atTop(profile);
+  await atTop(backup);
 });
 
 const kif = readFileSync("tests/fixtures/standard.kif", "utf8");

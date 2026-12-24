@@ -5,7 +5,6 @@ import {
   EntitlementsProvider,
   useEntitlements,
 } from "../entitlements/provider";
-import { CoachProvider } from "../coach/provider";
 import {
   createContext,
   useContext,
@@ -192,7 +191,7 @@ export function AnalysisProvider({ children }: PropsWithChildren) {
     <Context.Provider value={context}>
       <RealtimeContext.Provider value={realtime}>
         <EntitlementsProvider controller={client.access}>
-          <CoachProvider client={client}>{children}</CoachProvider>
+          {children}
         </EntitlementsProvider>
       </RealtimeContext.Provider>
     </Context.Provider>
