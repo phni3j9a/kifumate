@@ -16,9 +16,12 @@ import cshogi
 from shogi_input import InvalidInput, MOVE, validate_sfen
 
 MAX_MOVES = 512
-MODES = {"std": (250, 1, 1), "precise": (1000, 2, 3)}
+MODES = {"std": (150, 1, 1), "precise": (1000, 2, 3)}
 DEEP_SEARCH_MS = 5000
+REALTIME_INITIAL_MS = 250
 MAX_REALTIME_SEARCH_MS = 60_000
+# (Threads, MultiPV)。全局解析や初回表示を変えずに継続探索だけ調整できる。
+REALTIME_OPTIONS = {"initial": (1, 1), "continuation": (1, 1)}
 
 
 class Superseded(Exception):
@@ -181,7 +184,7 @@ class Engine:
                                 ("USI_Hash", 128), ("BookFile", "no_book"), ("NetworkDelay", 0),
                                 ("MinimumThinkingTime", 0), ("EnteringKingRule", "CSARule27")]:
                 self.send(f"setoption name {name} value {value}")
-            self.mode = None
+            self.options = None
         except Exception:
             self.close()
             raise
@@ -219,8 +222,9 @@ class Engine:
             if len(lines) > 10000 or time.monotonic() >= deadline:
                 raise RuntimeError("analysis_timeout")
 
-    def analyze(self, data, cancel=None, movetime_ms=None, *, deep=False):
-        board, initial, moves, mode, ply, repetition = prepare(data, realtime=cancel is not None or movetime_ms is not None)
+    def analyze(self, data, cancel=None, movetime_ms=None, *, deep=False, continuation=False):
+        realtime = cancel is not None or movetime_ms is not None
+        board, initial, moves, mode, ply, repetition = prepare(data, realtime=realtime)
         if repetition:
             if cancel is not None and cancel.is_set():
                 raise Superseded()
@@ -228,18 +232,20 @@ class Engine:
             if movetime_ms is not None:
                 result['terminal'] = True
             return result
-        ms, threads, multipv = MODES[mode]
-        if deep:
-            ms = DEEP_SEARCH_MS
-        elif movetime_ms is not None:
-            ms = movetime_ms
-        if self.mode != mode:
+        if realtime:
+            ms = REALTIME_INITIAL_MS if movetime_ms is None else movetime_ms
+            threads, multipv = REALTIME_OPTIONS["continuation" if continuation else "initial"]
+        else:
+            ms, threads, multipv = MODES[mode]
+            if deep:
+                ms = DEEP_SEARCH_MS
+        if self.options != (threads, multipv):
             self.send(f"setoption name Threads value {threads}")
             self.send(f"setoption name MultiPV value {multipv}")
             self.send("isready")
             self.until("readyok", 30)
             self.send("usinewgame")
-            self.mode = mode
+            self.options = (threads, multipv)
         if cancel is not None and cancel.is_set():
             raise Superseded()
         position = "startpos" if initial == "startpos" else "sfen " + initial
@@ -337,6 +343,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(413, {"error": "input_too_large"})
             data = json.loads(self.rfile.read(length))
             cancel = movetime_ms = None
+            round_number = 0
             if realtime:
                 keys = {'initial', 'moves', 'mode', 'ply', 'sessionId', 'sequence'}
                 if deepening:
@@ -344,10 +351,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(data, dict) or set(data) != keys:
                     raise InvalidInput()
                 session, sequence = data.pop('sessionId'), data.pop('sequence')
-                round_number = 0
                 if deepening:
                     round_number, movetime_ms = data.pop('round'), data.pop('movetimeMs')
-                    if type(movetime_ms) is not int or not MODES['std'][0] <= movetime_ms <= MAX_REALTIME_SEARCH_MS:
+                    if type(movetime_ms) is not int or not REALTIME_INITIAL_MS <= movetime_ms <= MAX_REALTIME_SEARCH_MS:
                         raise InvalidInput()
                 if data['mode'] != 'std' or data['ply'] != len(data['moves']):
                     raise InvalidInput()
@@ -362,7 +368,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise Superseded()
                     if engine is None:
                         engine = Engine()
-                    result = engine.analyze(data, deep=True) if deep else engine.analyze(data, cancel, movetime_ms)
+                    result = engine.analyze(data, cancel, movetime_ms, deep=deep, continuation=round_number > 0)
                 except Superseded:
                     raise
                 except Exception:
