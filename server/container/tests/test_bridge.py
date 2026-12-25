@@ -71,8 +71,12 @@ def test_fake_engine_usi_protocol(monkeypatch):
         assert result['mate'] is None
         assert 'INTERNAL_NAME' not in json.dumps(result)
         assert commands == ['setoption name Threads value 1', 'setoption name MultiPV value 1',
-                            'isready', 'usinewgame', 'position startpos', 'go movetime 250']
+                            'isready', 'usinewgame', 'position startpos', 'go movetime 150']
         assert 'terminal' not in result
+        commands.clear()
+        # cancelだけ渡す初回のリアルタイムはstdの150msではなく250msのまま。
+        assert engine.analyze(payload(), threading.Event())['score'] == {'kind': 'cp', 'value': 123}
+        assert commands == ['position startpos', 'go movetime 250']
         commands.clear()
         for ms in (500, 60_000):
             assert engine.analyze(payload(), movetime_ms=ms)['terminal'] is False
@@ -81,6 +85,37 @@ def test_fake_engine_usi_protocol(monkeypatch):
         assert 'terminal' not in engine.analyze(payload(mode='precise'))
         assert commands == ['setoption name Threads value 2', 'setoption name MultiPV value 3',
                             'isready', 'usinewgame', 'position startpos', 'go movetime 1000']
+        commands.clear()
+        assert 'terminal' not in engine.analyze(payload())
+        assert commands == ['setoption name Threads value 1', 'setoption name MultiPV value 1',
+                            'isready', 'usinewgame', 'position startpos', 'go movetime 150']
+    finally:
+        engine.close()
+
+
+def test_realtime_options_are_independent_and_cached_by_threads_and_multipv(monkeypatch):
+    monkeypatch.setitem(bridge.MODES, 'std', (999, 2, 2))
+    engine = bridge.Engine([sys.executable, str(ROOT / 'tests/fake_engine.py')])
+    monkeypatch.setattr(engine, 'send', Mock(wraps=engine.send))
+    try:
+        engine.analyze(payload())
+        engine.analyze(payload(), threading.Event())
+        engine.analyze(payload(), movetime_ms=500, continuation=True)
+        # 同じmode='std'のまま、継続探索だけMultiPVを変更した場合。
+        monkeypatch.setitem(bridge.REALTIME_OPTIONS, 'continuation', (1, 3))
+        engine.analyze(payload(), movetime_ms=1000, continuation=True)
+        engine.analyze(payload(), movetime_ms=2000, continuation=True)
+        engine.analyze(payload(), movetime_ms=250)
+        assert [c.args[0] for c in engine.send.call_args_list] == [
+            'setoption name Threads value 2', 'setoption name MultiPV value 2', 'isready', 'usinewgame',
+            'position startpos', 'go movetime 999',
+            'setoption name Threads value 1', 'setoption name MultiPV value 1', 'isready', 'usinewgame',
+            'position startpos', 'go movetime 250', 'position startpos', 'go movetime 500',
+            'setoption name Threads value 1', 'setoption name MultiPV value 3', 'isready', 'usinewgame',
+            'position startpos', 'go movetime 1000', 'position startpos', 'go movetime 2000',
+            'setoption name Threads value 1', 'setoption name MultiPV value 1', 'isready', 'usinewgame',
+            'position startpos', 'go movetime 250',
+        ]
     finally:
         engine.close()
 
@@ -235,7 +270,7 @@ def test_realtime_fourfold_repetition_is_terminal(monkeypatch):
 
 def test_realtime_searches_after_breaking_repetition():
     moves = ['5i5h', '5a5b', '5h5i', '5b5a'] * 3 + ['7g7f', '3c3d']
-    engine = Mock(spec=bridge.Engine, mode='std')
+    engine = Mock(spec=bridge.Engine, options=(1, 1))
     engine.until.return_value = ['info depth 4 score cp 123 pv 2g2f', 'bestmove 2g2f']
 
     result = bridge.Engine.analyze(engine, payload(moves=moves, ply=len(moves)), movetime_ms=250)
@@ -261,7 +296,7 @@ def test_realtime_stop_drains_bestmove_and_reuses_process():
         thread.start()
         # readyok と探索の開始を待つ。遅い偽エンジンは stop まで bestmove を返さない。
         deadline = time.monotonic() + 2
-        while engine.mode is None and time.monotonic() < deadline:
+        while engine.options is None and time.monotonic() < deadline:
             time.sleep(0.005)
         time.sleep(0.02)
         began = time.monotonic()
@@ -281,8 +316,10 @@ def test_realtime_http_replaces_search_before_lock(monkeypatch):
     import time
     # 新しい要求はエンジンの直列ロックを待つ前に旧要求を止める。
     entered, cancelled = threading.Event(), threading.Event()
+    searches = []
     class FakeEngine:
-        def analyze(self, data, cancel, movetime_ms):
+        def analyze(self, data, cancel, movetime_ms, *, deep, continuation):
+            searches.append((movetime_ms, deep, continuation))
             if data['ply'] == 0:
                 entered.set()
                 assert cancel.wait(2)
@@ -327,7 +364,7 @@ def test_realtime_http_replaces_search_before_lock(monkeypatch):
         assert send(2, ['7g7f'], round_number=1)[0] == 409
         assert send(2, ['7g7f'], round_number=2)[0] == 409
         assert send(99, ['7g7f'], session_id='b' * 36)[0] == 409
-        for ms in (0, 249, 60_001, True, '500', 250.5):
+        for ms in (0, 150, 249, 60_001, True, '500', 250.5):
             assert send(3, ['7g7f'], movetime_ms=ms)[0] == 422
         for number in (-1, True, '3', 3.5):
             assert send(3, ['7g7f'], round_number=number)[0] == 422
@@ -337,6 +374,8 @@ def test_realtime_http_replaces_search_before_lock(monkeypatch):
         assert send(4, ['7g7f'], round_number=None) == (200, {
             'ply': 1, 'score': {'kind': 'cp', 'value': 10}, 'candidates': [], 'mate': None})
         assert send(4, ['7g7f'], round_number=None)[0] == 409
+        assert searches == [(250, False, False), (250, False, False), (60_000, False, True),
+                            (250, False, False), (None, False, False)]
     finally:
         server.shutdown(); server.server_close(); serving.join(); first.join(timeout=1)
 
