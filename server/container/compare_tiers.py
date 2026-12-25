@@ -28,7 +28,7 @@ from bridge import Engine, MODES, cpu_details, prepare, selected_engine
 GAMES = Path(__file__).resolve().parents[1] / 'scripts' / 'games'
 OPENING = 30
 SHALLOW, DEEP = (500, 2, 3), (5000, 2, 3)
-SETTINGS = {'S': MODES['std'], 'P': MODES['precise'], 'N': SHALLOW, 'R': (5000, 4, 1)}
+SETTINGS = {'S': MODES['std'], 'P': (1000, 2, 3), 'N': SHALLOW, 'R': (5000, 4, 1)}
 STANDARD_3_USD_PER_SECOND = 2 * 0.000020 + 8 * 0.0000025 + 16 * 0.00000007
 
 

@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest';
 vi.mock("cloudflare:workers", () => ({DurableObject: class { constructor(protected ctx: unknown, protected env: unknown) {} }}));
-import { PreciseJob, RealtimeEngine } from '../src/analysis-container';
+import { StandardJob, PreciseJob, RealtimeEngine } from '../src/analysis-container';
 
-it('準備完了後だけ探索を1回転送し、次の局面では同じエンジンを使う', async () => {
+it('準備完了後だけ探索を1回転送し、次の局面では同じエンジンを使う。旧PreciseJobも1 vCPUで残す', async () => {
   const calls: string[] = [];
   const container = {
     running: false, images: {base: 'image'},
@@ -13,11 +13,21 @@ it('準備完了後だけ探索を1回転送し、次の局面では同じエン
       return new Response(null, {status: calls.length === 1 ? 503 : 200});
     }}),
   };
-  const worker = new PreciseJob({container} as unknown as DurableObjectState, {});
+  const worker = new StandardJob({container} as unknown as DurableObjectState, {});
   for (let i = 0; i < 2; i++) expect((await worker.fetch(new Request('http://container/analyze'))).ok).toBe(true);
   expect(calls).toEqual(['http://container/health', 'http://container/health', 'http://container/analyze', 'http://container/analyze']);
-  expect(container.start).toHaveBeenCalledExactlyOnceWith({image: 'image', enableInternet: false, instance: {vcpu: 2, memoryMib: 1536, diskMb: 2000}});
+  expect(container.start).toHaveBeenCalledExactlyOnceWith({image: 'image', enableInternet: false, instance: {vcpu: 1, memoryMib: 1536, diskMb: 2000}});
   expect(container.setInactivityTimeout).toHaveBeenCalledWith(10_000);
+});
+
+it('旧PreciseJobは既存bindingのため残しつつ全局と同じ1 vCPUで起動する', async () => {
+  const container = {
+    running: false, images: {base: 'image'}, start: vi.fn(() => { container.running = true; }),
+    setInactivityTimeout: vi.fn(), getTcpPort: () => ({fetch: async () => new Response(null, {status: 200})}),
+  };
+  const worker = new PreciseJob({container} as unknown as DurableObjectState, {});
+  expect((await worker.fetch(new Request('http://container/analyze'))).ok).toBe(true);
+  expect(container.start).toHaveBeenCalledExactlyOnceWith({image: 'image', enableInternet: false, instance: {vcpu: 1, memoryMib: 1536, diskMb: 2000}});
 });
 
 it('停止RPCが先着しても遅着した探索は再生成後も起動しない。再開世代の終了だけを台帳へ通知する', async () => {
@@ -64,7 +74,7 @@ it('診断は固定フィールドのみ。例外名や本文・ヘッダーを�
   const send = vi.fn().mockResolvedValueOnce(new Response('private-health', {status: 503})).mockResolvedValueOnce(new Response())
     .mockResolvedValueOnce(new Response('private-body', {status: 502})).mockRejectedValueOnce(bad);
   const container = {running: false, images: {base: ''}, start: vi.fn(() => {container.running = true;}), setInactivityTimeout: vi.fn(), getTcpPort: () => ({fetch: send})};
-  const job = new PreciseJob({container} as unknown as DurableObjectState, {});
+  const job = new StandardJob({container} as unknown as DurableObjectState, {});
   try {
     expect((await job.fetch(request)).status).toBe(502); await expect(job.fetch(request)).rejects.toBe(bad);
     container.running = false; container.start.mockImplementationOnce(() => { throw bad; });
@@ -81,7 +91,7 @@ it('準備期限切れは一度だけ記録する', async () => {
   const limit = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort(new DOMException('', 'TimeoutError')));
   try {
     const container = {running: true, getTcpPort: vi.fn(), setInactivityTimeout: vi.fn()};
-    const job = new PreciseJob({container, waitUntil: vi.fn()} as unknown as DurableObjectState, {});
+    const job = new StandardJob({container, waitUntil: vi.fn()} as unknown as DurableObjectState, {});
     expect((await job.fetch(new Request('http://container/analyze'))).status).toBe(503);
     expect(warn).toHaveBeenCalledOnce();
     expect(JSON.parse(warn.mock.calls[0][0])).toMatchObject({phase:'readiness_end', status:503, kind:'TimeoutError'});
