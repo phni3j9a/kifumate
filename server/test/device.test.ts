@@ -31,6 +31,18 @@ async function request(stub: any, path: string, method = 'GET', data?: unknown) 
   return {status: response.status, data: await response.json() as any};
 }
 async function tick(stub: any) { await runInDurableObject(stub, (instance: any) => instance.alarm()); }
+async function cancelAtWatchdog(stub: any, id: string) {
+  await runInDurableObject(stub, async (instance: any, state) => {
+    const analyze = vi.spyOn(instance, 'analyze');
+    const alarm = vi.spyOn(state.storage, 'setAlarm').mockImplementationOnce(async () => {
+      state.storage.sql.exec("UPDATE jobs SET status='cancelled',terminal=? WHERE id=?", Date.now(), id);
+    });
+    try {
+      await instance.alarm();
+      expect(analyze).not.toHaveBeenCalled();
+    } finally { alarm.mockRestore(); analyze.mockRestore(); }
+  });
+}
 async function sql(stub: any, query: string, ...params: any[]) {
   return runInDurableObject(stub, (_instance, state) => state.storage.sql.exec(query, ...params).toArray());
 }
@@ -41,7 +53,7 @@ it('全局の新bindingは端末IDでなく受理したジョブIDを選ぶ', as
   await runInDurableObject(stub, async (instance: any) => {
     const mock = vi.spyOn(instance.env.STD_JOB, 'getByName');
     try {
-      await instance.alarm(); await instance.alarm();
+      await instance.alarm();
       expect(mock.mock.calls).toEqual([[job.id], [job.id]]);
     } finally { mock.mockRestore(); }
   });
@@ -124,7 +136,7 @@ describe('永続ジョブと回数', () => {
     expect(a.status).toBe(202); expect(dup.data.id).toBe(a.data.id); expect(dup.data.duplicate).toBe(true);
     const b = await request(stub, '/v1/jobs', 'POST', {...base, moves: []});
     await tick(stub);
-    expect((await request(stub, `/v1/jobs/${a.data.id}`)).data.status).toBe('running');
+    expect((await request(stub, `/v1/jobs/${a.data.id}`)).data.status).toBe('completed');
     expect((await request(stub, `/v1/jobs/${b.data.id}`)).data.status).toBe('queued');
     const cancelled = await request(stub, `/v1/jobs/${b.data.id}`, 'DELETE');
     expect(cancelled.data.status).toBe('cancelled'); expect(cancelled.data.quota.totalRemaining).toBe(9);
@@ -187,23 +199,124 @@ describe('永続ジョブと回数', () => {
     expect((await request(stub, '/v1/quota')).data.paid).toBe(false);
     expect((await request(stub, '/v1/jobs', 'POST', {...base, mode: 'precise'})).status).toBe(403);
   });
-  it('コンテナの一時失敗後、永続cursorから再開して一度だけ集計する', async () => {
+  it('1回のalarmで最大16局面進め、新しいDOも永続cursorから再開して完了時だけ集計する', async () => {
+    const stub = await setup();
+    const a = await request(stub, '/v1/jobs', 'POST', {...base, moves: Array(16).fill('7g7f')});
+    const b = await request(stub, '/v1/jobs', 'POST', {...base, moves: []});
+    await tick(stub);
+    const progress = await request(stub, `/v1/jobs/${a.data.id}`);
+    expect(progress.data).toMatchObject({status: 'running', next: 16,
+      quota: {completed: {total: 0}, reserved: {total: 2}}});
+    expect(progress.data.results.map((r: any) => r.ply)).toEqual(Array.from({length: 16}, (_, i) => i));
+    await runInDurableObject(stub, (instance: any, state) => new Device(state, instance.env).alarm());
+    const done = await request(stub, `/v1/jobs/${a.data.id}?from=16`);
+    expect(done.data).toMatchObject({status: 'completed', next: 17, results: [{ply: 16}],
+      quota: {completed: {total: 1}, reserved: {total: 1}}});
+    expect((await request(stub, `/v1/jobs/${b.data.id}`)).data.status).toBe('queued');
+  });
+  it('約4秒を過ぎたら次の局面を始めず、開始済みの局面は保存する', async () => {
+    const stub = await setup();
+    const a = await request(stub, '/v1/jobs', 'POST', {...base, moves: Array(5).fill('7g7f')});
+    let now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      await runInDurableObject(stub, async (instance: any, state) => {
+        const called: number[] = [];
+        instance.env.STD_JOB = {getByName: () => ({fetch: async (_url: string, init: RequestInit) => {
+          const {ply} = JSON.parse(init.body as string); called.push(ply);
+          now += 1500;
+          return Response.json({ply, score: {kind: 'cp', value: 0}, candidates: [], mate: null});
+        }})};
+        await instance.alarm();
+        expect(called).toEqual([0, 1, 2]);
+        expect(state.storage.sql.exec('SELECT status,cursor FROM jobs WHERE id=?', a.data.id).toArray()).toEqual([{status: 'running', cursor: 3}]);
+      });
+    } finally { clock.mockRestore(); }
+  });
+  it('途中で中止されたら保存済みまでで止め、次の局面や待ちジョブを始めない', async () => {
+    const stub = await setup();
+    const a = await request(stub, '/v1/jobs', 'POST', {...base, moves: Array(4).fill('7g7f')});
+    const b = await request(stub, '/v1/jobs', 'POST', {...base, moves: []});
+    await runInDurableObject(stub, async (instance: any, state) => {
+      const called: number[] = [];
+      instance.env.STD_JOB = {getByName: () => ({fetch: async (_url: string, init: RequestInit) => {
+        const {ply} = JSON.parse(init.body as string); called.push(ply);
+        if (ply === 2) {
+          const cancelled = await instance.fetch(new Request(`https://device/v1/jobs/${a.data.id}`, {method: 'DELETE'}));
+          expect((await cancelled.json()).status).toBe('cancelled');
+        }
+        return Response.json({ply, score: {kind: 'cp', value: 0}, candidates: [], mate: null});
+      }})};
+      await instance.alarm();
+      expect(called).toEqual([0, 1, 2]);
+      expect(state.storage.sql.exec('SELECT status,cursor FROM jobs WHERE id=?', a.data.id).toArray()).toEqual([{status: 'cancelled', cursor: 2}]);
+      expect(state.storage.sql.exec('SELECT status FROM jobs WHERE id=?', b.data.id).toArray()).toEqual([{status: 'queued'}]);
+    });
+    const cancelled = await request(stub, `/v1/jobs/${a.data.id}`);
+    expect(cancelled.data.next).toBe(2);
+    expect(cancelled.data.results.map((r: any) => r.ply)).toEqual([0, 1]);
+    expect(cancelled.data.quota.totalRemaining).toBe(9);
+  });
+  it('失敗した局面だけを再試行し、成功したら次の局面の失敗回数をリセットする', async () => {
+    const stub = await setup();
+    const a = await request(stub, '/v1/jobs', 'POST', {...base, moves: ['7g7f', '3c3d', '2g2f']});
+    const called: number[] = [];
+    const failures = new Set([0, 1]);
+    await runInDurableObject(stub, async (instance: any, state) => {
+      instance.env.STD_JOB = {getByName: () => ({fetch: async (_url: string, init: RequestInit) => {
+        const {ply} = JSON.parse(init.body as string); called.push(ply);
+        if (failures.delete(ply)) throw new Error('stopped');
+        return Response.json({ply, score: {kind: 'cp', value: 0}, candidates: [], mate: null});
+      }})};
+      await instance.alarm();
+      expect(called).toEqual([0]);
+      expect(state.storage.sql.exec('SELECT status,cursor,attempts FROM jobs WHERE id=?', a.data.id).toArray()).toEqual([{status: 'running', cursor: 0, attempts: 1}]);
+      await instance.alarm();
+      expect(called).toEqual([0, 0, 1]);
+      expect(state.storage.sql.exec('SELECT status,cursor,attempts FROM jobs WHERE id=?', a.data.id).toArray()).toEqual([{status: 'running', cursor: 1, attempts: 1}]);
+      await instance.alarm();
+      expect(called).toEqual([0, 0, 1, 1, 2, 3]);
+      expect(state.storage.sql.exec('SELECT status,cursor,attempts FROM jobs WHERE id=?', a.data.id).toArray()).toEqual([{status: 'completed', cursor: 4, attempts: 0}]);
+      expect(state.storage.sql.exec('SELECT total FROM usage').toArray()).toEqual([{total: 1}]);
+    });
+    const done = await request(stub, `/v1/jobs/${a.data.id}`);
+    expect(done.data.results.map((r: any) => r.ply)).toEqual([0, 1, 2, 3]);
+    expect(done.data.quota.completed.total).toBe(1);
+  });
+  it('watchdog待ちの間に中止された局面はコンテナへ送らない', async () => {
     const stub = await setup();
     const a = await request(stub, '/v1/jobs', 'POST', base);
-    await tick(stub);
-    await runInDurableObject(stub, (instance: any) => {
-      let failed = false;
-      instance.env.STD_JOB = {getByName: () => ({fetch: async (_url: string, init: RequestInit) => {
-        if (!failed) {failed = true; throw new Error('stopped');}
-        return Response.json({ply: JSON.parse(init.body as string).ply, score: {kind: 'cp', value: 20}, candidates: [], mate: null});
-      }})};
+    await cancelAtWatchdog(stub, a.data.id);
+    expect((await request(stub, `/v1/jobs/${a.data.id}`)).data).toMatchObject({
+      status: 'cancelled', next: 0, quota: {totalRemaining: 10},
     });
-    await tick(stub);
-    expect((await request(stub, `/v1/jobs/${a.data.id}`)).data.next).toBe(1);
-    await tick(stub); await tick(stub);
-    const done = await request(stub, `/v1/jobs/${a.data.id}`);
-    expect(done.data.results.map((r: any) => r.ply)).toEqual([0, 1]);
-    expect(done.data.status).toBe('completed'); expect(done.data.quota.completed.total).toBe(1);
+  });
+  it('コールド起動と長いバッチでも60秒watchdogを張り直し、45秒のfetch制限を保つ', async () => {
+    const stub = await setup();
+    const a = await request(stub, '/v1/jobs', 'POST', base);
+    let now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    try {
+      await runInDurableObject(stub, async (instance: any) => {
+        instance.env.INVITATIONS = {getByName: () => ({entitlement: async () => {
+          now += 50_000;
+          return {paid: false, source: null, expiresAt: null};
+        }})};
+        const remaining: number[] = [];
+        instance.env.STD_JOB = {getByName: () => ({fetch: async (_url: string, init: RequestInit) => {
+          remaining.push((await instance.ctx.storage.getAlarm())! - now);
+          expect(init.signal).toBeInstanceOf(AbortSignal);
+          now += 1000;
+          const {ply} = JSON.parse(init.body as string);
+          return Response.json({ply, score: {kind: 'cp', value: 0}, candidates: [], mate: null});
+        }})};
+        await instance.alarm();
+        expect(remaining).toEqual([60_000, 60_000]);
+        expect(timeout).toHaveBeenCalledWith(45_000);
+      });
+    } finally { timeout.mockRestore(); clock.mockRestore(); }
+    expect((await request(stub, `/v1/jobs/${a.data.id}`)).data.status).toBe('completed');
   });
   it('完了7日後に結果とジョブを消し、回数集計は残す', async () => {
     const stub = await setup();
@@ -225,17 +338,25 @@ describe('永続ジョブと回数', () => {
     expect(precise.data.id).not.toBe(a.data.id);
     expect(precise.data.quota.reserved).toEqual({total: 2, precise: 1});
   });
-  it('新しいDOインスタンスでもSQLiteのcursorから再開する', async () => {
-    const stub = await setup();
-    const a = await request(stub, '/v1/jobs', 'POST', base);
-    await tick(stub);
-    await runInDurableObject(stub, (instance: any, state) => {
-      const restarted = new Device(state, instance.env);
-      return restarted.alarm();
+  it('stdの設定バージョン更新で旧ジョブを再利用せず、preciseの重複排除は維持する', async () => {
+    const stub = await setup(true);
+    const precise = {...base, mode: 'precise' as const};
+    const oldStd = crypto.randomUUID(), oldPrecise = crypto.randomUUID();
+    const stdFingerprint = await sha256(JSON.stringify(base));
+    const preciseFingerprint = await sha256(JSON.stringify(precise));
+    await runInDurableObject(stub, (_instance: any, state) => {
+      const week = weekStart(Date.now()), now = Date.now();
+      state.storage.sql.exec("INSERT INTO jobs (id,fingerprint,payload,mode,status,cursor,week,created,terminal) VALUES (?,?,?,?,'completed',2,?,?,?)",
+        oldStd, stdFingerprint, JSON.stringify(base), 'std', week, now, now);
+      state.storage.sql.exec("INSERT INTO jobs (id,fingerprint,payload,mode,status,cursor,week,created,terminal) VALUES (?,?,?,?,'completed',2,?,?,?)",
+        oldPrecise, preciseFingerprint, JSON.stringify(precise), 'precise', week, now, now);
     });
-    const done = await request(stub, `/v1/jobs/${a.data.id}`);
-    expect(done.data.status).toBe('completed'); expect(done.data.next).toBe(2);
-    expect(done.data.results.map((r: any) => r.ply)).toEqual([0, 1]);
+    const fresh = await request(stub, '/v1/jobs', 'POST', base);
+    expect(fresh.status).toBe(202); expect(fresh.data.id).not.toBe(oldStd); expect(fresh.data.duplicate).toBe(false);
+    const duplicate = await request(stub, '/v1/jobs', 'POST', base);
+    expect(duplicate.status).toBe(200); expect(duplicate.data.id).toBe(fresh.data.id); expect(duplicate.data.duplicate).toBe(true);
+    const preciseDuplicate = await request(stub, '/v1/jobs', 'POST', precise);
+    expect(preciseDuplicate.status).toBe(200); expect(preciseDuplicate.data.id).toBe(oldPrecise); expect(preciseDuplicate.data.duplicate).toBe(true);
   });
   it('不正な合法手列の失敗で枠を返し、差分カーソルの不正値を拒否する', async () => {
     const stub = await setup();
@@ -316,7 +437,7 @@ describe('精密の2段目', () => {
     await runInDurableObject(stub, (instance: any, state) => {
       state.storage.sql.exec("UPDATE jobs SET status='running',cursor=38 WHERE id=?", data.id);
       for (let i = 0; i < 38; i++) state.storage.sql.exec('INSERT INTO results VALUES (?,?,?)', data.id, i, JSON.stringify(result(i)));
-      return (async () => { await instance.alarm(); await instance.alarm(); })();
+      return instance.alarm();
     });
     const path = `/v1/jobs/${data.id}`;
     const stage = (await request(stub, path + '?from=39')).data;
@@ -419,6 +540,16 @@ describe('精密の2段目', () => {
       expect((await cancelled.json()).status).toBe('cancelled');
       release(); await running;
     });
+    const done = (await request(stub, path)).data;
+    expect(done).toMatchObject({status: 'cancelled', next: 40, deep: {total: 4, done: 0},
+      quota: {reserved: {total: 0, precise: 0}, completed: {total: 0, precise: 0}, preciseRemaining: 20}});
+    expect(done.results).toEqual(Array.from({length: 40}, (_, i) => result(i)));
+  });
+  it('深読みでもwatchdog待ちの間に中止された局面はコンテナへ送らない', async () => {
+    const deepCalled: number[] = [];
+    const {stub, path} = await start(ply => { deepCalled.push(ply); return Response.json(result(ply, true)); });
+    await cancelAtWatchdog(stub, path.split('/').pop()!);
+    expect(deepCalled).toEqual([]);
     const done = (await request(stub, path)).data;
     expect(done).toMatchObject({status: 'cancelled', next: 40, deep: {total: 4, done: 0},
       quota: {reserved: {total: 0, precise: 0}, completed: {total: 0, precise: 0}, preciseRemaining: 20}});

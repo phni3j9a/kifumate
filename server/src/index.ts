@@ -66,6 +66,10 @@ interface Job {
   attempts: number; error: string | null;
   deep_targets: string | null; deep_done: number;
 }
+const STD_FINGERPRINT_VERSION = 2;
+const BATCH_POSITIONS = 16;
+const BATCH_MS = 4_000;
+const WATCHDOG_MS = 60_000;
 export class Device extends DurableObject<Env> {
   private busy = false;
   private entitlement: Entitlement = {paid: false, source: null, expiresAt: null};
@@ -188,7 +192,8 @@ export class Device extends DurableObject<Env> {
       if (url.pathname === '/v1/jobs' && request.method === 'POST') {
         const input = parseInput(await readJson(request));
         await this.refreshEntitlement();
-        const fingerprint = await sha256(JSON.stringify(input));
+        // stdは探索時間を150msへ変更したため、旧250msのジョブと重複扱いしない。
+        const fingerprint = await sha256(JSON.stringify(input.mode === 'std' ? {...input, version: STD_FINGERPRINT_VERSION} : input));
         // 先に alarm を永続化し、ジョブ保存直後のプロセス消失でも処理を起こす。
         await this.ctx.storage.setAlarm(Date.now() + 100);
         return this.ctx.storage.transactionSync(() => {
@@ -293,32 +298,39 @@ export class Device extends DurableObject<Env> {
       const job = this.rows<Job & Record<string, SqlStorageValue>>("SELECT * FROM jobs WHERE status IN ('running','queued') ORDER BY CASE status WHEN 'running' THEN 0 ELSE 1 END,created,rowid LIMIT 1")[0];
       if (!job) return;
       this.ctx.storage.sql.exec("UPDATE jobs SET status='running' WHERE id=?", job.id);
-      // fetch が途中で落ちても、この watchdog が保存済み cursor から再開する。
-      await this.ctx.storage.setAlarm(Date.now() + 60_000);
       const input = JSON.parse(job.payload) as Input;
-      if (job.deep_targets !== null) {
-        await this.runDeep(job, input, JSON.parse(job.deep_targets));
-        return;
-      }
-      try {
-        const result = await this.analyze(job.id, input, job.cursor);
-        const last = job.cursor === input.moves.length;
-        const results = last && job.mode === 'precise' ? [...this.results(job.id), result] : [];
-        const targets = results.length ? deepPositions(input.initial, results) : [];
-        const completed = last && !targets.length;
-        const completedAt = Date.now();
-        this.ctx.storage.transactionSync(() => {
-          if (!this.stillRunning(job)) return;
-          this.ctx.storage.sql.exec('INSERT INTO results (job,ply,data) VALUES (?,?,?)', job.id, job.cursor, JSON.stringify(result));
-          this.ctx.storage.sql.exec('UPDATE jobs SET cursor=cursor+1,attempts=0,deep_targets=? WHERE id=?', targets.length ? JSON.stringify(targets) : null, job.id);
-          if (completed) this.complete(job, completedAt);
-        });
-      } catch (error) {
-        const invalid = error instanceof ApiError && error.status === 422;
-        if (!invalid) this.logRetry(job, job.cursor, error);
-        const attempts = job.attempts + 1;
-        const failure = invalid ? 'invalid_position_or_move' : attempts >= 5 ? 'analysis_unavailable' : null;
-        this.ctx.storage.sql.exec("UPDATE jobs SET attempts=?,status=?,terminal=?,error=? WHERE id=? AND status='running' AND cursor=?", attempts, failure ? 'failed' : 'running', failure ? Date.now() : null, failure, job.id, job.cursor);
+      const deadline = Date.now() + BATCH_MS;
+      for (let processed = 0; processed < BATCH_POSITIONS; processed++) {
+        // fetch が途中で落ちても、保存済みの cursor / deep_done から再開する。
+        await this.ctx.storage.setAlarm(Date.now() + WATCHDOG_MS);
+        if (!this.stillRunning(job) || (processed > 0 && Date.now() >= deadline)) return;
+        if (job.deep_targets !== null) {
+          await this.runDeep(job, input, JSON.parse(job.deep_targets));
+          return;
+        }
+        try {
+          const result = await this.analyze(job.id, input, job.cursor);
+          const last = job.cursor === input.moves.length;
+          const results = last && job.mode === 'precise' ? [...this.results(job.id), result] : [];
+          const targets = results.length ? deepPositions(input.initial, results) : [];
+          const saved = this.ctx.storage.transactionSync(() => {
+            if (!this.stillRunning(job)) return false;
+            this.ctx.storage.sql.exec('INSERT INTO results (job,ply,data) VALUES (?,?,?)', job.id, job.cursor, JSON.stringify(result));
+            this.ctx.storage.sql.exec('UPDATE jobs SET cursor=cursor+1,attempts=0,deep_targets=? WHERE id=?', targets.length ? JSON.stringify(targets) : null, job.id);
+            if (last && !targets.length) this.complete(job, Date.now());
+            return true;
+          });
+          if (!saved || last) return;
+          job.cursor++;
+          job.attempts = 0;
+        } catch (error) {
+          const invalid = error instanceof ApiError && error.status === 422;
+          if (!invalid) this.logRetry(job, job.cursor, error);
+          const attempts = job.attempts + 1;
+          const failure = invalid ? 'invalid_position_or_move' : attempts >= 5 ? 'analysis_unavailable' : null;
+          this.ctx.storage.sql.exec("UPDATE jobs SET attempts=?,status=?,terminal=?,error=? WHERE id=? AND status='running' AND cursor=?", attempts, failure ? 'failed' : 'running', failure ? Date.now() : null, failure, job.id, job.cursor);
+          return;
+        }
       }
     } finally {
       this.busy = false;
