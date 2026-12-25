@@ -187,14 +187,14 @@ export class AnalysisController {
         );
         for (let a of Object.values(this.snapshot.records)) {
           if (!a.attempt) continue;
-          // 旧 precise の未送信依頼は新サーバーで受理されない。POSTを試みず結果だけ残す。
+          // 旧 precise は応答喪失時も再POSTできない。IDがあれば従来どおりGETする。
           if (!a.attempt.job && a.attempt.mode !== "std") {
             await this.save({
               ...a,
               attempt: null,
               error:
                 a.error ||
-                "旧精密解析の未送信の依頼は送信できません。もう一度解析してください",
+                "依頼番号のない旧精密解析は引き継げません。もう一度解析してください",
             });
             continue;
           }

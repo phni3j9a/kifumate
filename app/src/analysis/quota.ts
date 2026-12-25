@@ -76,7 +76,7 @@ export const dailyQuotaText = (q: Quota) =>
 export const ticketQuotaText = (q: Quota) =>
   `解析チケット 残り${q.ticketRemaining}/${q.ticketLimit}枚`;
 export const quotaSummary = (q: Quota) =>
-  q.paid ? dailyQuotaText(q) : `${dailyQuotaText(q)}・${ticketQuotaText(q)}`;
+  q.paid ? dailyQuotaText(q) : `${dailyQuotaText(q)}\n${ticketQuotaText(q)}`;
 
 /** 画面で読みやすい JST 表記（秒は省き、年/月/日 時:分）。 */
 export const formatJst = (time: number) => {
@@ -94,7 +94,7 @@ export function quotaCompactNote(q: Quota) {
   if (q.paid) return `${quotaSummary(q)}。\n毎日0時（日本時間）にリセット`;
   const next =
     q.dailyRemaining === 0 && q.ticketRemaining > 0
-      ? "次は解析チケットを1枚使います。\n"
+      ? "\n次は解析チケットを1枚使います。"
       : "";
-  return `${quotaSummary(q)}\n${next}チケットは毎月1日0時（日本時間）にリセット`;
+  return `${quotaSummary(q)}\n毎月1日0時（日本時間）にリセット${next}`;
 }

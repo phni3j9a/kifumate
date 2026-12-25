@@ -107,7 +107,7 @@ test("取り込みの無料残数と解析待ち予告を保存前に表示す�
   fake.paid = false;
   await importPreview(page);
   await expect(
-    page.getByText(/今日の残り 1\/1局・解析チケット 残り5\/5枚/),
+    page.getByText(/今日の残り 1\/1局\s+解析チケット 残り5\/5枚/),
   ).toBeVisible();
   await expect(page.getByText(/毎月1日0時（日本時間）/)).toBeVisible();
   await expect(analyzeButton(page)).toBeEnabled();
@@ -238,7 +238,7 @@ test("無料は日次枠0でもチケットで継続でき、両方尽きたら�
   fake.ticketRemaining = 2;
   await importPreview(page);
   await expect(
-    page.getByText(/今日の残り 0\/1局・解析チケット 残り2\/5枚/),
+    page.getByText(/今日の残り 0\/1局\s+解析チケット 残り2\/5枚/),
   ).toBeVisible();
   await expect(page.getByText(/解析チケットを1枚使います/)).toBeVisible();
   await expect(analyzeButton(page)).toBeEnabled();

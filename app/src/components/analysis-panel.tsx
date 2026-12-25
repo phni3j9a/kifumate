@@ -4,7 +4,13 @@ import Svg, { Circle, Path } from "react-native-svg";
 import { Color } from "tsshogi";
 import { useAnalysis } from "../analysis/provider";
 import { cp, percent, scoreText, type CandidateRow } from "../analysis/display";
-import { formatJst, quotaCompactNote, quotaExhausted } from "../analysis/quota";
+import {
+  dailyQuotaText,
+  formatJst,
+  quotaCompactNote,
+  quotaExhausted,
+  ticketQuotaText,
+} from "../analysis/quota";
 import {
   deepProgress,
   needsRetryConfirmation,
@@ -302,12 +308,11 @@ export function AnalysisPanel({
       </Button>
     );
   } else if (quota && quotaExhausted(quota)) {
+    title = dailyQuotaText(quota);
     if (quota.paid) {
-      title = "今日の解析は残り0局";
       sub = `次のリセット：${formatJst(quota.dailyResetsAt)}（日本時間）`;
     } else {
-      title = "今日の解析は0局";
-      sub = `解析チケットも0枚です。\n次のリセット：日次 ${formatJst(quota.dailyResetsAt)}・チケット ${formatJst(quota.ticketResetsAt)}（日本時間）`;
+      sub = `${ticketQuotaText(quota)}\n次のリセット：日次 ${formatJst(quota.dailyResetsAt)}・チケット ${formatJst(quota.ticketResetsAt)}（日本時間）`;
       action = (
         <Button size="sm" kind="pri" onPress={() => router.push("/plan")}>
           有料プランを見る

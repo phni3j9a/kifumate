@@ -93,7 +93,7 @@ test("期限切れ・プラン不一致のクォータを表示や上限判断�
 test("残数・チケット・リセット日時を日本語で読みやすく示す", () => {
   assert.equal(dailyQuotaText(quota), "今日の残り 1/1局");
   assert.equal(ticketQuotaText(quota), "解析チケット 残り5/5枚");
-  assert.equal(quotaSummary(quota), "今日の残り 1/1局・解析チケット 残り5/5枚");
+  assert.equal(quotaSummary(quota), "今日の残り 1/1局\n解析チケット 残り5/5枚");
   assert.equal(quotaSummary(paidQuota), "今日の残り 10/10局");
   assert.match(quotaCompactNote(quota), /毎月1日0時（日本時間）/);
   assert.match(quotaLimitText(quota), /次のリセット/);

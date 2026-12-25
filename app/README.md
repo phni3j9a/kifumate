@@ -151,9 +151,9 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 npm run build:android
 ## Issue #92 Phase 2（日次枠＋月5枚チケット・精密/好手廃止）
 
 - サーバー契約（`server/README.md`）は `GET /v1/quota` とジョブ応答の `quota` を `{paid,dayStart,monthStart,dailyResetsAt,ticketResetsAt,dailyLimit,dailyRemaining,ticketLimit,ticketRemaining,completed:{daily,ticket},reserved:{daily,ticket}}`（epoch ms）に統一。新規解析は `std` のみで、`POST /v1/jobs` は `{initial,moves,mode:"std"}` を送る。日次上限は `429 daily_limit` と最新 `quota`。
-- 旧端末保存の `precise`/`deep` 結果はそのまま読み込み・閲覧・書き出し・復元できる。旧 `.kifumate` の旧版バックアップも同様。未送信の旧 `precise` 依頼（ジョブIDなし）は再送しない。旧 `precise` ジョブの進捗・全件完了応答は互換のため表示できる。
+- 旧端末保存の `precise`/`deep` 結果はそのまま読み込み・閲覧・書き出し・復元できる。旧 `.kifumate` バックアップも同様。ジョブIDのある旧 `precise` 依頼は `GET` で結果を回収する。旧版の未送信依頼と、送信後に応答を失ったまま更新してジョブIDがない依頼は再送・自動回収できない。更新前に旧アプリで通信を復旧し、完了結果の保存を確認する。
 - 取り込み・解析パネル・設定の残数は、日次（無料1/有料10）と無料のみ解析チケット（月5枚）を表示する。期限切れ・プラン切替後の古い残数で誤表示したり上限と誤判定してブロックしたりしない。取り込みとパネルでは解析ボタンを単一化し、モード選択・鍵付き2位/3位タブ・精密やり直し・旧案内・好手マークを撤去した。
-- 検証：`npm run check`（単体テスト・禁止名称・型検査・lint）が通過。Playwright は 393px で全43件（解析・設定/取り込み・勝負所・リアルタイム・バックアップ・戦績など）、360px / 430px で解析・設定/取り込み・勝負所の各20件を確認。モバイル幅（360×800）のスクリーンショットを `.local/screenshots/issue92/360x800/`（gitignore 対象）に置いた（`settings.png`・`settings-limit.png`・`import.png`・`import-actions.png`・`plan.png`・`analysis-panel.png`・`analysis-panel-limit.png`）。
+- 検証：`npm run check`（単体217件・禁止名称・型検査・lint）、偽APIでのWeb E2E（360 / 393 / 430px、計138件）を確認。旧精密解析の3候補・深読みは、検証DBに保存した結果をオフラインでも表示できること、旧バックアップを復元・再出力しても結果が一致することをテストする。
 
 
 ## 保存と拡張方針

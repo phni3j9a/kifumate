@@ -263,7 +263,7 @@ test("無料の上限は解析パネルと対局画面でも次回リセット�
   fake.ticketRemaining = 2;
   await importOne(page);
   await expect(
-    page.getByText(/今日の残り 0\/1局・解析チケット 残り2\/5枚/),
+    page.getByText(/今日の残り 0\/1局\s+解析チケット 残り2\/5枚/),
   ).toBeVisible();
   await expect(page.getByText(/解析チケットを1枚使います/)).toBeVisible();
   await button(page, "解析する").click();
@@ -273,7 +273,7 @@ test("無料の上限は解析パネルと対局画面でも次回リセット�
   fake.ticketRemaining = 0;
   await page.reload();
   await expect(
-    page.getByText("今日の解析は0局", { exact: true }),
+    page.getByText("今日の残り 0/1局", { exact: true }),
   ).toBeVisible();
   await expect(page.getByText(/次のリセット：日次/)).toBeVisible();
   await button(page, "有料プランを見る").click();
