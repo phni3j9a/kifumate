@@ -5,7 +5,7 @@ A.onb = () => { OB.n = 0; OB.ok = false; OB.first = !DB.games.length; push('onb'
 /* a real game stands in for the user's own until there is one */
 function obGame() {
   if (OB.g) return;
-  OB.g = gameOf(rawOf('kawasemi-1115'), { an: 'pre', self: 's' }); OB.g.id = 'ob';
+  OB.g = gameOf(rawOf('kawasemi-1115'), { an: 'std', self: 's' }); OB.g.id = 'ob';
   OB.q = questionsOf(OB.g).filter((q) => !q.mate && positions(OB.g)[q.i - 1].cands[0].usi[1] !== '*').sort((a, b) => b.loss - a.loss)[0];
 }
 PAGES.onb = () => {
@@ -19,7 +19,7 @@ PAGES.onb = () => {
   if (n === 2) return `<div class="ob g">${bar}<div class="obg"><p class="obv" id="obv"></p><div class="obw" id="obw" role="slider" tabindex="0" aria-label="手数" aria-valuemin="0" aria-valuemax="${OB.g.plies}">${art(OB.g)}${pins(OB.g, 'strip', 17, PH.clientWidth)}<div class="head line"></div>${raft(FACES, 'rider')}</div><ul class="obm2"><li>${stamp('悪手')}悪手</li><li>${stamp('疑問手')}疑問手</li><li>${stamp('詰み逃し')}詰み逃し</li></ul></div><div class="obt"><h1>グラフをなぞると、<br>その場面へ</h1><p>あなたの悪手や疑問手には、印が付きます。</p></div>${foot('いいね')}</div>`;
   if (n === 3) return `<div class="ob c">${bar}<div class="obm" id="obm"></div><div class="obt"><h1>${OB.ok ? 'その手なら、よかった！' : '駒をさわると、<br>別の手を試せる'}</h1><p id="obp">${obText()}</p></div>${foot(OB.ok ? 'つぎへ' : 'あとで試す')}</div>`;
   if (n === 4) return `<div class="ob d">${bar}<div class="obt"><h1>棋譜に出てくる、<br>あなたの名前</h1><p>先手か後手か、勝ったか負けたかを、この名前で見分けます。あとから足したり外したりできます。</p><input id="obname" class="in" type="text" placeholder="例：tsubame" autocomplete="off" autocapitalize="off" aria-label="対局者名">${pic('onb-6', 'obq')}</div>${foot('決定', '<button type="button" class="tx" data-a="obnext">あとで登録する</button>')}</div>`;
-  return `<div class="ob e">${bar}${sea('M-3 58C18 58 30 42 48 46S80 66 103 48', 'M-3 74C24 74 34 60 52 64S82 82 103 70', raft('onb-7', 'body obp'))}<div class="obt"><h1>準備ができました！</h1><p>${OB.first ? 'まずは1局、取り込んでみましょう。棋譜がなければ、見本の対局で試せます。' : 'いつでも、設定からもう一度見られます。'}</p></div><footer>${dots}${OB.first ? '<button type="button" class="bt ink wide" data-a="obgo" data-v="import">棋譜を取り込む</button><button type="button" class="bt wide" data-a="obgo" data-v="sample">見本の対局を見る</button><button type="button" class="tx" data-a="obgo" data-v="">あとで</button>' : '<button type="button" class="bt ink wide" data-a="obgo" data-v="">とじる</button>'}</footer></div>`;
+  return `<div class="ob e">${bar}${sea('M-3 58C18 58 30 42 48 46S80 66 103 48', 'M-3 74C24 74 34 60 52 64S82 82 103 70', raft('onb-7', 'body obp'))}<div class="obt"><h1>準備ができました！</h1><p>${OB.first ? 'まずは1局、取り込んでみましょう。解析は毎日1局、無料で使えます。' : 'いつでも、設定からもう一度見られます。'}</p></div><footer>${dots}${OB.first ? '<button type="button" class="bt ink wide" data-a="obgo" data-v="import">棋譜を取り込む</button><button type="button" class="bt wide" data-a="obgo" data-v="sample">見本の対局を見る</button><button type="button" class="tx" data-a="obgo" data-v="">あとで</button>' : '<button type="button" class="bt ink wide" data-a="obgo" data-v="">とじる</button>'}</footer></div>`;
 };
 const obW = (i) => pct(series(OB.g)[i]);
 const obText = () => { const q = OB.q, P = positions(OB.g); return OB.ok ? `${mv(P[q.i - 1].cands[0].ja)} なら、勝率は${pct(wrOf(P[q.i - 1].cands[0].cp))}%。本譜の ${mv(P[q.i].move.ja)} では、${obW(q.i)}%まで下がりました。` : `これは${q.i}手目、あなたの番。光っている駒を押して、光っているマスへ動かしてみてください。`; };
@@ -51,7 +51,7 @@ function obGraph(box, say) {
     const s = (ws[Math.max(0, i - 2)] - ws[Math.min(N, i + 2)]) * .92 / 100 * H / (4 / N * W);
     rd.style.transform = `translate(${x}px,${gy(w) / 100 * H}px) rotate(${clamp(Math.atan(s) * 40, -13, 13).toFixed(1)}deg)`;
     hd.style.left = x + 'px'; hd.style.top = gy(w) + '%'; hd.style.bottom = '0';
-    setFace(rd, m && mine ? { '悪手': 'face-oops', '疑問手': 'face-hmm', '詰み逃し': 'face-miss', '好手': 'face-good' }[m] : w > 80 ? 'face-good' : 'face-float');
+    setFace(rd, m && mine ? { '悪手': 'face-oops', '疑問手': 'face-hmm', '詰み逃し': 'face-miss' }[m] : w > 80 ? 'face-good' : 'face-float');
     say.innerHTML = `<small>${i ? `${i}手目・${mine ? 'あなた' : '相手'}` : '開始局面'}${mine ? tag(m) : ''}</small><b>${i ? mv(P[i].move.ja) : '初手から'}</b><em>${pct(w)}<i>%</i></em>`;
     $$('.mk', box).forEach((k) => k.classList.toggle('under', Math.abs(k.dataset.i / N * W - x) < 26));
     box.setAttribute('aria-valuenow', i);

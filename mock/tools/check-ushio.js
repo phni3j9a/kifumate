@@ -1,6 +1,6 @@
 // Plays through the 潮案 mock the way a person would (real taps on a touch screen) and reports what does not hold.
 //   node mock/tools/check-ushio.js                 everything, four parts at a time
-//   node mock/tools/check-ushio.js quiz import     only the parts whose name contains one of these words
+//   node mock/tools/check-ushio.js quiz import     only the parts with these names, or whose name contains one of these words
 //   node mock/tools/check-ushio.js --list          the names of the parts
 // Needs Playwright with Chromium, and a built dist/app-ushio.standalone.html (python3 mock/tools/build.py).
 const { chromium } = require('playwright');
@@ -31,6 +31,8 @@ class Page {
   async texts(s) { return (await this.p.locator(s).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()); }
   /* wait until something becomes true in the page */
   async until(what, f, arg, ms = 8000) { this.at = what; this.n++; try { await this.p.waitForFunction(f, arg, { timeout: ms }); return true; } catch (e) { this.fail(`${what}: did not happen`); return false; } }
+  /* a list that is still changing may change places just as the finger arrives; anybody would tap again */
+  async again(f, ok, n = 3) { for (let i = 0; i < n; i++) { await f(); if (await ok()) return true; } return false; }
   shows(s, x, ms) { return this.until(`"${x}" in ${s}`, ([a, b]) => [...document.querySelectorAll(a)].some((e) => e.innerText.replace(/\s+/g, ' ').includes(b)), [s, x], ms); }
   gone(s, ms) { return this.until(`${s} goes away`, (a) => ![...document.querySelectorAll(a)].some((e) => e.offsetParent || e.getClientRects().length), s, ms); }
   ply() { return this.p.evaluate(() => +document.querySelector('#scr').getAttribute('aria-valuenow')); }
@@ -63,23 +65,23 @@ class Page {
 /* ---------- the game screen ---------- */
 part('open', {}, async (t) => {
   await t.tap('.hero .hop');
-  await t.stops(63);
-  t.is('the title says who is ahead', await t.text('#stage .fld ~ .hd .ht'), '相手がやや有利');
-  await t.shows('.pc-n', '38%');
+  await t.stops(43);
+  t.is('the title says who is ahead', await t.text('#stage .fld ~ .hd .ht'), '相手が有利');
+  await t.shows('.pc-n', '27%');
   await t.wait(500); t.is('the flying picture is gone', await t.n_('.fly'), 0);
-  await t.tap('[data-step="1"]'); t.is('one move on', await t.ply(), 64);
-  await t.tap('[data-step="-1"]'); await t.tap('[data-step="-1"]'); t.is('two moves back', await t.ply(), 62);
+  await t.tap('[data-step="1"]'); t.is('one move on', await t.ply(), 44);
+  await t.tap('[data-step="-1"]'); await t.tap('[data-step="-1"]'); t.is('two moves back', await t.ply(), 42);
   await t.until('the best move is drawn on the board', () => document.querySelector('.arr path'));
   const b = await t.p.locator('[data-step="1"]').boundingBox();
   await t.p.mouse.move(b.x + 20, b.y + 20); await t.p.mouse.down(); await t.wait(1100); await t.p.mouse.up(); await t.wait(80);
-  const a = await t.ply(); t.ok('holding the button runs on', a >= 65, a); await t.wait(300); t.is('and stops with the finger', await t.ply(), a);
+  const a = await t.ply(); t.ok('holding the button runs on', a >= 45, a); await t.wait(300); t.is('and stops with the finger', await t.ply(), a);
   const [x, y] = await t.spot('5e'); await t.p.mouse.move(x, y); await t.p.mouse.down(); await t.p.mouse.move(x - 90, y + 4, { steps: 4 }); await t.p.mouse.up(); await t.wait(120);
   t.is('a flick to the left is one move on', await t.ply(), a + 1);
   const m = await t.p.locator('#scr .mk[data-i="97"]').boundingBox(); await t.p.touchscreen.tap(m.x + m.width / 2 + 5, m.y + m.height / 2 + 4); await t.stops(97);
   t.has('the card names the better move', await t.text('#rc'), '▲8三香成 なら');
-  await t.tap('#rc .alt'); await t.shows('#ra', '分岐', 3000); await t.shows('#ra', '102手目', 7000);
+  await t.tap('#rc .alt'); await t.shows('#ra', '分岐', 3000); await t.until('the line is played on the board', () => document.querySelector('.arr path') && /10[1-4]手目/.test(document.querySelector('#ra').innerText), null, 9000); const last = (await t.text('#ra')).match(/\d+手目/)[0];
   await t.tap('.ret'); t.is('back on the game', await t.ply(), 96); t.is('the branch is closed', await t.n_('.brt'), 0);
-  await t.tap('#toast [data-a=brback]'); await t.shows('#ra', '102手目'); await t.tap('.ret');
+  await t.tap('#toast [data-a=brback]'); await t.shows('#ra', last); await t.tap('.ret');
   const s = await t.p.locator('#scr').boundingBox(), go = async (f) => t.p.mouse.move(s.x + s.width * f, s.y + s.height * .85, { steps: 8 });
   await go(.2); await t.p.mouse.down(); await t.wait(1900); const p0 = await t.ply(); await go(.5); const p1 = await t.ply(); await t.p.mouse.up(); await t.wait(100);
   t.ok('dragging on the graph moves through the game', p1 > p0 + 20, `${p0} → ${p1}`);
@@ -88,12 +90,12 @@ part('open', {}, async (t) => {
   await t.tap('.hl-b'); await t.gone('#game'); t.ok('home again', await t.seen('#pg-home .hero'));
 });
 part('raft', {}, async (t) => {
-  await t.jump('game'); await t.stops(63); await t.wait(700);
+  await t.jump('game'); await t.stops(43); await t.wait(700);
   const hull = async () => { const b = await t.p.locator('.rider .hull').boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
-  let [x, y] = await hull(); await t.p.mouse.move(x, y); await t.p.mouse.down(); await t.p.mouse.up(); await t.wait(1200); t.is('tapping the raft is a hop, not a move', await t.ply(), 63);
-  [x, y] = await hull(); await t.p.mouse.move(x, y); await t.p.mouse.down(); await t.p.mouse.move(x + 70, y, { steps: 6 }); await t.p.mouse.up(); await t.wait(200); t.ok('pulling the raft moves on', await t.ply() > 70, await t.ply());
+  let [x, y] = await hull(); await t.p.mouse.move(x, y); await t.p.mouse.down(); await t.p.mouse.up(); await t.wait(1200); t.is('tapping the raft is a hop, not a move', await t.ply(), 43);
+  [x, y] = await hull(); await t.p.mouse.move(x, y); await t.p.mouse.down(); await t.p.mouse.move(x + 70, y, { steps: 6 }); await t.p.mouse.up(); await t.wait(200); t.ok('pulling the raft moves on', await t.ply() > 50, await t.ply());
   await t.tap('.hl-b'); await t.gone('#game'); await t.tap('.top [data-v=settings]'); await t.tap('[data-a=crew]'); await t.tap('.sp [data-a=pop]'); await t.gone('.sp');
-  await t.tap('.hero .hop'); await t.stops(63); t.is('no raft', await t.n_('.rider'), 0); t.is('a plain knob instead', await t.n_('.head i'), 1);
+  await t.tap('.hero .hop'); await t.stops(43); t.is('no raft', await t.n_('.rider'), 0); t.is('a plain knob instead', await t.n_('.head i'), 1);
 });
 part('branch', {}, async (t) => {
   await t.jump('none'); await t.wait(700);
@@ -103,16 +105,24 @@ part('branch', {}, async (t) => {
   const alt = own[0] === '7g7f' ? '2g2f' : '7g7f';
   await t.sq(alt.slice(0, 2)); t.ok('where the piece can go', await t.n_('.dots i') >= 1); await t.sq('5e'); t.is('another square puts it down again', await t.n_('.dots i'), 0);
   await t.move(alt, false); await t.shows('#ra', '1手目'); t.has('it is a branch', await t.text('#ra'), '分岐');
-  await t.shows('#toast', 'リアルタイム解析をオンにすると'); await t.tap('#toast button'); await t.shows('#rc', '深さ'); await t.until('a win rate for the branch', () => document.querySelector('#pcn'));
+  /* free: moves can be tried, the values belong to the paid plan */
+  t.has('free: no value', await t.text('#rc'), '有料プランで見られます'); await t.tap('#rc .alt'); t.has('and why', await t.text('#shw'), '有料プランで使えます'); await t.tap('#shw .rb');
+  /* paid: a switch; while it is on, every new position is read by itself, one move at once and then three */
+  await t.side('mplan', 'paid'); t.has('it starts switched off', await t.text('#rc'), 'オフ'); await t.tap('#rc .sw2'); await t.shows('#rc', '深さ'); await t.until('a win rate for the branch', () => document.querySelector('#pcn'));
   const d = async () => +((await t.text('#rc')).match(/深さ(\d+)/) || [])[1], d0 = await d(); await t.wait(1500); t.ok('it keeps reading deeper', await d() > d0, `${d0} → ${await d()}`);
-  await t.tap('#rc .swb'); await t.wait(200); t.ok('switched off', !(await t.text('#rc')).includes('深さ'), await t.text('#rc'));
-  await t.tap('.ret'); t.is('left', await t.n_('.brt'), 0);
+  await t.until('three candidates', () => document.querySelectorAll('#rc .brq[data-u]').length === 3); t.is('an arrow for each', await t.n_('#stage .arr path'), 3);
+  const u = await t.p.locator('#rc .brq').nth(1).getAttribute('data-u'); const on = async () => await t.p.locator(`#rc .brq[data-u="${u}"]`).getAttribute('aria-pressed') === 'true'; t.ok('one can be chosen', await t.again(() => t.tap(`#rc .brq[data-u="${u}"]`), on));
+  await t.again(() => t.tap(`#rc .brq[data-u="${u}"]`), async () => (await t.text('#ra')).includes('2手目')); await t.shows('#ra', '2手目'); await t.shows('#rc', '深さ'); t.ok('and played; the next position is read too', await t.n_('#rc .brq[data-u]') >= 1);
+  const away = (v) => t.p.evaluate((h) => { Object.defineProperty(document, 'hidden', { value: h, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, v);
+  await away(true); const d1 = await d(); await t.wait(900); t.is('nothing is read while the app is away', await d(), d1); await away(false); await t.until('and it is taken up again on returning', (x) => { const m = document.querySelector('#rc').innerText.match(/深さ(\d+)/); return m && +m[1] !== x; }, d1);
+  await t.tap('#rc .sw2'); await t.wait(200); t.ok('switched off', !(await t.text('#rc')).includes('深さ'), await t.text('#rc'));
+  await t.tap('#rc [data-a=leave]'); t.is('left', await t.n_('.brt'), 0);
   /* promotion, capture and a drop */
   for (const u of ['7g7f', '3c3d', '8h2b+']) await t.move(u, (u === '3c3d'));
   t.ok('the bishop is promoted', (await t.texts('#stage .pc.pr b')).includes('馬'));
   await t.move('3a2b'); await t.move('B*5e', false); t.has('a dropped piece', await t.text('#ra'), '5五角');
-  await t.tap('[role=tab][data-v=read]'); const n = await t.n_('.cb .seq button'); t.is('the branch as a list', n, 3);
-  await t.tap('.cb .seq [data-v="1"]'); t.has('back to its first move', await t.text('#ra'), '2二角成'); for (const v of ['kifu', 'key', 'info']) { await t.tap(`[role=tab][data-v=${v}]`); t.ok(`the way back is there in ${v}`, await t.seen('.brb button')); } await t.tap('.brb button'); await t.wait(200); t.is('and leads back', await t.n_('.brt'), 0); t.ok('then it is gone', !(await t.seen('.brb')));
+  await t.tap('[role=tab][data-v=read]'); const n = await t.n_('.brb .seq button'); t.is('the branch as a list', n, 3);
+  await t.tap('.brb .seq [data-v="1"]'); t.has('back to its first move', await t.text('#ra'), '2二角成'); for (const v of ['kifu', 'key', 'info']) { await t.tap(`[role=tab][data-v=${v}]`); t.ok(`the way back is there in ${v}`, await t.seen('.brb [data-a=leave]')); } await t.tap('.brb [data-a=leave]'); await t.wait(200); t.is('and leads back', await t.n_('.brt'), 0); t.ok('then it is gone', !(await t.seen('.brb')));
 });
 part('mate-line', {}, async (t) => {
   await t.jump('kifu'); await t.wait(1900); await t.tap('.mvs [data-v="116"]'); await t.stops(116); await t.tap('.grab'); await t.wait(400);
@@ -121,21 +131,47 @@ part('mate-line', {}, async (t) => {
 });
 part('panel', {}, async (t) => {
   await t.jump('read'); await t.wait(2100);
-  t.is('three candidates and the move of the game', await t.n_('.cb .cd'), 4);
-  const rows = await t.texts('.cb .cd .cw b'); t.is('win rates', rows.join(), '82%,61%,51%,38%');
-  await t.tap('.cb .cd', 1); await t.shows('#ra', '67手目', 9000); await t.wait(200); await t.tap('.brb button'); await t.wait(150); t.is('back to the position', await t.ply(), 62);
-  if (!(await t.seen('.deep'))) await t.tap('[role=tab][data-v=read]');
-  await t.tap('.deep'); await t.shows('.rtc', '深さ'); t.has('the saved values stay', (await t.texts('.cb .cd .cw b')).join(), '82%,61%,51%,38%'); t.is('the saved value on top stays', (await t.text('.pc-n')).includes('82%'), true);
-  await t.tap('.rtc [data-a=deep]'); await t.wait(100); t.is('ended', await t.n_('.rtc'), 0);
-  await t.tap('[role=tab][data-v=key]'); const c = (await t.texts('.kft button')).map((x) => +x.match(/\d+/)[0]); t.is('all = mine + theirs', c[0], c[1] + c[2]); t.is('as many rows', await t.n_('.keys > li'), c[0]);
-  await t.tap('.kft button', 1); t.is('mine only', await t.n_('.keys > li'), c[1]); await t.tap('.keys [data-v="97"]'); await t.stops(97); await t.wait(200); t.has('the row opens', await t.text('.keys .op'), 'おすすめの手');
-  await t.tap('.keys [data-v="97"]'); t.is('and closes', await t.n_('.keys .op'), 0); await t.tap('.keys [data-v="97"]');
+  t.is('the best move and the move of the game', await t.n_('.cb .cd'), 2);
+  t.is('win rates', (await t.texts('.cb .cd .cw b')).join(), '78%,37%'); t.ok('its line as steps', await t.n_('.cb .seq button') >= 5);
+  await t.tap('.cb .seq button', 2); await t.shows('#ra', '65手目', 9000); await t.wait(300); t.has('as far as the step that was pressed', await t.text('#ra'), '65手目'); await t.tap('.brb [data-a=leave]'); await t.wait(150); t.is('back to the position', await t.ply(), 62);
+  await t.tap('[role=tab][data-v=key]'); const c = (await t.texts('.kft button')).map((x) => +x.match(/\d+/)[0]); t.is('all = mine + theirs', c[0], c[1] + c[2]); t.is('as many rows', await t.n_('.keys > li'), c[0]); t.is('each with its own 深く読む', await t.n_('.keys > li > .kg'), c[0]);
+  await t.tap('.kft button', 1); t.is('mine only', await t.n_('.keys > li'), c[1]); await t.tap('.keys .kr[data-v="97"]'); await t.stops(97); await t.wait(200); t.has('the row opens', await t.text('.keys .op'), '▲8三香成'); t.is('the row of the position is marked', await t.p.locator('.keys [aria-current=true] .kr').getAttribute('data-v'), '97');
+  await t.tap('.keys .kr[data-v="97"]'); t.is('and closes', await t.n_('.keys .op'), 0); await t.tap('.keys .kr[data-v="97"]');
   await t.tap('.keys .op [data-a=quizone]'); await t.shows('#qz', 'どう指す'); await t.tap('.hl-b'); await t.wait(500); t.is('back from the question to the same move', await t.ply(), 97); t.ok('and to the same view', await t.seen('#con.up .keys .op'));
   await t.tap('[role=tab][data-v=kifu]'); await t.wait(400); t.is('every move is listed', await t.n_('.mvs > button'), 132); await t.tap('.mvs [data-v="20"]'); await t.stops(20);
   await t.tap('.kfh [data-a=play]'); await t.wait(1700); await t.tap('.kfh [data-a=play]'); const p = await t.ply(); t.ok('it plays by itself', p > 20, p); await t.wait(900); t.is('and stops', await t.ply(), p);
   await t.tap('.kfh [data-a=jump]', 1); await t.stops(131); await t.tap('.kfh [data-a=jump]', 0); await t.stops(0);
   const g = await t.p.locator('.grab').boundingBox(); await t.p.mouse.move(g.x + g.width / 2, g.y + 8); await t.p.mouse.down(); await t.p.mouse.move(g.x + g.width / 2, g.y + 200, { steps: 8 }); await t.p.mouse.up(); await t.wait(400);
   t.is('the panel is pulled down', await t.n_('#con.up'), 0);
+});
+/* 深く読む on the paid plan: one move at once, then three that go on changing; nothing of it is saved */
+const moves = (t) => t.p.$$eval('.lvl li[data-u]', (l) => l.map((x) => x.dataset.u)), chosen = (t) => t.p.evaluate(() => (document.querySelector('.lvl .on') || { dataset: {} }).dataset.u);
+const three = (t) => t.until('three moves after a while', () => document.querySelectorAll('.lvl li[data-u]').length === 3, null, 5000);
+part('deep', {}, async (t) => {
+  await t.jump('hold'); await t.shows('.lvc', '深く読んだ結果'); const a = await moves(t), first = a[0]; t.is('one move at first', a.length, 1);
+  await three(t); t.ok('another move is in front now', (await moves(t))[0] !== first, (await moves(t)).join()); t.is('an arrow for each', await t.n_('#stage .arr path'), 3);
+  await t.shows('.pc-n', '72%'); t.has('and in one line below', await t.text('.svd'), '72%');
+  const d = async () => +(await t.text('.dpt')).match(/\d+/)[0], d0 = await d(); await t.wait(1200); t.ok('it goes on reading', await d() > d0, `${d0} → ${await d()}`);
+  t.ok('any of them can be chosen', await t.again(() => t.tap(`.lvl li[data-u="${first}"] .lvr`), async () => await chosen(t) === first)); t.ok('with its line', await t.seen('.lvl .on .lvx .bt')); t.is('the board shows that one', await t.p.evaluate(() => document.querySelectorAll('#stage .arr .soft').length), 1);
+  await t.tap('[data-step="1"]'); t.is('a move on', await t.ply(), 72); await t.until('the reading follows', (u) => { const l = [...document.querySelectorAll('.lvl li[data-u]')].map((x) => x.dataset.u); return l.length && !l.includes(u); }, first);
+  await t.tap('.lvc [data-a=deep]'); await t.wait(100); t.is('ended', await t.n_('.lvc'), 0); t.ok('it can be started again', await t.seen('.deep'));
+  await t.tap('[data-step="-1"]'); await t.tap('.deep'); await t.until('the first answer', () => document.querySelectorAll('.lvl li[data-u]').length === 1, null, 3000); await t.tap('.lvl .lvr'); await three(t); await t.wait(500);
+  t.is('a chosen move stays chosen when others pass it', await chosen(t), first); t.ok('wherever it stands', (await moves(t)).indexOf(first) > 0, (await moves(t)).join());
+  await t.tap('.grab'); await t.wait(400); t.has('the closed panel keeps it in one card', await t.text('#rc'), '深さ'); await t.tap('#rc .alt'); await t.wait(300); t.ok('which opens it again', await t.seen('.lvc'));
+  /* leaving the app ends it; one press takes it up again. A branch goes on by itself */
+  const away = (v) => t.p.evaluate((h) => { Object.defineProperty(document, 'hidden', { value: h, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, v);
+  await away(true); await t.wait(100); t.is('leaving the app ends the reading', await t.n_('.lvc'), 0); await away(false); await t.shows('#toast', 'アプリを離れたので'); await t.tap('#toast button'); await t.shows('.lvc', '深く読んだ結果'); await t.until('the first answer again', () => document.querySelector('.lvx [data-a=rtline]'));
+  await t.tap('.lvx [data-a=rtline]'); await t.shows('#ra', '分岐', 4000); await t.until('the line is played', () => /7[5-9]手目/.test(document.querySelector('#ra').innerText), null, 9000); await t.tap('.brb [data-a=leave]'); await t.wait(200); t.is('back', await t.ply(), 71); t.is('a branch ends the reading', await t.n_('.lvc'), 0);
+});
+part('deep-from-the-list', {}, async (t) => {
+  await t.side('mplan', 'paid'); await t.jump('key'); await t.wait(1900);
+  await t.tap('.kg[data-v="97"]'); await t.stops(97); await t.shows('.lvc', '深く読んだ結果'); t.is('it goes to that move and reads there', await t.p.locator('[role=tab][data-v=read]').getAttribute('aria-selected'), 'true');
+  await t.tap('[role=tab][data-v=key]'); t.is('its row says so', await t.text('.kg.now'), '読み中'); await t.tap('.kg.now'); await t.wait(150); t.ok('and leads back to the reading', await t.seen('.lvc'));
+  await t.tap('[role=tab][data-v=key]'); await t.tap('.kg[data-v="63"]'); await t.stops(63); await t.shows('.lvc', '深く読んだ結果'); t.is('another row moves it there', await t.ply(), 63);
+  /* a move made by hand begins a branch, and that ends the reading; it can be taken up there with one press */
+  await t.tap('[data-step="-1"]'); await t.shows('.lvc', '深く読んだ結果'); await other(t, 63); await t.shows('#toast', '深く読むは終わりました'); t.is('the switch of the branch is off', await t.p.locator('.lvc [role=switch]').getAttribute('aria-checked'), 'false');
+  await t.tap('#toast button'); await t.shows('.lvc', '深さ'); t.is('and on after pressing', await t.p.locator('.lvc [role=switch]').getAttribute('aria-checked'), 'true'); await t.tap('.brb [data-a=leave]'); await t.wait(200); t.ok('the game itself waits to be asked', await t.seen('.deep'));
+  await t.tap('.deep'); await t.shows('.lvc', '深く読んだ結果'); await t.tap('.hl-b'); await t.wait(350); await t.tap('.hl-b'); await t.gone('#game'); await t.tap('.hero .hop'); await t.stops(43); await t.tap('[role=tab][data-v=read]'); t.is('leaving the game ends it', await t.n_('.lvc'), 0);
 });
 part('info', { calm: true }, async (t) => {
   await t.jump('info'); await t.wait(300);
@@ -171,64 +207,86 @@ for (let h = 0; h < 2; h++) part(`kif-${h + 1}`, { calm: true }, async (t) => {
 
 /* ---------- the analysis ---------- */
 part('analyse', {}, async (t) => {
-  await t.jump('im:new'); await t.tap('[data-a=imsave][data-v="1"]'); await t.shows('#rc', '精密解析しています', 4000);
+  await t.jump('im:new'); await t.tap('[data-a=imsave][data-v="1"]'); await t.shows('#rc', '解析しています', 4000);
   const a = await t.ply(); await t.wait(900); t.ok('the board follows the analysis', await t.ply() > a, `${a} → ${await t.ply()}`);
   await t.tap('.hl-b'); await t.gone('#game'); await t.shows('.hero .pill', '解析中'); await t.tap('#nav [data-v=stats]'); await t.tap('#nav [data-v=next]'); await t.tap('#nav [data-v=home]');
-  await t.p.evaluate(() => [...document.querySelectorAll('.cvt')].find((x) => x.innerText.includes('aosagi') && x.innerText.includes('未解析')).click()); await t.wait(700);
-  t.has('one game is already taken off', await t.text('#rc'), 'あと11局'); await t.tap('#rc [data-a=analyze]'); await t.shows('#rc', '解析待ち'); await t.tap('#rc [data-a=jobstop]'); await t.shows('#rc', '精密解析する'); await t.tap('.hl-b');
   await t.shows('#toast', '解析が終わりました', 25000); await t.tap('#toast [data-a=open]'); await t.until('the marks are on the graph', () => document.querySelectorAll('#scr .mk').length > 1); await t.shows('#rc', 'なら');
-  await t.tap('.hl-b'); await t.gone('#game'); await t.tap('.top [data-v=settings]'); t.has('counted once', await t.text('.use'), 'あと11');
+  await t.tap('.hl-b'); await t.gone('#game'); await t.tap('.top [data-v=settings]'); t.has('counted once', await t.text('.use'), '使いました');
+});
+/* what is put aside when it is asked for, counted when it is finished, and given back when it is stopped */
+part('tickets', {}, async (t) => {
+  const stub = () => t.text('#rc .tks'), bar = () => t.text('#pg-home .qbar'), open = async (who) => { await t.p.evaluate((w) => [...document.querySelectorAll('.cvt')].find((x) => x.innerText.includes(w) && /未解析|待ち|解析中/.test(x.innerText)).click(), who); await t.wait(500); };
+  await t.jump('home'); t.has('today’s game is there', await bar(), '使えます'); t.is('three tickets', await t.n_('#pg-home .qbar .tkt.on'), 3); t.is('two empty places', await t.n_('#pg-home .qbar .tkt:not(.on)'), 2);
+  await t.tap('.qbar'); t.has('in full', await t.text('#shw'), '先に「今日の1局」を使い'); await t.tap('#shw .rb'); await t.gone('#shw');
+  await open('tsugumi'); t.has('today’s game goes first', await stub(), '今日の1局'); await t.tap('#rc .tkb'); t.ok('the stub comes off', await t.n_('.torn') === 1); await t.shows('#rc', '解析しています'); await t.tap('.hl-b'); await t.gone('#game'); t.has('it is put aside', await bar(), '解析中'); t.has('no ticket yet', await bar(), 'チケット 3枚');
+  await open('aosagi'); t.has('the second game costs a ticket', await stub(), 'チケット1枚'); t.has('of three', await stub(), 'のこり3枚'); await t.tap('#rc .tkb'); await t.shows('#rc', '解析待ち'); await t.tap('#rc [data-a=jobstop]'); await t.shows('#toast', 'チケットが1枚もどりました'); t.has('all three again', await stub(), 'のこり3枚');
+  await t.tap('.hl-b'); await t.shows('#toast', '解析が終わりました', 20000); t.has('now it is counted', await bar(), 'あす0:00に復活'); t.has('the tickets are untouched', await bar(), 'チケット 3枚');
+  await open('aosagi'); await t.tap('#rc .tkb'); await t.shows('#rc', '解析しています'); await t.tap('#rc [data-a=jobstop]'); t.has('stopping gives it back', await t.text('#dlg'), 'チケット1枚は、もどります'); await t.tap('[data-a=dlgok]'); await t.shows('#toast', 'チケットが1枚もどりました'); t.has('three', await stub(), 'のこり3枚');
+  await t.tap('#rc .tkb'); await t.until('it is finished', () => document.querySelectorAll('#scr .mk').length > 0, null, 20000); await t.tap('.hl-b'); await t.gone('#game'); t.has('one ticket less', await bar(), 'チケット 2枚');
 });
 part('watch-it-finish', {}, async (t) => {
-  await t.jump('deep'); await t.shows('#rc', '勝負所を深く読んでいます'); await t.shows('#rc', '解き直したい手が', 20000); t.ok('the longer look is marked', (await t.p.evaluate(() => document.querySelectorAll('#scr .mk').length)) > 0);
+  await t.jump('run'); await t.shows('#rc', '解析しています'); await t.shows('#rc', '解き直したい手が', 20000); t.ok('the marks are there', await t.n_('#scr .mk') > 0);
   await t.tap('#rc .go'); await t.shows('#qz', 'どう指す'); await t.tap('.hl-b'); await t.wait(200); t.ok('back in the game', await t.seen('#con'));
 });
 part('stop-and-net', {}, async (t) => {
-  await t.jump('run'); await t.shows('#rc', '精密解析しています'); await t.tap('[data-step="-1"]'); const p = await t.ply(); await t.wait(400); t.is('looking elsewhere stops following', await t.ply(), p); await t.tap('#rc [data-a=follow]'); await t.wait(300); t.ok('and it can be taken up again', await t.ply() > p);
+  await t.jump('run'); await t.shows('#rc', '解析しています'); await t.tap('[data-step="-1"]'); const p = await t.ply(); await t.wait(400); t.is('looking elsewhere stops following', await t.ply(), p); await t.tap('#rc [data-a=follow]'); await t.wait(300); t.ok('and it can be taken up again', await t.ply() > p);
   await t.side('mnet', 'off'); await t.shows('#rc', '中断中'); t.ok('the bar says so', await t.seen('#net')); const n = await t.ply(); await t.wait(500); t.is('nothing moves', await t.ply(), n);
-  await t.side('mnet', 'on'); await t.shows('#rc', '精密解析しています'); await t.shows('#toast', '通信がもどりました');
-  await t.tap('#rc [data-a=jobstop]'); await t.tap('[data-a=dlgno]'); await t.shows('#rc', '精密解析しています'); await t.tap('#rc [data-a=jobstop]'); await t.tap('[data-a=dlgok]'); await t.shows('#rc', '精密解析する'); t.has('not counted', await t.text('#rc'), '今週あと12局');
-  await t.side('mnet', 'off'); await t.tap('#rc [data-a=analyze]'); t.has('no connection', await t.text('#dlg'), '通信できません'); await t.side('mnet', 'on'); await t.tap('[data-a=dlgok]'); await t.shows('#rc', '精密解析しています');
-  await t.side('mnet', 'off'); await t.shows('#rc', '中断中'); await t.tap('#rc [data-a=jobstop]'); await t.tap('[data-a=dlgok]'); await t.shows('#toast', '通信が戻ると中止します'); t.has('stopping waits for the line', await t.text('#rc'), '中止を依頼しました'); t.is('and is asked for once', await t.n_('#rc [data-a=jobstop]'), 0); await t.side('mnet', 'on'); await t.shows('#rc', '精密解析する'); t.has('then it is stopped', await t.text('#toast'), '解析を中止しました');
+  await t.side('mnet', 'on'); await t.shows('#rc', '解析しています'); await t.shows('#toast', '通信がもどりました');
+  await t.tap('#rc [data-a=jobstop]'); await t.tap('[data-a=dlgno]'); await t.shows('#rc', '解析しています'); await t.tap('#rc [data-a=jobstop]'); await t.tap('[data-a=dlgok]'); await t.shows('#rc', '解析する'); await t.shows('#toast', '今日の1局がもどりました'); t.has('not counted', await t.text('#rc'), '今日の1局');
+  await t.side('mnet', 'off'); await t.tap('#rc [data-a=analyze]'); t.has('no connection', await t.text('#dlg'), '通信できません'); await t.side('mnet', 'on'); await t.tap('[data-a=dlgok]'); await t.shows('#rc', '解析しています');
+  await t.side('mnet', 'off'); await t.shows('#rc', '中断中'); await t.tap('#rc [data-a=jobstop]'); await t.tap('[data-a=dlgok]'); await t.shows('#toast', '通信が戻ると中止します'); t.has('stopping waits for the line', await t.text('#rc'), '中止を依頼しました'); t.is('and is asked for once', await t.n_('#rc [data-a=jobstop]'), 0); await t.side('mnet', 'on'); await t.shows('#rc', '解析する'); t.has('then it is stopped', await t.text('#toast'), '解析を中止しました');
 });
 part('fail-lost-part', { calm: true }, async (t) => {
-  await t.jump('fail'); await t.shows('#rc', '解析を終えられませんでした', 12000); t.has('not counted', await t.text('#rc'), '回数は減っていません'); await t.tap('[role=tab][data-v=read]'); t.has('the panel says the same', await t.text('.cb'), '解析を終えられませんでした'); await t.tap('.cb [data-a=refail]'); await t.shows('#rc', '精密解析しています'); await t.until('it finishes this time', () => document.querySelectorAll('#scr .mk').length > 0, null, 20000);
-  await t.jump('lost'); await t.tap('#rc .alt'); t.has('a warning about the count', await t.text('#dlg'), '今週の回数を新たに使うことがあります'); await t.tap('[data-a=dlgok]'); await t.shows('#rc', '精密解析しています');
-  await t.jump('part'); t.has('as far as it goes', await t.text('#rc'), '61手目まで'); await t.tap('[data-step="1"]'); t.has('and beyond', await t.text('#rc'), 'この局面は未解析です'); await t.tap('#rc [data-a=analyze]'); await t.shows('#rc', '精密解析しています');
+  await t.jump('fail'); await t.shows('#rc', 'もう一度解析する', 12000); t.has('not counted', await t.text('#rc'), '使った分は、もどりました'); t.has('today’s game can be used again', await t.text('#rc .tks'), '今日の1局'); await t.tap('[role=tab][data-v=read]'); t.has('the panel says the same', await t.text('.cb'), '解析を終えられませんでした'); await t.tap('.cb .tkb'); await t.shows('#rc', '解析しています'); await t.until('it finishes this time', () => document.querySelectorAll('#scr .mk').length > 0, null, 20000);
+  await t.jump('lost'); await t.tap('#rc .alt'); t.has('a warning about the count', await t.text('#dlg'), '今日の1局を新たに使うことがあります'); await t.tap('[data-a=dlgok]'); await t.shows('#rc', '解析しています');
+  await t.jump('part'); t.has('as far as it goes', await t.text('#rc'), '61手目まで'); await t.tap('[data-step="1"]'); t.is('and beyond there is no value', await t.n_('#pcn'), 0); await t.tap('#rc .tkb'); await t.shows('#rc', '解析しています');
   await t.jump('first'); await t.shows('#dlg', 'はじめての解析ができました', 12000); await t.tap('[data-a=dlgok]'); await t.until('straight to the marked moves', () => document.querySelector('#con.up .keys'));
 });
 
 /* ---------- the plan and its limits ---------- */
 part('plan', {}, async (t) => {
-  await t.jump('lim:free'); await t.shows('#dlg', '今週の解析は残り0局'); await t.tap('[data-a=dlgok]'); t.has('the plan page', await t.text('.sp'), 'もっと深く読む');
-  await t.tap('.dv-b [data-a=buy]'); const s = await t.text('#shw'); for (const w of ['1か月（自動更新）', '月額780円', '2026年12月16日', '解約', 'ストア']) t.has('before paying', s, w);
-  await t.tap('[data-a=buyok]'); await t.shows('.sp', 'なりました！'); await t.tap('[data-a=wgo]'); await t.shows('#rc', '精密解析しています');
-  await t.jump('planin'); await t.tap('[data-a=manage]'); await t.tap('[data-a=dlgok]'); await t.shows('.sp', '解約済みです'); await t.tap('.sp [data-a=pop]'); await t.wait(300); await t.tap('.top [data-v=settings]'); t.has('and in the settings', await t.text('.use'), '12月16日まで使えます'); await t.tap('.use [data-v=plan]'); await t.tap('[data-a=manage]'); t.has('again', await t.text('#shw'), '登録する内容'); await t.tap('[data-a=buyok]');
+  await t.jump('plan'); t.is('five things are compared', await t.n_('.cmp tbody tr'), 5); t.has('the price', await t.text('.dv-b'), '月額480円'); t.has('it is not final', await t.text('.dv-b'), '仮の価格'); await t.until('the sample goes on to three moves', () => document.querySelectorAll('.dmo li[data-u]').length === 3, null, 6000);
+  await t.tap('.dv-b [data-a=buy]'); const s = await t.text('#shw'); for (const w of ['1か月（自動更新）', '月額480円', '2026年12月16日', '解約', 'ストア']) t.has('before paying', s, w); await t.tap('#shw .rb'); await t.gone('#shw');
+  await t.side('mnet', 'off'); await t.tap('[data-a=buy]'); t.has('no connection', await t.text('#dlg'), '通信できません'); await t.tap('[data-a=dlgno]'); await t.side('mnet', 'on'); await t.tap('.plk [data-v=terms]'); const l = await t.text('.sp-terms'); for (const w of ['利用規約', '1日1局', '月5枚', '1日10局', '繰り越せません']) t.has('terms', l, w);
+  await t.jump('planin'); t.has('what is left today', await t.text('.sp'), 'あと7局'); await t.tap('[data-a=manage]'); await t.tap('[data-a=dlgok]'); await t.shows('.sp', '解約済みです'); t.has('what comes after', await t.text('.sp'), '無料プランにもどります'); await t.tap('.sp [data-a=pop]'); await t.wait(300); await t.tap('.top [data-v=settings]'); t.has('and in the settings', await t.text('.use'), '12月16日まで使えます'); await t.tap('.use [data-v=plan]'); await t.tap('[data-a=manage]'); t.has('again', await t.text('#shw'), '登録する内容'); await t.tap('[data-a=buyok]');
   await t.jump('norestore'); await t.shows('#dlg', '復元できる購入が見つかりません', 4000); await t.tap('[data-a=dlgok]');
   await t.jump('plan'); await t.tap('[data-a=restore]'); await t.shows('.sp', '利用中です', 4000);
-  await t.jump('plan'); await t.side('mnet', 'off'); await t.tap('[data-a=buy]'); t.has('no connection', await t.text('#dlg'), '通信できません'); await t.tap('[data-a=dlgno]'); await t.tap('.plk [data-v=terms]'); t.has('terms', await t.text('.sp-terms'), '利用規約');
+});
+/* a lock leads to a sample of what it opens, then to the plan, and after registering back to the very thing that was wanted */
+part('from-a-lock', {}, async (t) => {
+  const buy = async () => { await t.tap('#shw [data-v=plan]'); await t.shows('.sp', 'その場で深く'); await t.tap('.dv-b [data-a=buy]'); await t.tap('[data-a=buyok]'); await t.shows('.sp', 'なりました！'); };
+  await t.jump('read'); await t.wait(1900); await t.tap('.deep'); t.has('what it is', await t.text('#shw'), 'リアルタイム解析は、有料プランで使えます'); await t.until('a sample of it', () => document.querySelectorAll('#shw .dmo li[data-u]').length === 3, null, 6000);
+  await buy(); t.is('what was wanted', await t.text('.sp [data-a=wgo]'), '62手目を深く読む'); await t.tap('[data-a=wgo]'); await t.shows('.lvc', '深く読んだ結果'); t.is('at the same move', await t.ply(), 62);
+  await t.side('mplan', 'free'); await t.jump('key'); await t.wait(1900); await t.tap('.kg[data-v="97"]'); await buy(); t.is('from the list', await t.text('.sp [data-a=wgo]'), '97手目を深く読む'); await t.tap('[data-a=wgo]'); await t.stops(97); await t.shows('.lvc', '深く読んだ結果');
+  await t.side('mplan', 'free'); await t.jump('quiz'); await t.shows('#qz p', '43手目'); await t.wait(900); await other(t, 43); await t.tap('[data-a=qask]'); await buy(); await t.tap('[data-a=wgo]'); await t.shows('#qz h2', 'この手を調べています'); await t.until('an answer', () => /もっといい手|良い手/.test(document.querySelector('#qz h2').innerText), null, 6000);
+  /* what was used today stays used */
+  await t.side('mplan', 'free'); await t.jump('q:tix'); await t.tap('.hl-b'); await t.gone('#game'); await t.tap('.top [data-v=settings]'); t.has('used today', await t.text('.use'), '使いました'); await t.tap('.use [data-v=plan]'); await t.tap('.dv-b [data-a=buy]'); await t.tap('[data-a=buyok]'); await t.tap('.sp:last-child [data-a=pop]'); await t.wait(400); t.has('one of ten is taken off', await t.text('.sp .use'), 'あと9局');
 });
 part('free', { calm: true }, async (t) => {
-  await t.jump('free'); await t.wait(200); t.is('one invitation, not more', await t.n_('.cb .ups'), 1);
-  await t.tap('[role=tab][data-v=read]'); t.is('one candidate', (await t.texts('.cb .cd .rk')).filter((x) => /\d/.test(x)).length, 1); await t.tap('.cb .ups'); t.has('leads to the plan', await t.text('.sp'), 'もっと深く読む'); await t.tap('.sp [data-a=pop]');
-  await t.tap('.cb .deep'); t.has('the longer look is for the paid plan', await t.text('#dlg'), '有料プラン'); await t.tap('[data-a=dlgno]'); await t.tap('.grab');
-  await t.jump('home'); await t.side('mplan', 'free'); t.has('what is left', await t.text('.quota'), 'あと7局'); await t.tap('.top [data-v=settings]'); t.has('and in the settings', await t.text('.use'), 'あと7'); await t.tap('.sp [data-a=pop]');
-  await t.tap('#pg-home .cvt'); await t.wait(200); t.is('what was read stays readable', await t.n_('#scr .mk') > 3, true); await t.tap('[role=tab][data-v=read]'); t.ok('with all its candidates', await t.n_('.cb .cd') >= 3);
-  await t.tap('.hl-b'); await t.tap('[data-step="-1"]'); const st = await t.ply(); t.is('one before', st, 62); await t.move('9i9h').catch(() => {}); if (await t.seen('.brt')) { await t.tap('#rc .alt'); t.has('a branch without values', await t.text('#dlg'), 'リアルタイム解析は、有料プランで使えます'); await t.tap('[data-a=dlgno]'); }
+  await t.jump('free'); await t.wait(200); const n = await t.n_('.keys > li'); t.is('every move of the list offers it, locked', await t.p.evaluate(() => [...document.querySelectorAll('.kg')].filter((x) => x.innerHTML.includes('u-lock')).length), n);
+  await t.tap('.kg'); await t.shows('#shw', '有料プランで使えます'); await t.tap('#shw .rb'); await t.gone('#shw'); t.ok('and nothing has moved', await t.seen('.keys'));
+  await t.tap('[role=tab][data-v=read]'); t.is('one best move', await t.n_('.cb .cd.one'), 1); t.ok('no numbers of a second or third', !(await t.texts('.cb .cd .rk')).some((x) => /\d/.test(x))); t.has('deeper is for the paid plan', await t.text('.deep'), '有料プランで使えます');
+  /* a result made by an older version keeps its three candidates, on either plan */
+  await t.jump('oldres'); await t.wait(300); t.ok('with all its candidates', await t.n_('.cb .cd') >= 3); await t.jump('back2'); await t.wait(300); t.ok('also after the paid plan has ended', await t.n_('.cb .cd') >= 3);
+  await t.jump('game'); await t.wait(200); await t.tap('[data-step="-1"]'); await other(t, 43); t.has('a branch without values', await t.text('#rc'), '有料プランで見られます'); await t.tap('#rc [data-a=leave]'); await t.tap('#rc .alt'); await t.wait(700); t.has('the saved line can be followed', await t.text('#ra'), '分岐');
 });
 part('limits', { calm: true }, async (t) => {
-  await t.jump('lim:pre'); await t.shows('#dlg', '今週の精密解析は残り0局'); await t.tap('[data-a=dlgok]'); await t.shows('#rc', '解析しています'); t.ok('as a plain one', !(await t.text('#rc')).includes('精密'));
-  await t.jump('lim:all'); await t.shows('#dlg', '今週の解析は残り0局'); await t.tap('[data-a=dlgok]'); await t.gone('#dlg');
-  await t.jump('rt:low'); await t.shows('.rtc', '残り18分'); await t.jump('rt:0'); await t.shows('.rtc', '残り0分'); await t.tap('.rtc [data-a=deep]'); await t.tap('.deep'); await t.shows('#dlg', '今月のリアルタイム解析は残り0分');
-  await t.jump('rt:busy'); await t.shows('.rtc', '混み合っています'); await t.tap('.rtc [data-a=rtwake]'); await t.shows('.rtc', '読み進めています');
-  const whole = () => t.p.evaluate(() => { const a = document.querySelector('#cb').getBoundingClientRect(), b = document.querySelector('.rtc').getBoundingClientRect(); return b.bottom <= a.bottom + 1 && b.top >= a.top - 1; });
-  await t.jump('read'); await t.tap('#cb .deep'); await t.shows('.rtc', '深く読んだ結果'); await t.wait(500); t.ok('the whole card is in sight after pressing 深く読む', await whole());
-  await t.jump('hold'); await t.shows('.rtc', '深く読んだ結果'); await t.wait(500); t.ok('and when it is opened from the list', await whole());
-  await t.jump('rt:rest'); await t.shows('.rtc', '休止中です'); await t.wait(500); t.ok('the button to go on is in sight', await t.p.evaluate(() => document.querySelector('.rtc [data-a=rtwake]').getBoundingClientRect().bottom <= document.querySelector('#cb').getBoundingClientRect().bottom)); t.has('what it found stays', await t.text('.rtc'), '深く読んだ結果'); await t.tap('.rtc [data-a=rtwake]'); await t.shows('.rtc', '読み進めています'); await t.tap('.rtc [data-a=deep]'); await t.gone('.rtc');
+  await t.jump('q:free0'); await t.shows('#shw', '使い切りました'); const s = await t.text('#shw'); for (const w of ['あす0:00', '12月1日 0:00', '日本時間', '有料プランなら、1日10局']) t.has('when it comes back', s, w); await t.tap('#shw footer [data-a=closesheet]'); await t.gone('#shw');
+  t.has('the card says it too', await t.text('#rc'), '次の解析は、あす0:00から'); await t.tap('#rc .alt'); await t.tap('#shw [data-v=plan]'); t.has('the way to the plan', await t.text('.sp'), 'その場で深く'); await t.tap('.sp [data-a=pop]'); await t.tap('.hl-b');
+  await t.tap('#nav .add'); await t.tap('[data-a=ims][data-v=new]'); t.has('a record can still be taken in', await t.text('.sp'), '次の解析は、あす0:00から'); await t.tap('[data-a=imsave][data-v=""]'); await t.shows('#toast', '保存しました');
+  await t.jump('q:paid0'); await t.shows('#shw', '今日の10局を使い切りました'); t.is('nothing to sell here', await t.n_('#shw [data-v=plan]'), 0); await t.tap('#shw footer [data-a=closesheet]');
+  await t.jump('q:paid2'); t.has('two games before the end it is said', await t.text('.qbar'), 'あと2局'); await t.side('mplan', 'paid'); await t.jump('home'); t.is('before that it is not', await t.n_('.qbar'), 0); await t.tap('.top [data-v=settings]'); t.has('the settings always say it', await t.text('.use'), 'あと7局'); t.ok('the minutes are not shown', !(await t.text('.use')).includes('分'), await t.text('.use'));
+  await t.jump('rt:low'); await t.shows('.lvc', '今月あと18分'); await t.jump('rt:0'); await t.shows('.lvc', '残り0分'); t.has('and when they come back', await t.text('.lvc'), '12月1日 0:00'); await t.tap('.lvc [data-a=deep]'); await t.tap('.deep'); await t.shows('.lvc', '残り0分');
+  await t.jump('rt:busy'); await t.shows('.lvc', '混み合っています'); await t.tap('.lvc [data-a=rtwake]'); await t.shows('.lvc', '深く読んだ結果');
+  const whole = () => t.p.evaluate(() => { const a = document.querySelector('#cb').getBoundingClientRect(), b = document.querySelector('.lvc').getBoundingClientRect(); return b.bottom <= a.bottom + 1 && b.top >= a.top - 1; });
+  await t.jump('read'); await t.tap('#cb .deep'); await three(t); await t.wait(300); t.ok('all three are in sight after pressing 深く読む', await whole());
+  await t.jump('holdkey'); await three(t); await t.wait(300); t.ok('and when it is opened from the list', await whole());
+  await t.jump('rt:rest'); await t.shows('.lvc', '休止中'); t.is('what it found stays', await t.n_('.lvl li[data-u]'), 3); await t.tap('.lvc [data-a=rtwake]'); await t.until('it goes on', () => document.querySelector('.dpt.run')); await t.tap('.lvc [data-a=deep]'); await t.gone('.lvc');
+  await t.jump('hold'); await t.side('mnet', 'off'); await t.shows('.lvc', '通信できません'); await t.side('mnet', 'on'); await t.shows('.lvc', '深く読んだ結果');
 });
 
 /* ---------- 次の一手 ---------- */
-const cands = (i) => ((BIG.dp[i - 1] || [])[1] || BIG.c[i - 1]).map((c) => c[1].split(' ')[0]);
+const cands = (i) => BIG.c[i - 1].map((c) => c[1].split(' ')[0]);
 /* any legal move that is neither the one played nor one of the candidates */
 async function other(t, i) {
   const no = new Set([MV[i - 1], ...cands(i)].map((u) => u.slice(0, 4)));
@@ -242,15 +300,14 @@ async function other(t, i) {
 }
 part('quiz', {}, async (t) => {
   const head = (x, ms) => t.shows('#qz h2', x, ms);
-  await t.jump('quiz'); await t.shows('#qz p', '43手目'); await t.wait(900);
+  await t.side('mplan', 'paid'); await t.jump('quiz'); await t.shows('#qz p', '43手目'); await t.wait(900);
   await t.move(MV[42]); await head('本譜と同じ手です'); await t.tap('[data-a=qretry]');
   await other(t, 43); await head('候補にない手です'); await t.tap('[data-a=qask]'); await head('この手を調べています'); await t.until('an answer', () => /もっといい手|良い手/.test(document.querySelector('#qz h2').innerText), null, 6000);
   if (await t.seen('[data-a=qretry]')) { await t.tap('[data-a=qretry]'); await t.move(cands(43)[0]); await head('正解！ 最善の手です'); }
   t.is('the first try counts', await t.n_('.pips .ng'), 1); await t.tap('[data-a=qnext]');
   await t.shows('#qz p', '63手目'); await t.wait(900); await t.tap('[data-a=qhint]'); t.is('the piece to move', await t.n_('.hint'), 1); await t.tap('[data-a=qhint]'); t.is('and where to', await t.n_('.hint'), 2); t.ok('no more hints', await t.p.locator('[data-a=qhint]').isDisabled());
   await t.move(cands(63)[0]); await head('正解！'); await t.tap('[data-a=qline]'); await t.wait(1500); await t.tap('[data-a=qnext]');
-  await t.shows('#qz p', '97手目'); await t.wait(900); await t.move(cands(97)[1]); await t.until('a weaker move', () => /もっといい手|良い手/.test(document.querySelector('#qz h2').innerText));
-  if (await t.seen('[data-a=qshow]')) { await t.tap('[data-a=qshow]'); await head('答えは'); await t.tap('[data-a=qretry]'); await t.move(cands(97)[0]); await head('正解！'); } await t.tap('[data-a=qnext]');
+  await t.shows('#qz p', '97手目'); await t.wait(900); await t.move(cands(97)[1]); await head('候補にない手です'); await t.tap('[data-a=qshow]'); await head('答えは'); await t.tap('[data-a=qretry]'); await t.move(cands(97)[0]); await head('正解！'); await t.tap('[data-a=qnext]');
   await t.shows('#qz p', '3手詰め'); await t.wait(900); await t.move('S*8c'); await head('正解！ 3手詰めです'); await t.tap('[data-a=qnext]');
   await t.shows('.qs', '/ 4問'); const ok = +(await t.text('.qs b')); t.ok('two or three right at the first try', ok === 2 || ok === 3, ok); await t.tap('[data-a=qagain]'); await t.shows('#qz h2', 'どう指す'); await t.tap('.hl-b'); await t.wait(200); t.ok('home', await t.seen('#pg-home'));
 });
@@ -294,7 +351,8 @@ part('import', { calm: true }, async (t) => {
   await t.jump('im:nob'); t.ok('nobody is chosen yet', await t.p.locator('[data-a=imsave][data-v="1"]').isDisabled()); await t.tap('.who .g'); t.has('the name is learned', await t.text('#im-w'), '次から自動で見分けます'); await t.tap('[data-a=imsave][data-v=""]'); await t.shows('#toast', '保存しました'); t.has('one more', await t.text('.shh h2'), '27局');
   await t.tap('.top [data-v=settings]'); t.has('learned', await t.text('.sp'), 'uguisu_2');
   await t.jump('im:two'); await t.tap('[data-a=imside][data-v=x]'); t.has('neither', await t.text('#im-w'), '戦績には数えません'); await t.tap('[data-a=imsave][data-v=""]'); await t.wait(100); await t.tap('#nav [data-v=stats]'); t.has('the record is unchanged', (await t.texts('.tiles b')).join(), '14,9,1,1');
-  await t.jump('im:new'); t.has('recognised by name', await t.text('#im-w'), '一致しました'); await t.tap('[data-a=imkind][data-v=std]'); await t.tap('[data-a=imsave][data-v="1"]'); await t.shows('#rc', '解析しています'); t.ok('a plain one', !(await t.text('#rc')).includes('精密'));
+  await t.jump('im:new'); t.has('recognised by name', await t.text('#im-w'), '一致しました'); t.has('what it takes', await t.text('.sp .tks'), '今日の1局'); await t.tap('[data-a=imsave][data-v="1"]'); await t.shows('#rc', '解析しています');
+  await t.jump('im:new'); await t.side('mnet', 'off'); t.has('without a connection it can still be saved', await t.text('.sp'), '保存だけできます'); t.is('and only that', await t.n_('.sp .tkb'), 0);
 });
 part('import-file', { calm: true }, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kif-')), put = (n, b) => { const f = path.join(dir, n); fs.writeFileSync(f, b); return f; };
@@ -308,7 +366,7 @@ part('import-file', { calm: true }, async (t) => {
   await file(put('big.kif', Buffer.alloc(2.2 * 1024 * 1024, 65))); t.has('too large', await t.text('.sp'), 'ファイルが大きすぎます');
   await t.p.evaluate((k) => navigator.clipboard.writeText(k), kif); await t.tap('[data-a=impaste]'); await t.shows('.sp', '読み取れました');
   /* a record nobody has analysed before gets its numbers from the small look-ahead in the page */
-  await t.tap('[data-a=imsave][data-v="1"]'); await t.shows('#rc', '精密解析しています', 9000); await t.shows('#rc', '投了', 9000).catch(() => {}); await t.until('it has values', () => document.querySelector('#pcn'), null, 9000);
+  await t.tap('[data-a=imsave][data-v="1"]'); await t.shows('#rc', '解析しています', 9000); await t.shows('#rc', '投了', 9000).catch(() => {}); await t.until('it has values', () => document.querySelector('#pcn'), null, 9000);
   fs.rmSync(dir, { recursive: true });
 });
 
@@ -341,17 +399,20 @@ part('nothing-yet', { calm: true }, async (t) => {
 /* ---------- keyboard, focus ---------- */
 part('keyboard', { size: DESK, touch: false }, async (t) => {
   const k = (x) => t.p.keyboard.press(x), at = () => t.p.evaluate(() => { const e = document.activeElement; return e.getAttribute('aria-label') || e.innerText || e.tagName; });
-  await t.jump('game'); await t.stops(63); await t.p.evaluate(() => document.activeElement.blur()); await k('ArrowRight'); t.is('arrow keys step', await t.ply(), 64); await k('ArrowLeft'); t.is('back', await t.ply(), 63);
+  await t.jump('game'); await t.stops(43); await t.p.evaluate(() => document.activeElement.blur()); await k('ArrowRight'); t.is('arrow keys step', await t.ply(), 44); await k('ArrowLeft'); t.is('back', await t.ply(), 43);
   await t.p.locator('.hl-m').focus(); await k('Enter'); t.is('the focus goes into the sheet', await at(), '閉じる'); for (let i = 0; i < 12; i++) await k('Tab'); t.ok('and stays there', await t.p.evaluate(() => !!document.activeElement.closest('#shw')), await at()); await k('Escape'); await t.gone('#shw'); t.is('then returns', await at(), 'メニュー');
   await t.tap2('#rc .alt'); await t.wait(300); await k('Escape'); await t.wait(200); t.ok('Escape leaves the game', !(await t.seen('#game')));
-  await t.jump('lim:free'); await t.shows('#dlg', '残り0局'); for (let i = 0; i < 5; i++) await k('Tab'); t.ok('the dialog keeps the focus', await t.p.evaluate(() => !!document.activeElement.closest('#dlg'))); await k('Escape'); await t.gone('#dlg');
+  await t.jump('norestore'); await t.shows('#dlg', '見つかりません'); for (let i = 0; i < 5; i++) await k('Tab'); t.ok('the dialog keeps the focus', await t.p.evaluate(() => !!document.activeElement.closest('#dlg'))); await k('Escape'); await t.gone('#dlg');
+  /* the candidates move about; the focus stays with the move it was on */
+  await t.jump('hold'); await three(t); await t.p.locator('.lvl .lvr').nth(2).focus(); await k('Enter'); const on = () => t.p.evaluate(() => { const l = document.activeElement.closest('li'); return l && l.dataset.u; }), u = await on(); t.is('a candidate is chosen with the keyboard', await chosen(t), u); await t.wait(1500); t.is('and keeps the focus while the list changes', await on(), u);
 });
 part('focus-ring', {}, async (t) => {
-  await t.jump('game'); await t.stops(63); await t.wait(900); await t.tap('.hl-m'); await t.wait(300); t.is('no focus ring after a tap', await t.p.evaluate(() => document.activeElement.matches(':focus-visible')), false); await t.tap('#shw [data-a=gdel]'); await t.wait(200); t.is('nor in a dialog', await t.p.evaluate(() => document.activeElement.matches(':focus-visible')), false);
+  await t.jump('game'); await t.stops(43); await t.wait(900); await t.tap('.hl-m'); await t.wait(300); t.is('no focus ring after a tap', await t.p.evaluate(() => document.activeElement.matches(':focus-visible')), false); await t.tap('#shw [data-a=gdel]'); await t.wait(200); t.is('nor in a dialog', await t.p.evaluate(() => document.activeElement.matches(':focus-visible')), false);
 });
 
 /* ---------- every state, at three sizes: errors, cut-off words, small targets, names for the screen reader ---------- */
 const STATES = [...fs.readFileSync(path.join(__dirname, '../src/ushio/map.js'), 'utf8').matchAll(/\['[^']+', '([\w:]+)'\]/g)].map((m) => m[1]);
+const ON_BOTH = ['home', 'game', 'read', 'key', 'settings', 'none', 'im:new', 'help', 'quota', 'info', 'fail', 'watch'];
 function look(anyway) {
   /* half-faded words would read as too pale: come back when everything has settled */
   if (!anyway && document.getAnimations().some((a) => a.playState === 'running' && isFinite(a.effect.getComputedTiming().endTime))) return null;
@@ -364,6 +425,7 @@ function look(anyway) {
     if (!r.width || c.visibility === 'hidden' || c.opacity === '0' || e.closest('svg,[aria-hidden=true],.ug,.vh') || !e.innerText || !e.innerText.trim()) continue;
     if ((r.right > ph.right + 1 || r.left < ph.left - 1) && !roll(e)) add('outside the screen:', e);
     if (e.tagName !== 'BUTTON' && c.display !== 'inline' && e.scrollWidth > e.clientWidth + 2 && c.overflowX !== 'visible' && c.textOverflow !== 'ellipsis' && !/auto|scroll/.test(c.overflowX)) add('cut off:', e);
+    if (c.textOverflow === 'ellipsis' && c.overflowX !== 'visible' && e.scrollWidth > e.clientWidth + 1 && !e.matches('.cd small')) add('shortened:', e);   // only the end of a long line of moves may be
     if (e.tagName !== 'BUTTON' && c.whiteSpace === 'nowrap' && c.display !== 'inline' && c.textOverflow !== 'ellipsis' && e.scrollWidth > e.clientWidth + 2) add('spills over:', e);
     if (e.tagName === 'BUTTON' && ![...e.querySelectorAll('*')].some((x) => getComputedStyle(x).textOverflow === 'ellipsis')) { const q = document.createRange(); q.selectNodeContents(e); const b = q.getBoundingClientRect(); if (b.width && (b.right > r.right + 2 || b.left < r.left - 2)) add('wider than its button:', e, ` by ${Math.round(Math.max(b.right - r.right, r.left - b.left))}px`); }
   }
@@ -390,14 +452,16 @@ function look(anyway) {
   return [...new Set(out)];
 }
 for (const [w, h] of [PHONE, SMALL, LARGE]) for (let k = 0; k < 2; k++) part(`states-${w}-${k + 1}`, { size: [w, h], calm: true }, async (t) => {
-  for (const v of STATES.filter((_, i) => i % 2 === k)) { await t.jump(v); await t.wait(/^(run|deep|pause|fail|first|wait)$/.test(v) ? 260 : 170);
+  /* most states are seen on the free plan first; those that look different on the paid one are looked at again there */
+  for (const v of [...STATES, '+', ...ON_BOTH].filter((v, i) => v === '+' || i % 2 === k)) { if (v === '+') { await t.side('mplan', 'paid'); t.p2 = ' (paid)'; continue; } await t.jump(v); await t.wait(/^(run|pause|fail|first|wait)$/.test(v) ? 260 : 170);
     let l = null; for (let i = 0; i < 40 && !l; i++) { l = await t.p.evaluate(look, i === 39); if (!l) await t.wait(75); }
-    for (const x of l) t.fail(`${v}: ${x}`); t.n++; }
+    for (const x of l) t.fail(`${v}${t.p2 || ''}: ${x}`); t.n++; }
 });
 
 /* ---------- lines of Japanese text in browsers that cannot break between phrases by themselves (Safari, Firefox) ---------- */
-function lines() {
-  const F = ':is(h1,h2,p,dd,.im-n,.opt,.nt,.dk li)', out = [], ok = /[\u200b\s、。」）・！？!?…–→/]/;
+const FOLD = fs.readFileSync(path.join(__dirname, '../src/ushio/fold.js'), 'utf8').match(/const FOLD = '([^']+)'/)[1];
+function lines(F) {
+  const out = [], ok = /[\u200b\s、。」）・！？!?…–→/]/;
   for (const el of document.querySelectorAll('#ph ' + F)) {
     if (!el.offsetParent || getComputedStyle(el).whiteSpace === 'nowrap') continue;
     const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let at = null, was = '', line = '', rows = 0; const end = () => { if (rows && /^[^\d]{1,2}$/.test(line.trim())) out.push(`a line with only "${line.trim()}"`); };
@@ -416,13 +480,15 @@ function lines() {
 }
 for (const [w, h] of [PHONE, SMALL]) part(`fold-${w}`, { size: [w, h], calm: true, init: () => { const s = CSS.supports.bind(CSS); CSS.supports = (...a) => (/auto-phrase/.test(a.join(' ')) ? false : s(...a)); } }, async (t) => {
   t.ok('the page marks the phrases itself', await t.p.evaluate(() => document.documentElement.classList.contains('fold') && document.querySelector('.dk li').textContent.includes('\u200b')));
-  for (const v of STATES.filter((x) => !/^(run|deep|wait|list|filter|search|record|first)$/.test(x))) { await t.jump(v); await t.wait(120); for (const x of await t.p.evaluate(lines)) t.fail(`${v}: ${x}`); t.n++; }
+  for (const v of STATES.filter((x) => !/^(run|wait|list|filter|search|record|first)$/.test(x))) { await t.jump(v); await t.wait(120); for (const x of await t.p.evaluate(lines, FOLD)) t.fail(`${v}: ${x}`); t.n++; }
 });
 
 /* ---------- the page as a file ---------- */
 part('file', { calm: true }, async (t) => {
   const html = fs.readFileSync(FILE, 'utf8'), src = html.replace(/data:[\w/+-]+;base64,[\w+/=]+/g, '');
   for (const w of ['やねうら', '水匠', 'YaneuraOu', 'Suisho', 'NNUE', '将棋ウォーズ', '将棋クエスト', '棋桜', 'GPT-', 'DeepSeek', 'コーチ', 'coach']) t.ok(`the word ${w} does not appear`, !src.includes(w));
+  /* words of the plan that was given up */
+  const rest = src.replaceAll('以前の精密解析の結果', ''); for (const w of ['精密', '好手', '今週', '780円', '週に', '勝負所を深く読んで']) t.ok(`the old word ${w} is gone`, !rest.includes(w));
   t.is('nothing is loaded from elsewhere', [...src.matchAll(/(?:src|href)=["']?(?:https?:)?\/\/[^"'\s>]+|url\((?!["']?(?:data:|#|\)))[^)]*\)|\bfetch\(|XMLHttpRequest|WebSocket\(/g)].map((m) => m[0]).join(' '), '');
   const acts = new Set([...src.matchAll(/\bA\.(\w+) = /g)].map((m) => m[1])), used = new Set([...src.matchAll(/data-a="(\w+)"/g)].map((m) => m[1])); used.delete('name'); for (const a of used) t.ok(`the button "${a}" does something`, acts.has(a));
   const icons = new Set([...src.matchAll(/<symbol id="u-(\w+)"/g)].map((m) => m[1])), want = new Set([...src.matchAll(/\bic\('(\w+)'/g)].map((m) => m[1])); for (const i of want) t.ok(`the icon ${i} is drawn`, icons.has(i));
@@ -432,7 +498,7 @@ part('file', { calm: true }, async (t) => {
   const miss = await t.p.evaluate(async (l) => { const c = Object.assign(document.createElement('canvas'), { width: 32, height: 32 }), x = c.getContext('2d', { willReadFrequently: true }), draw = (font, s) => { x.clearRect(0, 0, 32, 32); x.font = font; x.fillText(s, 2, 26); return x.getImageData(0, 0, 32, 32).data.join(); }; const f2 = ['--u', '--d'].map((v) => getComputedStyle(document.documentElement).getPropertyValue(v).split(',')[0].trim()); await Promise.all(f2.map((f) => document.fonts.load(`24px ${f}`))); return f2.map((f) => { return [f, l.filter((s) => draw(`24px ${f}, monospace`, s) === draw('24px monospace', s)).join('')]; }); }, [...new Set(all.match(/[ぁ-ヿ一-鿿]/g))]);
   for (const [f, l] of miss) t.is(`every letter is in ${f}`, l, '');
   await t.p.goto(`file://${FILE}#stats`); await t.p.reload(); await t.wait(400); t.ok('a link can lead to a state', await t.seen('#pg-stats .tiles'));
-  await t.jump('im:cut'); t.is('and the address follows', await t.p.evaluate(() => location.hash), '#im-cut'); await t.p.evaluate(() => { location.hash = '#plan'; }); await t.shows('.sp', 'もっと深く読む');
+  await t.jump('im:cut'); t.is('and the address follows', await t.p.evaluate(() => location.hash), '#im-cut'); await t.p.evaluate(() => { location.hash = '#plan'; }); await t.shows('.sp', 'その場で深く');
 });
 /* the way it is shown as an artifact: inside a frame that may neither save files nor look at the clipboard */
 part('in-a-frame', { calm: true, quiet: /^Permissions policy violation/ }, async (t) => {
@@ -448,7 +514,7 @@ part('in-a-frame', { calm: true, quiet: /^Permissions policy violation/ }, async
 (async () => {
   const arg = process.argv.slice(2);
   if (arg.includes('--list')) { console.log(PARTS.map((p) => p.name).join(' ')); return; }
-  const todo = PARTS.filter((p) => !arg.length || arg.some((a) => p.name.includes(a))), b = await chromium.launch(), t0 = Date.now(); let total = 0;
+  const whole = (a) => PARTS.some((q) => q.name === a), todo = PARTS.filter((p) => !arg.length || arg.some((a) => (whole(a) ? p.name === a : p.name.includes(a)))), b = await chromium.launch(), t0 = Date.now(); let total = 0;
   const one = async (p) => {
     const c = await b.newContext({ viewport: { width: p.size[0], height: p.size[1] }, hasTouch: p.touch !== false, isMobile: p.touch !== false, reducedMotion: p.calm ? 'reduce' : 'no-preference', acceptDownloads: true });
     await c.grantPermissions(['clipboard-read', 'clipboard-write']);

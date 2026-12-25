@@ -1,9 +1,7 @@
 /* ---------- settings, the user's names, about, legal pages ---------- */
-const lvl = (t, a, m, u = '局') => `<div class="tank" style="--w:${Math.max(0, (m - a) / m * 100)}%"><span>${t}</span><b>あと${Math.max(0, Math.ceil(m - a))}<small>${u === '分' ? '分' : `/ ${m}${u}`}</small></b></div>`;
-const tanks = () => { const u = DB.usage; return (paid() ? lvl('精密解析', u.precise, u.preciseMax) + lvl('合計', u.total, u.totalMax) + (rtLeft() < u.rtMax * .1 ? lvl('リアルタイム解析', u.rt, u.rtMax, '分') : '') : lvl('ふつうの解析', u.free, u.freeMax)); };
 PAGES.settings = () => `${pageHead('設定')}<div class="spc">
-    <section class="use"><h3>今週の解析<small>月曜の午前0時にもどります</small></h3>${tanks()}
-      ${mrow('push', 'star', paid() ? '有料プランを利用中' : '有料プラン', paid() ? (DB.cancel ? `${dYear(DB.renew)}まで使えます` : `次の更新は${dLong(DB.renew)}`) : '精密解析・リアルタイム解析', 'plan', go2)}</section>
+    <section class="use"><h3>解析できる回数${DB.online ? '' : '<small>最後に確認したもの</small>'}</h3>${quotaCard()}${nextPay() ? '' : `<p class="nt">次に解析できるのは、${BACK.day}（日本時間）です。</p>`}
+      ${mrow('push', 'star', paid() ? '有料プランを利用中' : '有料プラン', paid() ? (DB.cancel ? `${dYear(DB.renew)}まで使えます` : `次の更新は${dLong(DB.renew)}`) : '1日10局の解析と、リアルタイム解析', 'plan', go2)}</section>
     <h3>あなたのこと</h3>${mrow('push', 'person', '自分の対局者名', DB.names.map(esc).join('、') || 'まだ登録していません', 'names', go2)}
     <h3>アプリ</h3>${mrow('sound', UI.sound ? 'sound' : 'mute', '駒の音', '', '', swit(UI.sound))}${mrow('crew', 'boat', 'グラフに乗るキャラクター', UI.crew ? '' : 'つまみだけにしています', '', swit(UI.crew))}${mrow('push', 'file', 'バックアップと復元', DB.backup ? `最後に書き出した日：${dLong(DB.backup)}` : 'まだ書き出していません', 'backup', go2)}${mrow('onb', 'play', '使い方をもう一度見る', '', '', go2)}${mrow('push', 'info', 'このアプリについて', '', 'about', go2)}
     <section class="mockbox"><h3>このモックの切り替え</h3>${seg('mplan', [['free', '無料'], ['paid', '有料']], DB.plan, 'プラン')}${seg('mnet', [['on', '通信あり'], ['off', '通信なし']], DB.online ? 'on' : 'off', '通信')}<button type="button" class="bt wide" data-a="push" data-v="map">画面と状態の一覧</button></section></div>`;
@@ -32,8 +30,8 @@ A.contact = () => ask('お問い合わせ', '不具合は公開の報告先に�
 const doc = (t, l) => `${pageHead(t)}<div class="spc doc"><p class="nt">モックの文面です。公開前に確かめます。</p>${l.map(([h, x]) => `<h3>${h}</h3>${x.map((s) => `<p>${s}</p>`).join('')}`).join('')}</div>`;
 PAGES.terms = () => doc('利用規約', [
   ['棋譜とバックアップ', ['棋譜と解析結果は、この端末の中に保存します。端末をなくしたときや、アプリを消したときに備えて、バックアップを書き出してください。', '取り込む棋譜は、あなたが使ってよいものに限ります。']],
-  ['解析', ['解析は振り返りを助けるもので、正確性を保証するものではありません。', '通信と回数の上限があります。通信できなくても、保存した結果は読めます。', '対局中の使用は、対局サービスの規約で禁じられていることがあります。対局が終わってから使ってください。']],
-  ['有料プラン', ['1か月ごとに自動で更新します。解約は、ストアの設定からいつでもできます。解約しても、次の更新日の前日までは使えます。', '料金と期間は、購入前にストアで確認できます。', 'iPhoneとAndroidの間では、有料プランを引き継げません。']],
+  ['解析', ['解析は振り返りを助けるもので、正確性を保証するものではありません。', '通信と回数の上限があります。通信できなくても、保存した結果は読めます。', '無料プランの解析は、1日1局と、月5枚の解析チケットまでです。有料プランは1日10局までです。中止・失敗した解析は回数に含めません。', '回数は毎日0時に、解析チケットとリアルタイム解析の時間は毎月1日0時にもどります（日本時間）。チケットは翌月に繰り越せません。', '対局中の使用は、対局サービスの規約で禁じられていることがあります。対局が終わってから使ってください。']],
+  ['有料プラン', ['1か月ごとに自動で更新します。解約は、ストアの設定からいつでもできます。解約しても、次の更新日の前日までは使えます。', '料金と期間は、購入前にストアで確認できます。', '有料プランが終わると、無料プランにもどります。保存した解析結果は、そのまま見られます。', 'iPhoneとAndroidの間では、有料プランを引き継げません。']],
 ]);
 PAGES.privacy = () => doc('プライバシーポリシー', [
   ['端末の中に保存するもの', ['棋譜、対局者名、解析結果、戦法と囲いの修正、設定。']],

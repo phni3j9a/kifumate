@@ -45,7 +45,7 @@ for (let i = first; i < SPECS.length; i += stepN) {
   for (const p of [...pl].sort((a, b) => b - a)) { const l = await look(M.slice(0, p), DEEP); deep[p] = result(p, l); }
   const both = res.map((r) => (deep[r.ply] ? { ...r, deep: deep[r.ply] } : r)), pre = pointsFor(rec, both, me).map((x) => x.mark || null);
   fs.writeFileSync(`an/${sp.key}.json`, JSON.stringify({ key: sp.key, seed: g.seed, moves: M, end: g.end, win: g.win, tags: g.tags, res, deep, std, pre }));
-  const f = (l) => l.map((m, p) => (m ? `${p}${{ 悪手: 'x', 疑問手: '?', 好手: '!', 詰み逃し: 'M' }[m]}` : '')).filter(Boolean).join(' ');
+  const f = (l) => l.map((m, p) => (m ? `${p}${{ 悪手: 'x', 疑問手: '?', 詰み逃し: 'M' }[m]}` : '')).filter(Boolean).join(' ');
   console.log(`${sp.key} n=${N} ${((Date.now() - t0) / 1000).toFixed(0)}s std: ${f(std)} | pre: ${f(pre)} | deep ${Object.keys(deep).length} d=${Object.values(deep)[0]?.candidates[0]?.depth} | mates ${res.filter((r) => r.mate).length}`);
 }
 process.exit(0);

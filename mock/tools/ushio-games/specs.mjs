@@ -24,11 +24,12 @@ const KAKU_HAYA = '7g7f 8c8d 2g2f 8d8e 8h7g 3c3d 7i8h 4a3b 6i7h 2b7g+ 8h7g 3a2b 
 const AI = '2g2f 8c8d 2f2e 8d8e 6i7h 4a3b 2e2d 2c2d 2h2d P*2c 2d2h 7a7b 3i4h 8e8f 8g8f 8b8f P*8g 8f8b';
 const YOKO = '7g7f 3c3d 2g2f 8c8d 2f2e 8d8e 6i7h 4a3b 2e2d 2c2d 2h2d 8e8f 8g8f 8b8f 2d3d 2b3c 3d3f 3a2b P*8g 8f8d 3f2f 5a5b 5i5h 7a6b 3i4h 7c7d 4i3h 8a7c 3g3f';
 
-/* side: the user's side (null = someone else's game). me/op: plan names. kind: how it was analysed in the demo data */
+/* side: the user's side (null = someone else's game). me/op: plan names. kind: how it was analysed in the demo data
+   (std: the one analysis there is now, pre: a longer one from an older version of the app, none, import) */
 export const SPECS = [
-  ['kawasemi-1115', '2026-11-15', 'kawasemi', 's', 'w', 'pre', 1, 'kyusen', 'shiken', '詰み', 'drama'],
+  ['kawasemi-1115', '2026-11-15', 'kawasemi', 's', 'w', 'std', 1, 'kyusen', 'shiken', '詰み', 'drama'],
   ['tsugumi-1114', '2026-11-14', 'tsugumi', 'g', 'l', 'none', 0, 'shikenHigh', 'kyusen', '投了', ''],
-  ['mozu-1113', '2026-11-13', 'mozu', 'g', 'w', 'pre', 0, 'shikenCrown', 'anaguma', '投了', 'drama'],
+  ['mozu-1113', '2026-11-13', 'mozu', 'g', 'w', 'std', 0, 'shikenCrown', 'anaguma', '投了', 'drama'],
   ['sekirei-1112', '2026-11-12', 'sekirei', 's', 'l', 'std', 0, 'yagura', 'gangi', '投了', 'drama'],
   ['uguisu-1106', '2026-11-06', 'uguisu', 's', 'w', 'pre', 0, '', '', '投了', '', KAKU_KOSHI],
   ['mejiro-1103', '2026-11-03', 'mejiro', 'g', 'w', 'std', 0, 'shikenCrown', 'hidari', '投了', ''],

@@ -12,10 +12,10 @@ function setFace(el, f) {
   if (!RM.matches) $('.bob', el).animate([{ scale: '1.12 .84' }, { scale: '.92 1.12', offset: .4 }, { scale: '1' }], { duration: 340, easing: 'ease-out' });
 }
 /* how the user is doing right now, said with a face instead of a sentence */
-const MFACE = { '悪手': 'face-oops', '疑問手': 'face-hmm', '詰み逃し': 'face-miss', '好手': 'face-good' };
+const MFACE = { '悪手': 'face-oops', '疑問手': 'face-hmm', '詰み逃し': 'face-miss' };
 function faceOf(c) {
   const g = GM.g, j = jobOf(g);
-  if (!known(g) && j) return j.st === 'deep' ? 'face-best' : j.st === 'run' ? 'face-work' : 'face-tea';
+  if (!known(g) && j) return j.st === 'run' ? 'face-work' : 'face-tea';
   if (!known(g) && g.note) return 'face-hmm';
   if (rtBusy()) return 'face-best';
   if (c.br) return c.mate ? (c.by === GM.self ? 'face-mate' : 'face-oops') : GM.br.moves[GM.br.at - 1].line ? 'face-book' : c.w == null ? 'face-float' : c.w > 66 ? 'face-good' : c.w < 30 ? 'face-oops' : 'face-float';
@@ -23,7 +23,7 @@ function faceOf(c) {
   if (c.i === GM.N) return !GM.own || g.win === 'd' || g.win === 'u' ? 'face-float' : g.win === GM.self ? 'face-mate' : 'face-tea';
   const m = markOf(c.i);
   if (m && c.by === GM.self) return MFACE[m];
-  if ((m && m !== '好手') || (GM.P[c.i].tsume && c.side === GM.self)) return 'face-turn';
+  if (m || (GM.P[c.i].tsume && c.side === GM.self)) return 'face-turn';
   return c.w > 82 ? 'face-good' : c.i >= 24 && Math.abs(c.w - 50) < 5 ? 'face-even' : 'face-float';
 }
 

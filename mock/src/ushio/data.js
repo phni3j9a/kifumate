@@ -12,17 +12,25 @@ const ST_MASTER = {
 const CS_MASTER = ['美濃囲い', '高美濃', '銀冠', '舟囲い', 'エルモ囲い', '金矢倉', '雁木囲い', '左美濃', '居飛車穴熊', '振り飛車穴熊', '中住まい'];
 const CS_PARENT = { '高美濃': '美濃囲い', '銀冠': '高美濃' };
 
-const DB = { plan: 'paid', first: false, celebrated: true, online: true, names: [], usage: {}, games: [], backup: null, renew: '2026-12-16' };
-/* free: 10 analyses a week. Paid: 100 a week in all, 20 of them precise. Real-time analysis: 300 minutes a month,
-   kept out of sight until less than a tenth is left. */
-const usageOf = (o) => ({ free: 0, freeMax: 10, precise: 0, preciseMax: 20, total: 0, totalMax: 100, rt: 0, rtMax: 300, ...o });
-const usageInUse = () => usageOf({ free: 3, precise: 8, total: 31, rt: 48 });
+const DB = { plan: 'free', first: false, celebrated: true, online: true, names: [], usage: {}, games: [], backup: null, renew: '2026-12-16' };
+/* There is one kind of analysis. Free: one game a day, and five tickets a month for more. Paid: ten games a day.
+   The day starts again at midnight, tickets and the 300 minutes of real-time analysis on the first of the month
+   (Japan time); tickets are not carried over. The minutes stay out of sight until less than a tenth is left.
+   day: games counted today, tix: tickets left, rt: minutes used */
+const TIX = 5;
+const usageOf = (o) => ({ day: 0, tix: TIX, rt: 0, rtMax: 300, ...o });
+/* what somebody on this plan has typically used by now */
+const usageInUse = () => usageOf(paid() ? { day: 3, tix: 3, rt: 48 } : { tix: 3 });
+/* when things come back, seen from TODAY */
+const BACK = { day: 'あす0:00', month: '12月1日 0:00', left: '14時間19分' };
+const nb = (t) => `<span class="nb">${t}</span>`;   // a date and its time stay on one line
 let GSEQ = 0, GAME1 = null;
 
 /* ---------- records are kept small (moves as text, numbers only) and unfolded when somebody looks at them ----------
    raw: { m: moves in USI, e: value of each position for sente, c: candidates [[value, line, mate?]…], x: { ply: 1|3 } proven mates,
-          dp: { ply: [depth, candidates] } the longer look, ks / kp: marks after a plain / a precise analysis } */
-const MARKS = [null, '悪手', '疑問手', '好手', '詰み逃し'];
+          dp: { ply: [depth, candidates] } what a longer look finds, ks: marks, kp: marks of an analysis made by an older version,
+          which had three candidates and longer looks of its own (g.an is 'pre'; it can still be read, but no longer made) } */
+const MARKS = [null, '悪手', '疑問手', '詰み逃し'];
 const tagOf = (t) => ({ st: t[0] ? [t[0], ...t[1]] : [], cs: t[2].slice() });
 const copyTags = (t) => ({ s: { st: t.s.st.slice(), cs: t.s.cs.slice() }, g: { st: t.g.st.slice(), cs: t.g.cs.slice() } });
 function gameOf(R, o = {}) {
@@ -51,7 +59,8 @@ function candOf(g, i, c) {
   lazy(o, 'ja', () => o.pv[0]);
   return o;
 }
-/* every position of a game with its value, candidates and mark; a precise analysis puts its longer looks in front */
+/* every position of a game with its value, candidates and mark; the analysis of an older version puts its longer looks in front.
+   cands holds up to three moves because the real-time analysis needs them: what has been saved is only shown(g, i) */
 function positions(g) {
   const key = g.an === 'pre' ? 'pre' : 'std';
   if (g._p && g._pk === key) return g._p;
@@ -67,6 +76,7 @@ function positions(g) {
   });
   return g._p;
 }
+const shown = (g, i) => positions(g)[i].cands.slice(0, g.an === 'pre' ? 3 : 1);
 /* forget what was worked out for a game, after its analysis, its result or the user's side has changed */
 function renew(g) { g._w = g._art = g._p = null; }
 
@@ -102,9 +112,12 @@ const stNames = (t) => (t.st.length > 1 ? t.st.slice(1) : t.st.length ? [t.st[0]
 const csFinal = (t) => (t.cs.length ? t.cs[t.cs.length - 1] : null);
 const byDate = () => DB.games.filter((g) => !g.sample).concat(DB.games.filter((g) => g.sample)).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
 const tally = (l) => { const c = (k) => l.filter((g) => resOf(g) === k).length, w = c('w'), n = w + c('l'); return { w, l: n - w, d: c('d'), u: c('u'), n, r: n ? w / n * 100 : null }; };
-/* the paid plan, and what is left this week; an analysis that is waiting or running already counts */
+/* the paid plan, and what is left; an analysis that is waiting or running has already put its share aside */
 const paid = () => DB.plan === 'paid';
-const booked = (k) => JOBS.filter((j) => !k || j.kind === k).length;
-const totLeft = () => Math.max(0, (paid() ? DB.usage.totalMax - DB.usage.total : DB.usage.freeMax - DB.usage.free) - booked());
-const preLeft = () => (paid() ? Math.max(0, Math.min(DB.usage.preciseMax - DB.usage.precise - booked('pre'), totLeft())) : 0);
+const booked = (p) => JOBS.filter((j) => j.pay === p).length;
+const dayMax = () => (paid() ? 10 : 1);
+const dayLeft = () => Math.max(0, dayMax() - DB.usage.day - booked('day'));
+const tixLeft = () => Math.max(0, DB.usage.tix - booked('tix'));
+/* what the next analysis would take: today's share first, then a ticket; null when both are gone */
+const nextPay = () => (dayLeft() ? 'day' : !paid() && tixLeft() ? 'tix' : null);
 const rtLeft = () => Math.max(0, DB.usage.rtMax - DB.usage.rt);

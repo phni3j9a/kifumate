@@ -99,28 +99,29 @@ const MINI = (() => {
   }
   const sq2 = (i) => `${i % 9 + 1}${String.fromCharCode(97 + ((i / 9) | 0))}`;
   const usi = (m) => { const a = m & 127, j = m >> 7 & 127; return a > 80 ? `${NAME[a - 81]}*${sq2(j)}` : sq2(a) + sq2(j) + (m >> 14 ? '+' : ''); };
-  /* Looks at a position in short slices so the screen keeps moving. Resolves to { v: for sente, mate, pv } or null when told to stop. */
-  async function think(st, side, stop, ms = 700) {
+  /* Looks at a position in short slices so the screen keeps moving. Resolves to { v: for sente, mate, pv } or null when told to stop.
+     With n over 1 it also gives the n best moves in all, best first, each with a line of its own. */
+  async function think(st, side, stop, ms = 700, n = 1) {
     const s = side === 's' ? 0 : 1, g = gridOf(posOf(st)), t0 = performance.now();
     const root = []; load(st); gen(s, root);
     const may = {}, own = (u) => { const f = u.slice(0, 2); return (may[f] || (may[f] = new Set((u[1] === '*' ? dropsOf(g, u[0], side) : legalFrom(g, +u[0], u.charCodeAt(1) - 96)).map(([a, b]) => toSq(a, b))))).has(u.slice(2, 4)); };
     let list = root.map((m) => ({ m, v: gain(m), pv: [m] })).filter((x) => own(usi(x.m))).sort((a, b) => b.v - a.v), res = null;
-    if (!list.length) return { v: s ? 3000 : -3000, mate: 0, pv: [] };
+    if (!list.length) return { v: s ? 3000 : -3000, mate: 0, pv: [], all: [] };
+    const say = (x) => { const out = Math.abs(x.v) > WIN - 50, v = out ? (x.v > 0 ? 3000 : -3000) : Math.max(-2900, Math.min(2900, Math.round(x.v * 1.25))); return { v: s ? -v : v, mate: out && x.v > 0 ? WIN - Math.abs(x.v) : null, pv: x.pv.map(usi) }; };
     for (let d = 1; d <= 3; d++) {
-      let a = -WIN * 3, done = true, mark = performance.now();
+      const top = Array(n).fill(-WIN * 3); let done = true, mark = performance.now();
       for (let i = 0; i < list.length; i++) {
         load(st);
-        const x = list[i], c = make(x.m, s), sub = [], w = -look(1 - s, d - 1, -WIN * 3, -a, 1, sub); undo(x.m, s, c);
-        x.v = w; if (w > a) { a = w; x.pv = [x.m, ...sub]; }
+        const x = list[i], a = top[n - 1], c = make(x.m, s), sub = [], w = -look(1 - s, d - 1, -WIN * 3, -a, 1, sub); undo(x.m, s, c);
+        x.v = w; if (w > a) { top[n - 1] = w; top.sort((p, q) => q - p); x.pv = [x.m, ...sub]; }
         const now = performance.now();
         if (now - mark > 10) { if (now - t0 > ms && d > 1) { done = i > 3; list.length = done ? i + 1 : list.length; break; } await wait(0); if (stop()) return null; mark = performance.now(); }
       }
       if (!done && res) break;
-      list.sort((p, q) => q.v - p.v); res = list[0];
+      list.sort((p, q) => q.v - p.v); res = list.slice(0, n).map(say);
       if (performance.now() - t0 > ms) break;
     }
-    const mated = Math.abs(res.v) > WIN - 50, v = mated ? (res.v > 0 ? 3000 : -3000) : Math.max(-2900, Math.min(2900, Math.round(res.v * 1.25)));
-    return { v: s ? -v : v, mate: mated && res.v > 0 ? WIN - Math.abs(res.v) : null, pv: res.pv.map(usi), nodes };
+    return { ...res[0], nodes, all: res };
   }
   return { think };
 })();

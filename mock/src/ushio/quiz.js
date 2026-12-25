@@ -80,7 +80,7 @@ function drawQuiz() {
 }
 function quizMove(usi) {
   if (QZ.step !== 'ask') return;
-  const q = QZ.list[QZ.n], b = bestBefore(q.i), P0 = GM.P[q.i - 1], c = P0.cands.slice(0, GM.g.an === 'pre' ? 3 : 1).find((x) => x.usi === usi);
+  const q = QZ.list[QZ.n], b = bestBefore(q.i), P0 = GM.P[q.i - 1], c = shown(GM.g, q.i - 1).find((x) => x.usi === usi);
   addBranch(usi);
   const m = GM.br.moves[0], same = GM.P[q.i].move.usi === usi, best = b.usi === usi || (!!q.mate && (m.mate || P0.cands.some((x) => x.usi === usi && x.mate > 0 && x.mate <= q.mate)));
   const cp = best ? b.cp : same ? GM.P[q.i].cp : q.mate ? null : c ? c.cp : null, w = cp == null ? null : wSelf(cp), near = !best && !same && w != null && wAt(q.i - 1) - w < 5;
@@ -114,7 +114,7 @@ A.qline = async () => {
 A.qask = async () => {
   if (!paid()) { A.rtinfo(); return; }
   if (!DB.online) { ask('通信できません', 'つながると、この手の評価値を調べられます。', 'わかった', null, { no: '', pic: 'sys-offline' }); return; }
-  if (rtLeft() <= 0) { ask('今月のリアルタイム解析は残り0分', '月が変わると、また300分使えます。', 'わかった', null, { no: '', pic: 'sys-limit' }); return; }
+  if (rtLeft() <= 0) { ask('今月のリアルタイム解析は残り0分', `${nb(BACK.month)}から、また${DB.usage.rtMax}分使えます。`, 'わかった', null, { no: '', pic: 'sys-limit' }); return; }
   const v = QZ.v, id = QZ.tok = {}, q = QZ.list[QZ.n];
   v.kind = 'look'; drawQuiz();
   const [r] = await Promise.all([rtRead(here(), () => QZ.tok !== id), wait(RM.matches ? 60 : 1100)]);

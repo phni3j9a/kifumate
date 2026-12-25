@@ -1,0 +1,88 @@
+/* ---------- what an analysis costs: 今日の1局 is a shogi piece, 解析チケット a ticket ----------
+   used up, both stay in place as a dashed outline */
+.kmt{display:block;width:36px;height:40px;flex:none;overflow:visible}.kmt path{fill:#fff;stroke:#a3a6c4;stroke-width:2.6;stroke-dasharray:4.5 4;stroke-linejoin:round}.kmt text{font:400 13px var(--d);text-anchor:middle;fill:#8f92b3}
+.kmt.on path{fill:var(--you);stroke:var(--ink);stroke-dasharray:none}.kmt.on text{fill:var(--ink)}.kmt.busy path{fill:var(--mint2);stroke:var(--ink)}.kmt.busy text{fill:var(--ink)}
+.kmt.s{width:18px;height:20px}.kmt.s path{stroke-width:4.5;stroke-dasharray:7 5}.kmt.s.on path{stroke-dasharray:none}
+.kms{display:flex;gap:4px}.kms.l{gap:7px}.kms.l .kmt.s{width:24px;height:27px}.kms.l .kmt.s path{stroke-width:3.6}
+.tkt{display:block;width:34px;height:21px;flex:none;overflow:visible}.tkt path{fill:#fff;stroke:#a3a6c4;stroke-width:2.6;stroke-dasharray:4 3.5;stroke-linejoin:round}.tkt .c{fill:none;stroke-width:2;stroke-dasharray:2.5 2.5}
+.tkt.on path{fill:var(--mint);stroke:var(--ink);stroke-dasharray:none}.tkt.on .w{fill:none;stroke:#fff;stroke-width:3.4;stroke-linecap:round}.tkt.on .c{fill:none;stroke-dasharray:2.5 2.5}
+.tix{display:flex;gap:4px}.tix.l{gap:7px}.tix.l .tkt{width:46px;height:28px}
+
+/* on the shelf */
+.qbar{display:flex;align-items:center;width:100%;min-height:64px;padding:8px 11px 8px 12px;margin:0 0 18px;border-radius:20px;border:var(--ed);box-shadow:var(--lip);background:#fff;text-align:left;line-height:1.35;transition:transform .1s,box-shadow .1s}
+.qbar:active{transform:translateY(4px);box-shadow:0 0 0 var(--ink)}.qbar>.ic{width:16px;height:16px;margin-left:auto;color:var(--sub)}
+.qk{display:flex;align-items:center;gap:8px;padding-right:11px;white-space:nowrap}.qk b{display:block;font-size:14.5px}.qk small,.qt small{font-size:12px;color:var(--sub)}
+.qt{display:grid;gap:3px;padding-left:11px;border-left:2.5px dashed #c9cbe0;white-space:nowrap}.qt .tix{gap:3px}.qt .tkt{width:32px;height:19.500px}.qt small b{color:var(--ink);font-size:13.5px}
+.qbar.p .kms{margin:0 8px 0 auto}.qbar.p>.ic{margin-left:0}
+
+/* in full: settings, the plan page, the sheet */
+.qcard{border-radius:20px;border:var(--ed);background:#fff;padding:5px 15px 14px}.qcard li{display:flex;align-items:center;gap:12px;padding:10px 0;line-height:1.4}.qcard li>span:not(.tix,.kms){flex:1}.qcard b{display:block;font-size:15.5px}.qcard small{display:block;font-size:12.5px;color:var(--sub);line-height:1.45}.qcard em{flex:none;font:400 17px/1 var(--d);white-space:nowrap}
+.qcard li+li:not(.ks){border-top:1px solid var(--line)}.qcard .ks{padding:0}.qcard .t{padding-bottom:9px}
+.dotl{display:grid;gap:6px;margin:12px 0 10px;font-size:14px;line-height:1.55}.dotl li{position:relative;padding-left:15px}.dotl li:before{content:'';position:absolute;left:0;top:.56em;width:7px;height:7px;border-radius:50%;background:var(--mint)}
+.lim-h{display:flex;align-items:center;gap:12px;margin:0 0 12px;line-height:1.5}.lim-h .bp{height:104px;flex:none;margin-left:-4px}.lim-h p{font-size:13.5px}.lim-h b{display:block;font:400 30px/1.2 var(--d)}.lim-h small{display:block;font-size:12.5px;color:var(--sub)}
+.when{border-radius:18px;background:var(--well);padding:3px 15px;margin-bottom:4px}.when li{display:flex;align-items:center;gap:13px;padding:11px 0;font-size:13.5px;line-height:1.45}.when li+li{border-top:1px solid #dfe1f0}.when b{display:block;font-size:15.5px}.when .kmt:not(.s){width:46px}.when .tkt{width:46px;height:28px}.when li:has(.kms){display:grid;gap:8px}
+.shc .mr{border:0;margin-top:4px}
+
+/* 解析する: a ticket. The notches are cut out of it, so the thickness under it follows them; the stub says what it takes */
+.tkb{--s1:124px;flex:1;display:block;width:100%;text-align:left;margin-bottom:4px;filter:drop-shadow(0 4px 0 var(--ink));transition:transform .1s,filter .1s}.tkb:not(:disabled):active{transform:translateY(4px);filter:drop-shadow(0 0 0 var(--ink))}.tkb:disabled{filter:none}
+.tkf{position:relative;display:flex;min-height:54px;border:var(--ed);border-radius:17px;overflow:hidden;background:var(--mint);
+  -webkit-mask:radial-gradient(circle at calc(100% - var(--s1)) 0,#0000 7.500px,#000 8px),radial-gradient(circle at calc(100% - var(--s1)) 100%,#0000 7.500px,#000 8px);-webkit-mask-composite:source-in;mask:radial-gradient(circle at calc(100% - var(--s1)) 0,#0000 7.500px,#000 8px),radial-gradient(circle at calc(100% - var(--s1)) 100%,#0000 7.500px,#000 8px);mask-composite:intersect}
+.tkf:after{content:'';position:absolute;inset:-2.5px;pointer-events:none;background:radial-gradient(circle at calc(100% - var(--s1)) 0,#0000 7.500px,var(--ink) 8px 10px,#0000 10.500px),radial-gradient(circle at calc(100% - var(--s1)) 100%,#0000 7.500px,var(--ink) 8px 10px,#0000 10.500px)}
+.tkm{flex:1;display:grid;align-content:center;padding:6px 14px 6px 17px;line-height:1.3;white-space:nowrap;overflow:hidden}.tkm b{font-size:17px}.tkm small{font-size:12px;overflow:hidden;text-overflow:ellipsis}
+.tks{display:flex;align-items:center;justify-content:center;gap:7px;width:calc(var(--s1) - 1.250px);padding:0 6px 0 5px;border-left:2.5px dashed var(--ink);background:var(--you2);line-height:1.3;white-space:nowrap}.tks b{display:block;font-size:12.5px}.tks small{display:block;font-size:11.5px}.tks .kmt{width:27px;height:30px}.tks .kmt text{font-size:12.5px}.tks .tkt{width:31px;height:19px}
+.tks.tix{background:#fff;gap:6px}.tks.p b{font:400 19px/1.15 var(--d)}.tks.p>span{text-align:center}
+.tks.back{animation:tback .5s .1s var(--boing) backwards}@keyframes tback{from{transform:translateX(105%)}}
+.torn{position:absolute;z-index:75;border:var(--ed);border-left:2.5px dashed var(--ink);border-radius:0 16px 16px 0;pointer-events:none}.torn.tks{width:auto}
+/* the same, in the middle of a page */
+.blank .tkb{max-width:330px;color:var(--ink)}.im-go{display:grid}.im-go .tkf{min-height:62px}.im-go .alt{width:100%}.cb>.tkb{margin-top:12px}
+.alt.lim{background:var(--well)}.alt.lim .ic:last-child{width:16px;height:16px}
+.bt .kmt{width:22px;height:25px;margin:-2px -4px -2px 0}.bt .kmt text{font-size:0}.bt .tkt{width:31px;height:19px;margin-right:-4px}.bt .tkt.on path:first-child{fill:#fff}.bt .tkt.on .w{stroke:var(--mint)}
+.small .tkf{min-height:48px}.small .tkm b{font-size:16px}
+@media (max-width:374px){.tkb{--s1:112px}.tkm{padding-inline:13px 8px}.tks{gap:4px}.tks .tkt{width:26px;height:16px}.tks b{font-size:12px}.qbar{padding-inline:9px}.qk{gap:6px;padding-right:8px}.qt{padding-left:8px}.qt .tix{gap:2px}.qt .tkt{width:28px;height:17px}.qbar.p .kmt.s{width:15px;height:17px}.qbar.p .kms{gap:3px}.tix.l .tkt{width:42px}.kms.l{gap:4px}}
+
+/* ---------- 深く読む: the way in ---------- */
+.deep{background:var(--mint)}.deep.no{background:#fff}.deep .ic:last-child{width:16px;height:16px}
+.ret.dp{display:flex;align-items:center;gap:6px;min-width:0;padding:0 11px 0 9px;text-align:left}.ret.dp b{line-height:1.25;font-size:13px}.ret.dp.no{background:#fff}.ret.dp.no .ic{color:var(--sub)}
+.alt.lv3{background:var(--mint2)}.alt.lv3 .ic:last-child{width:17px;height:17px}
+
+/* the reading in progress: how deep, and up to three candidates that race each other */
+.lvc{margin:0 0 10px;border-radius:20px;border:var(--ed);background:var(--mint2);overflow:hidden}
+.lvc header{display:flex;align-items:center;gap:8px;min-height:50px;padding:5px 9px 5px 15px}.lvc h3{flex:1;margin:0!important;font:400 17px/1.3 var(--d)}.lvc h3 small{margin-left:8px;padding:2px 8px;border-radius:9px;background:var(--coral2);font:700 11.5px/1.4 var(--u);color:var(--ink);vertical-align:2px;white-space:nowrap}.lvc header .bt.go{background:var(--mint)}
+.lvc.off{background:var(--well);border-color:#c9cbe0}.lvc.off .nt{padding:0 15px 13px}
+.lvs{padding:0 15px 12px;font-size:14px;line-height:1.6}.lvs+.bt{margin:0 15px 14px;background:var(--mint)}
+.dpt{position:relative;height:23px;border-block:2.5px solid var(--ink);background:#fff;overflow:hidden}.dpt i{position:absolute;inset:0 auto 0 0;width:var(--d1,var(--d));min-width:4px;border-right:2.5px solid var(--ink);background:repeating-linear-gradient(115deg,var(--mint) 0 12.69px,#74ebd1 12.69px 25.38px) 0 0/28px 100%;transition:width .35s ease-out}.dpt.run i{animation:stripes 1.1s linear infinite}.dpt.rest i{background:#c9cbe0}
+.dpt b{position:relative;display:block;padding:0 0 0 13px;font:700 12px/18px var(--u);-webkit-text-stroke:3.500px #fff;paint-order:stroke fill}
+.lvl{background:#fff}.lvl li{position:relative;background:#fff}.lvl li+li{border-top:1px solid var(--line)}.lvl .on{background:#eafcf7}
+.lvr{display:grid;grid-template-columns:26px minmax(0,1fr) 56px;align-items:center;gap:11px;width:100%;min-height:50px;padding:6px 13px;text-align:left}
+.lvn{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:2px solid var(--ink);background:#fff;font:400 14px/1 var(--d)}.on .lvn{background:var(--mint)}
+.lvm b{display:flex;align-items:center;gap:7px;font-size:16.5px;line-height:1.3;white-space:nowrap}.lvb{display:block;position:relative;height:9px;margin-top:3px;border-radius:5px;border:1.5px solid var(--ink);overflow:hidden;background:var(--opp)}.lvb:before{content:'';position:absolute;inset:0 auto 0 0;width:var(--w);background:var(--you);transition:width .35s ease-out}.lvb:after{content:'';position:absolute;left:calc(50% - .75px);top:0;bottom:0;width:1.5px;background:var(--ink)}
+.lvp{display:grid;text-align:right;line-height:1.25}.lvp b{font:400 21px/1.05 var(--d)}.lvp small{font-size:12px;color:var(--sub);white-space:nowrap}
+.lvx{display:flex;align-items:center;gap:10px;padding:0 10px 9px 50px;animation:fin .25s}.lvx p{flex:1;font-size:12.5px;line-height:1.5;color:var(--sub)}.lvx .bt{background:var(--mint)}
+.gh>i{display:block;height:11px;border-radius:6px;background:#e3e5f3;animation:pul .7s infinite alternate}.lvl .gh{padding:15px 13px 15px 50px;display:grid;gap:7px}.lvl .gh>i:first-child{width:45%}
+.svd{display:flex;align-items:baseline;gap:3px 12px;flex-wrap:wrap;padding:2px 4px 4px;font-size:13px}.svd small{font-size:12px;color:var(--sub)}.svd b{margin-right:5px}.svd .r{color:var(--sub)}
+/* the best move that was saved, with its line as steps to press */
+.cd.one{border:0;padding:4px 0 3px}.cd.one .rk .ic{width:25px;height:25px}.cd.one .cm b{font-size:20px}.seq.sl{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:1px -18px 7px;padding:4px 18px 5px}.seq.sl::-webkit-scrollbar{display:none}.seq.sl button:after{inset:-7px -3px}.seq.sl button{flex:none;min-height:36px;padding:0 11px;font-size:13.5px;white-space:nowrap}.cd.own{border-top:1px solid var(--line)}
+
+/* ---------- a branch on the paid plan: three candidates under a lower graph, so that the board keeps its size ---------- */
+.brw #scr{--sky:25px;--rz:33px;height:74px}.brw .rc{flex-direction:column;gap:6px;min-height:119px;align-items:stretch}
+.brc{display:flex;gap:7px;height:54px;flex:none}.brq{position:relative;flex:1 1 0;display:grid;align-content:center;justify-items:center;height:50px;border-radius:15px;border:var(--ed);background:#fff;line-height:1.25;transition:background .15s,box-shadow .1s,transform .1s}.brq b{font-size:15px;white-space:nowrap}.brq span{display:flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700}.brq span i{display:grid;place-items:center;width:16px;height:16px;border-radius:50%;background:var(--ink);color:#fff;font:400 10.5px/1 var(--d)}.brq .ic{width:12px;height:12px}
+.brq.on{background:var(--mint);box-shadow:var(--lip)}.brq.on:active{transform:translateY(4px);box-shadow:0 0 0 var(--ink)}.brq.gh{border-style:dashed;border-color:#c9cbe0;background:repeating-linear-gradient(115deg,#fff 0 12.69px,var(--well) 12.69px 25.38px) 0 0/28px 100%;animation:stripes 1.6s linear infinite}
+.brc>.alt{min-height:50px}.brn{flex:1;display:flex;align-items:center;gap:10px;height:50px;padding:0 13px;border-radius:15px;background:var(--well);font-size:12.5px;line-height:1.35}.brn span{flex:1}.brn b{display:block;font-size:14.5px}
+.brs{display:flex;gap:8px;height:48px;flex:none}.brs :is(.alt,.ret){position:relative}.brs :is(.alt,.ret):after{content:'';position:absolute;inset:-5px -2px -8px}.brs .sw2{overflow:visible}.brs .alt{min-height:44px;padding-block:0;border-radius:15px;background:#fff;font-size:12px}.brs .alt b{font-size:13.5px}.brs .alt.on{background:var(--mint2)}.brs .ret{border-radius:15px;grid-auto-flow:column;gap:5px;min-width:0;padding:0 10px;font-size:13px}
+.small .brw #scr{--sky:19px;--rz:27px;height:58px}.small .brw .rc{min-height:102px;gap:4px;padding-top:7px}.small .brc{height:47px}.small .brq,.small .brn,.small .brc>.alt{height:43px;min-height:43px}.small .brs{height:44px}.small .brs .alt{min-height:40px}.small .brw :is(.ax,.tk){display:none}
+.up.brw #scr{--sky:25px;--rz:33px;height:74px}
+@media (max-width:374px){.brq b{font-size:13.5px}.brs .alt small{display:none}.lvr{grid-template-columns:26px minmax(0,1fr) 52px;gap:9px}.lvx{padding-left:12px}}
+
+/* arrows: the chosen move in mint, the others thin and white; the disc carries the rank */
+.arr .alt3{fill:#fff;opacity:.86}.rkd circle{fill:#fff;stroke:var(--ink);stroke-width:1.8}.rkd.on circle{fill:var(--mint)}.rkd text{font:400 11.5px var(--d);text-anchor:middle;fill:var(--ink)}.far .rkd>g{transform:scale(1.65)}
+
+/* the thing itself, on a sample: the plan page, and the sheet behind a lock */
+.dmo{display:grid;grid-template-columns:minmax(0,41fr) minmax(0,59fr);border-radius:22px;border:var(--ed);background:#fff;overflow:hidden;position:relative;z-index:2;margin:0}.dmb{position:relative;padding:9px;background:var(--opp2);border-right:var(--ed);align-self:stretch;display:grid;align-content:center}.dmb .arr{inset:9px;width:calc(100% - 18px);height:auto;top:50%;transform:translateY(-50%);aspect-ratio:366/397.5}.dmb .arr path{stroke-width:3}
+.dml .dpt{border-top:0}.dml .lvr{grid-template-columns:22px minmax(0,1fr) auto;gap:8px;padding:5px 11px 5px 10px;min-height:47px}.dml .lvn{width:22px;height:22px;font-size:12px}.dml .lvm b{font-size:14.5px}.dml .lvp b{font-size:18px}.dml .gh{padding:14px 11px 13px 40px;min-height:47px}
+.dmo figcaption{grid-column:1/3;display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:var(--ed);background:var(--you2);font-size:12.5px;line-height:1.4;font-weight:700}.dmo .pill{flex:none;height:20px}
+.sh.lk h2{text-wrap:balance}.lk .dmo{margin:8px 0 12px}
+/* one game a day against ten */
+.vsq{display:grid;grid-template-columns:1fr 1fr;border-radius:22px;border:var(--ed);background:#fff;overflow:hidden}.vsq>div{padding:12px 14px 13px;display:flex;flex-direction:column;align-items:flex-start}.vsq>div+div{background:var(--you2);border-left:var(--ed)}
+.vsq h3{margin:0;padding:3px 11px;border-radius:12px;border:2px solid var(--ink);background:#fff;font:700 12px/1.3 var(--u)}.vsq div+div h3{background:var(--ink);color:#fff}.vsq p{margin:5px 0 7px;font:700 16px/1 var(--u)}.vsq p b{margin:0 2px 0 4px;font:400 38px/1 var(--d)}
+.vsq>div>span{display:grid;gap:8px;justify-items:start}.vsq .kms{flex-wrap:wrap;gap:5px;max-width:136px}.vsq .kmt.s{width:23px;height:26px}.vsq .kmt.s path{stroke-width:3.8}.vsq .tix{gap:3px}.vsq .tkt{width:27px;height:16px}.vsq small{margin-top:7px;font-size:12px;color:var(--sub)}
+.cmp small{margin-top:2px}

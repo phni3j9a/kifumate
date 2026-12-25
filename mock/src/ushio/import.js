@@ -1,5 +1,5 @@
 /* ---------- taking a record in: paste or a file, whose game it is, save, analyse ---------- */
-const IM = { text: '', st: 'empty', side: null, why: '', kind: 'pre', rec: null, bad: null, dup: null, seen: false };
+const IM = { text: '', st: 'empty', side: null, why: '', rec: null, bad: null, dup: null, seen: false };
 const hitName = (n) => DB.names.some((x) => x.normalize('NFKC').toLowerCase() === n.normalize('NFKC').toLowerCase());
 function readKif(t) {
   Object.assign(IM, { text: t, side: null, why: '', rec: null, bad: null, dup: null, seen: false });
@@ -24,13 +24,10 @@ PAGES.import = () => {
   let b;
   if (IM.st === 'ok') {
     const r = IM.rec, side = (s, n) => `<button type="button" class="${s}" data-a="imside" data-v="${s}" aria-pressed="${IM.side === s}"><small>${s === 's' ? '☗先手' : '☖後手'}</small><b>${esc(n)}</b>${IM.side === s ? `<em>${ic('check')}あなた</em>` : ''}</button>`;
-    const pre = paid() && IM.kind === 'pre', left = pre ? preLeft() : totLeft(), over = left <= 0;
     b = `<div class="im-ok"><div class="im-b" id="im-b"></div><div class="im-t"><b>読み取れました</b><small>${dLong(r.date)}</small><small>${r.plies}手 ${esc(r.end)}</small><small>${resText(r)}</small><button type="button" class="tx" data-a="imclear">別の棋譜にする</button></div></div>
       <h3>あなたはどちらですか</h3><div class="who">${side('g', r.gote)}${side('s', r.sente)}</div>
       <p class="nt" id="im-w">${whyText()}</p>${IM.side === 'x' ? '' : '<button type="button" class="tx lft" data-a="imside" data-v="x">どちらも自分ではない</button>'}
-      ${paid() ? `<h3>解析の種類</h3>${seg('imkind', [['pre', `精密解析<small>あと${preLeft()}局</small>`], ['std', `ふつう<small>あと${totLeft()}局</small>`]], IM.kind, '解析の種類')}` : ''}
-      ${over ? `<p class="nt">${pre ? '今週の精密解析は残り0局です。ふつうの解析は使えます。' : '今週の解析は残り0局です。月曜の午前0時に、また使えます。'}</p>` : ''}
-      <button type="button" class="bt ink wide" data-a="imsave" data-v="1" ${IM.side && !over ? '' : 'disabled'}>保存して解析する${paid() ? '' : `<small>今週あと${totLeft()}局</small>`}</button><button type="button" class="bt wide" data-a="imsave" data-v="" ${IM.side ? '' : 'disabled'}>保存だけする</button>`;
+      <div class="im-go">${DB.online ? runBtn('imsave', { id: 1 }, '保存して解析する', '最善手・読み筋・悪手の印', !IM.side) : '<p class="nt">通信がないので、いまは保存だけできます。解析は、つながってから始められます。</p>'}</div><button type="button" class="bt wide" data-a="imsave" data-v="" ${IM.side ? '' : 'disabled'}>保存だけする</button>`;
   } else {
     const [h, s] = IM.st === 'bad' ? BAD[IM.bad.bad](IM.bad) : [];
     b = `<textarea id="imx" class="in${IM.st === 'bad' ? ' ng' : ''}" rows="6" placeholder="ここにKIF形式の棋譜を貼り付けます" aria-label="棋譜の文字" spellcheck="false">${esc(IM.st === 'dup' ? '' : IM.text)}</textarea>
@@ -86,7 +83,6 @@ A.impaste = async () => {
 A.imown = () => { untoast(); A.imclear(); const x = $('#imx'); if (x) x.focus(); };
 A.imclear = () => { readKif(''); redraw(); };
 A.imside = (v) => { IM.side = v; IM.why = 'hand'; IM.seen = true; koma(.6); redraw(); };
-A.imkind = (v) => { IM.kind = v; IM.seen = true; redraw(); };
 A.kifinfo = () => sheet('KIFについて', `<p>KIFは、将棋の棋譜を文字で書いた形式です。対局サービスや将棋ソフトの多くで、「KIFをコピー」や「棋譜を書き出す」から取り出せます。</p><pre class="kif sm">開始日時：2026/11/16
 手合割：平手
 先手：hiyodori
@@ -102,10 +98,11 @@ async function readAhead(g) {
   for (let i = 0; i <= N; i++) { const a = i - i % step2, b = Math.min(n, a + step2); e[i] = Math.round(e[a] + (e[b] - e[a]) * (b > a ? (i - a) / (b - a) : 0)); }
   g.raw.e = e; g.raw.c = e.map((v, i) => (pv[i] ? [[v, pv[i].join(' ')]] : []));
   const ks = {}; for (let i = 31; i <= N; i++) { const d = (wrOf(e[i - 1]) - wrOf(e[i])) * (i % 2 ? 1 : -1); if (pv[i - 1] && pv[i - 1][0] !== usisOf(g)[i - 1] && d >= 10) ks[i] = d >= 20 ? 1 : 2; }
-  g.raw.ks = g.raw.kp = ks; g.made = true; renew(g); g._q = null;
+  g.raw.ks = ks; g.made = true; renew(g); g._q = null;
 }
-A.imsave = async (an) => {
-  const r = IM.rec, known2 = window.GAMES.find((x) => x.m === r.m), kind = paid() ? IM.kind : 'std';
+A.imsave = async (an, el) => {
+  if (an) tear(el);
+  const r = IM.rec, known2 = window.GAMES.find((x) => x.m === r.m);
   const R = known2 ? { ...known2, d: r.date, an: 'none', fav: 0 } : { k: 'x' + GSEQ, d: r.date, o: '', me: null, m: r.m, w: r.win, end: r.end, an: 'none', e: null, c: null, t: { s: ['', [], []], g: ['', [], []] } };
   const g = gameOf(R, { sente: r.sente, gote: r.gote, self: IM.side === 'x' ? null : IM.side, win: r.win, end: r.end, plies: r.plies, date: r.date });
   if (!known2) guessTags(g);
@@ -114,7 +111,7 @@ A.imsave = async (an) => {
   DB.games.push(g); DB.first = false; readKif(''); popAll(); UI.tab = 'home'; HM.k = 'all'; HM.f = newF(); drawTabs(); deskSync();
   if (!an) { toast('保存しました', ['開く', 'open', g.id]); $('#pg-home').scrollTop = 0; return; }
   if (!known2) { toast('モックの簡単な読みで数字を作っています'); await readAhead(g); }
-  openGame(g.id, { ply: 0 }); setTimeout(() => { if (gameById(g.id)) askJob(g, kind); }, RM.matches ? 0 : 700);
+  openGame(g.id, { ply: 0 }); setTimeout(() => { if (gameById(g.id)) askJob(g); }, RM.matches ? 0 : 700);
 };
 /* strategies and castles of a pasted record, told from where the rook and the king went */
 function guessTags(g) {

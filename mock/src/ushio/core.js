@@ -187,8 +187,8 @@ const dLong = (s) => { const d = dObj(s); return `${d.getMonth() + 1}月${d.getD
 const seg = (act, list, cur, label = '') => `<div class="seg" role="group"${label ? ` aria-label="${label}"` : ''}>${list.map(([v, t]) => `<button type="button" data-a="${act}" data-v="${v}" aria-pressed="${v === cur}">${t}</button>`).join('')}</div>`;
 const chipset = (act, list, on, cls = '') => `<div class="chips ${cls}">${list.map((x) => { const [v, t, n] = Array.isArray(x) ? x : [x, x]; return `<button type="button" data-a="${act}" data-v="${esc(v)}" aria-pressed="${on(v)}">${t}${n != null ? `<small>${n}</small>` : ''}</button>`; }).join('')}</div>`;
 const swit = (on) => `<i class="sw${on ? ' on' : ''}" aria-hidden="true"></i>`;
-/* × bad, △ dubious, ◎ good, ! a missed mate: told apart by shape as well as by colour */
-const MK = { '悪手': ['bad', '<path d="M8 8l8 8M16 8l-8 8"/>'], '疑問手': ['dub', '<path d="M12 7.500l5 8.800H7z"/>'], '好手': ['good', '<circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.100"/>'], '詰み逃し': ['mate', '<path d="M12 6.500v6.800M12 17.200v.1"/>'] };
+/* × bad, △ dubious, ! a missed mate: told apart by shape as well as by colour */
+const MK = { '悪手': ['bad', '<path d="M8 8l8 8M16 8l-8 8"/>'], '疑問手': ['dub', '<path d="M12 7.500l5 8.800H7z"/>'], '詰み逃し': ['mate', '<path d="M12 6.500v6.800M12 17.200v.1"/>'] };
 const stamp = (m, c = '') => (m ? `<i class="stp ${MK[m][0]} ${c}" role="img" aria-label="${m}"><svg viewBox="0 0 24 24">${MK[m][1]}</svg></i>` : '');
 const tag = (m) => (m ? `<em class="tg ${MK[m][0]}">${stamp(m)}${m}</em>` : '');
 /* paper bits for a right answer */

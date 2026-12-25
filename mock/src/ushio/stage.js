@@ -124,16 +124,30 @@ const Stage = {
     const [x, y] = this.xy(...sq(this.lastTo)), d = document.createElement('span');
     d.className = 'bdg'; d.style.transform = `translate(${x + 23}px,${y - 7}px)`; d.innerHTML = stamp(m); $('.pcs', this.el).append(d);
   },
-  arrow(usi, side, soft) {
-    const a = $('.arr', this.el);
-    if (!usi) { a.innerHTML = ''; return; }
-    const c = ([x, y]) => [x + U.cw / 2, y + U.ch / 2], to = c(this.xy(...sq(usi.slice(2, 4))));
-    const h = usi[1] === '*' ? this.slots(this.st)[side + usi[0]] : null;
-    if (usi[1] === '*' && !h) { a.innerHTML = ''; return; }
-    const fr = h ? [h[0] + 20, h[1] + 18] : c(this.xy(...sq(usi.slice(0, 2))));
-    const dx = to[0] - fr[0], dy = to[1] - fr[1], L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, tip = [to[0] - ux * 7, to[1] - uy * 7], nk = [tip[0] - ux * 17, tip[1] - uy * 17];
-    const p = (q, k, o) => `${(q[0] + ux * o - uy * k).toFixed(1)} ${(q[1] + uy * o + ux * k).toFixed(1)}`;
-    a.innerHTML = `<path class="${soft ? 'soft' : ''}" d="M${p(fr, 3.5, 6)}L${p(nk, 4.5, 0)}L${p(nk, 13, -2)}L${p(tip, 0, 2)}L${p(nk, -13, -2)}L${p(nk, -4.5, 0)}L${p(fr, -3.5, 6)}Z"/>`;
+  /* where a move starts and where it lands; null when the piece is not in hand */
+  ends(usi, side) {
+    const c = ([x, y]) => [x + U.cw / 2, y + U.ch / 2], h = usi[1] === '*' ? this.slots(this.st)[side + usi[0]] : null;
+    return usi[1] === '*' && !h ? null : [h ? [h[0] + 20, h[1] + 18] : c(this.xy(...sq(usi.slice(0, 2)))), c(this.xy(...sq(usi.slice(2, 4))))];
+  },
+  /* the outline of an arrow for one move; k0: how thick */
+  arrowD(usi, side, k0 = 1) {
+    const e = this.ends(usi, side);
+    if (!e) return '';
+    const [fr, to] = e, dx = to[0] - fr[0], dy = to[1] - fr[1], L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, tip = [to[0] - ux * 7, to[1] - uy * 7], nk = [tip[0] - ux * 17, tip[1] - uy * 17];
+    const p = (q, k, o) => `${(q[0] + ux * o - uy * k * k0).toFixed(1)} ${(q[1] + uy * o + ux * k * k0).toFixed(1)}`;
+    return `M${p(fr, 3.5, 6)}L${p(nk, 4.5, 0)}L${p(nk, 13, -2)}L${p(tip, 0, 2)}L${p(nk, -13, -2)}L${p(nk, -4.5, 0)}L${p(fr, -3.5, 6)}Z`;
+  },
+  arrow(usi, side, soft) { const d = usi ? this.arrowD(usi, side) : ''; $('.arr', this.el).innerHTML = d && `<path class="${soft ? 'soft' : ''}" d="${d}"/>`; },
+  /* up to three at once: the chosen move in full colour, the others thin and pale. Each has its rank where it lands;
+     moves that land on the same square wear it on the way there */
+  arrows(l, side) {
+    const same = (x) => l.filter((y) => y.usi.slice(2, 4) === x.usi.slice(2, 4)).length > 1;
+    $('.arr', this.el).innerHTML = l.map((x, i) => ({ ...x, i })).sort((p, q) => p.on - q.on).map((x) => {
+      const e = this.ends(x.usi, side);
+      if (!e) return '';
+      const [f, t] = e, k = .28 + x.i * .06, [a, b] = same(x) ? [f[0] + (t[0] - f[0]) * k, f[1] + (t[1] - f[1]) * k] : [t[0] - U.cw / 2 + 4, t[1] - U.ch / 2 + 5];
+      return `<path class="${x.on ? 'soft' : 'alt3'}" d="${this.arrowD(x.usi, side, x.on ? 1 : .6)}"/>${l.length > 1 ? `<g class="rkd${x.on ? ' on' : ''}" transform="translate(${a.toFixed(1)} ${b.toFixed(1)})"><g><circle r="8.500"/><text y="4">${x.i + 1}</text></g></g>` : ''}`;
+    }).join('');
   },
   dots(list) {
     $('.dots', this.el).innerHTML = (list || []).map(([f, r]) => { const [x, y] = this.xy(f, r), hit = this.st.some((p) => !p.hand && p.f === f && p.r === r); return `<i class="${hit ? 'hit' : ''}" style="left:${x}px;top:${y}px"></i>`; }).join('');
@@ -177,7 +191,7 @@ const Stage = {
   },
 
   /* ---------- touching the board ---------- */
-  pick: null, onmove: null,
+  pick: null, onmove: null, rest: null,   // rest: a piece was put down again without a move
   side: () => 's',
   tap(e) {
     if (e.target.closest('.pro')) return;
@@ -204,7 +218,7 @@ const Stage = {
     this.dots(this.pick.to);
     koma(.12);
   },
-  unpick() { this.pick = null; this.dots(null); },
+  unpick() { const was = this.pick; this.pick = null; this.dots(null); if (was && this.rest) this.rest(); },
   closePro() { $('.pro', this.el).hidden = true; },
   drop(f, r) {
     const p = this.st[this.pick.i], to = toSq(f, r), done = (usi) => { this.unpick(); this.closePro(); this.onmove(usi); };

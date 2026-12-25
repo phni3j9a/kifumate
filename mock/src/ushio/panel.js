@@ -7,59 +7,81 @@ function drawTab(top) {
   const on = (GM.tab === 'kifu' && $('.kbr', cb)) || $('[aria-current=true]', cb);
   if ((GM.tab === 'kifu' || GM.tab === 'key') && on) { const a = on.getBoundingClientRect(), b = cb.getBoundingClientRect(), h = Math.min(a.height, 60); cb.scrollTop += a.top - b.top - (GM.tab === 'key' ? $('.kft', cb).offsetHeight - 2 : cb.clientHeight / 2 - h / 2); } else cb.scrollTop = top ? 0 : y;
 }
-const deepText = '精密解析では、勝負所を5秒ずつ深く読みます';
-/* the one invitation to look deeper; what it leads to depends on the plan */
-const upsell = (b, s) => `<button type="button" class="ups" data-a="${paid() ? 'redo' : 'push'}" data-v="${paid() ? '' : 'plan'}">${ic(paid() ? 'bulb' : 'lock')}<span><b>${b}</b>${s || (paid() ? '精密解析でやり直す' : '有料プランを見る')}</span>${ic('next')}</button>`;
 /* what to show where there is no result yet */
 function noResult(what) {
-  const g = GM.g, j = jobOf(g), btn = `<button type="button" class="bt ink" data-a="analyze" data-v="${paid() ? 'pre' : 'std'}">${g.an === 'part' ? '解析し直す' : paid() ? '精密解析する' : '解析する'}</button>`;
+  const g = GM.g, j = jobOf(g);
   if (j) return blank(`解析が終わると、${what}`, '', j.st === 'pause' ? 'sys-offline' : 'face-work');
   if (g.note === 'lost') return blank('前回の依頼の結果が分かりません。', `<button type="button" class="bt ink" data-a="relost" data-v="${g.id}">もう一度解析する</button>`, 'face-hmm');
-  if (g.note === 'fail') return blank('解析を終えられませんでした。回数は減っていません。', `<button type="button" class="bt ink" data-a="refail" data-v="${g.id}">もう一度試す</button>`, 'face-oops');
-  if (g.an === 'part') return blank(`途中までの結果だけを復元しています。解析し直すと、${what}`, btn, 'face-hmm');
-  return blank(`解析すると、${what}`, btn, 'face-float');
+  if (g.note === 'fail') return blank(`解析を終えられませんでした。${g.pay2 === 'tix' ? 'チケット' : '今日の1局'}は、もどっています。`, runBtn('analyze', g, 'もう一度解析する', 'はじめから解析します'), 'face-oops');
+  if (g.an === 'part') return blank(`途中までの結果だけを復元しています。解析し直すと、${what}`, runBtn('analyze', g, '解析し直す', 'はじめから解析します'), 'face-hmm');
+  return blank(`解析すると、${what}`, runBtn('analyze', g), 'face-float');
 }
 
 /* ---------- 読み ---------- */
-const candRow = (r, x, act, tagged = '', cls = '') => { const w = pct(wSelf(x.cp)); return `<button type="button" class="cd ${cls}" data-a="${act[0]}" data-v="${act[1]}"><span class="rk">${r}</span><span class="cm"><b>${mv(x.ja)}${tagged}</b><small>${x.pv.slice(1, 7).map(mv).join(' ') || '&nbsp;'}</small></span><span class="cw"><b>${w}%</b><small>${cpText(x.cp)}</small></span><span class="lv" style="--b:${w}%"><i></i></span></button>`; };
+const candRow = (r, x, act, tagged = '', cls = '', line = true) => { const w = pct(wSelf(x.cp)); return `<button type="button" class="cd ${cls}" data-a="${act[0]}" data-v="${act[1]}"><span class="rk">${r}</span><span class="cm"><b>${mv(x.ja)}${tagged}</b>${line ? `<small>${x.pv.slice(1, 7).map(mv).join(' ') || '&nbsp;'}</small>` : ''}</span><span class="cw"><b>${w}%</b><small>${cpText(x.cp)}</small></span><span class="lv" style="--b:${w}%"><i></i></span></button>`; };
 const main = '<em class="mn">本譜</em>';
+/* a line of moves, each one a step that can be pressed; the colour says whose move it is */
+const steps = (pv, side, act, v, cls = '') => `<div class="seq ${cls}">${pv.map((ja, k) => `<button type="button" data-a="${act}" data-v="${v}:${k + 1}" class="${(k % 2 ? flip(side) : side) === GM.self ? 'y' : 'o'}">${mv(ja)}</button>`).join('')}</div>`;
 function tabRead() {
   const g = GM.g, c = here();
-  if (c.br) return readBranch(c);
+  if (c.br) return readBranch();
   const i = GM.ply, p = GM.P[i], side = turnSide(i), nx = i < GM.N ? GM.P[i + 1] : null;
+  if (i === GM.N) return `<h3>終局</h3><p class="nt">${GM.N}手で${g.win === 's' || g.win === 'g' ? `${nameOf(g.win)}の勝ち（${esc(g.end)}）` : esc(g.end)}。グラフをなぞると、途中の局面にもどれます。</p>`;
+  if (RT.hold) return liveCard() + savedLine1(i);
   let h = '';
-  if (i === GM.N) h += `<h3>終局</h3><p class="nt">${GM.N}手で${g.win === 's' || g.win === 'g' ? `${nameOf(g.win)}の勝ち（${esc(g.end)}）` : esc(g.end)}。グラフをなぞると、途中の局面にもどれます。</p>`;
-  else if (known(g)) {
-    h += `<h3>${nameOf(side)}の候補${p.deep ? `<small class="dpl">深く読んだ局面・深さ${p.deep}</small>` : ''}</h3>`;
-    const cs = p.cands.slice(0, g.an === 'pre' ? 3 : 1);
-    h += cs.map((x, k) => candRow(p.tsume && !k ? '!' : k + 1, x, ['line', `${i}:${k}`], (nx.move.usi === x.usi ? main : '') + (p.tsume && !k ? `<em class="mt">${p.tsume}手詰め</em>` : ''), p.tsume && !k ? 'mate' : '')).join('');
-    if (!cs.some((x) => x.usi === nx.move.usi)) h += candRow('本', { ja: nx.move.ja, cp: nx.cp == null ? p.cp : nx.cp, pv: [''].concat(nx.cands[0] ? nx.cands[0].pv : []) }, ['jump', i + 1], main, 'own');
-    if (g.an === 'std') h += upsell('2位・3位の手は、精密解析で出ます');
-    h += `<p class="nt">数字は${youN()}から見た勝率と評価値です。<button type="button" class="tx" data-a="help">見かた</button></p>`;
-  } else if (i <= evTo(g) && !jobOf(g)) h += `<h3>${nameOf(side)}の候補</h3>${candRow(1, p.cands[0], ['line', `${i}:0`])}<p class="nt">途中までの結果です。${g.upto}手目より先は、まだ解析していません。</p><button type="button" class="bt ink" data-a="analyze" data-v="${paid() ? 'pre' : 'std'}">解析し直す</button>`;
-  else h += noResult('候補の手がここに並びます。');
-  return h + readDeep(i);
+  if (known(g)) {
+    const cs = shown(g, i), old = cs.length > 1, x = cs[0], t = p.tsume, same = cs.some((y) => y.usi === nx.move.usi);
+    const badge = (y, k) => (nx.move.usi === y.usi ? main : '') + (t && !k ? `<em class="mt">${t}手詰め</em>` : '');
+    h += `<h3>${GM.own ? (side === GM.self ? 'おすすめの手' : '相手の最善の手') : `${nameOf(side)}の最善の手`}${p.deep ? `<small class="dpl">深く読んだ局面・深さ${p.deep}</small>` : ''}</h3>`;
+    h += cs.map((y, k) => candRow(t && !k ? '!' : old ? k + 1 : ic('starf'), y, ['line', `${i}:${k}`], badge(y, k), t && !k ? 'mate' : old ? '' : 'one', old)).join('');
+    if (!old) h += steps(x.pv.slice(0, t || 7), side, 'line', `${i}:0`, 'sl');
+    if (!same) h += candRow('本', { ja: nx.move.ja, cp: nx.cp == null ? p.cp : nx.cp, pv: [''].concat(nx.cands[0] ? nx.cands[0].pv : []) }, ['jump', i + 1], main, 'own');
+  } else if (i <= evTo(g) && !jobOf(g)) h += `<h3>${nameOf(side)}の最善の手</h3>${candRow(ic('starf'), p.cands[0], ['line', `${i}:0`], '', 'one')}<p class="nt">途中までの結果です。${g.upto}手目より先は、まだ解析していません。</p>`;
+  else h += noResult('最善の手と読み筋がここに出ます。');
+  return h + deepBtn() + (known(g) ? `<p class="nt">数字は${youN()}から見た勝率と評価値です。<button type="button" class="tx" data-a="help">見かた</button></p>` : '');
 }
-/* 深く読む: starts with the button, keeps on until it is stopped, and leaves the saved result alone */
-function readDeep(i) {
-  if (i >= GM.N) return '';
-  if (!RT.hold) return `<button type="button" class="deep" data-a="deep">${ic(paid() ? 'bolt' : 'lock')}<span><b>深く読む</b>${paid() ? 'この局面を、止めるまで読みつづけます' : 'リアルタイム解析。有料プランで使えます'}</span></button>`;
-  const r = rtResult(), end = '<button type="button" class="bt sm" data-a="deep">終了</button>';
-  return `<section class="rtc"><header><h3>${r ? `深く読んだ結果<small>深さ${RT.d}</small>` : '深く読む'}</h3>${end}</header>${r ? candRow(ic('bolt'), r, ['rtline', ''], GM.P[i + 1].move.usi === r.usi ? main : '') : ''}<p class="nt rts">${rtLine()}</p></section>`;
+/* 深く読む starts with this button and with nothing else */
+const deepBtn = () => `<button type="button" class="deep${paid() ? '' : ' no'}" data-a="deep">${ic(paid() ? 'bolt' : 'lock')}<span><b>深く読む</b>${paid() ? 'この局面を、その場でもっと読みます' : '有料プランで使えます'}</span>${ic('next')}</button>`;
+
+/* the reading in progress: how deep it is, and up to three candidates to choose from */
+function liveCard() {
+  const st = RT.st, br = !!GM.br, l = RT.l, off = br && !RT.on, no = ['offline', 'limit', 'busy'].includes(st);
+  const wake = `<button type="button" class="bt sm go" data-a="rtwake">${st === 'busy' ? 'もう一度試す' : '再開'}</button>`;
+  const head = `<header><h3>${br ? 'リアルタイム解析' : l.length ? '深く読んだ結果' : '深く読む'}${rtLow() && !off ? `<small>${lowText()}</small>` : ''}</h3>${st === 'rest' && l.length ? wake : ''}${br ? `<button type="button" class="swb" data-a="rton" role="switch" aria-checked="${RT.on}" aria-label="リアルタイム解析">${swit(RT.on)}</button>` : '<button type="button" class="bt sm" data-a="deep">終了</button>'}</header>`;
+  if (off) return `<section class="lvc off">${head}<p class="nt">オンにすると、駒を動かすたびに、最善手と候補をその場で読みます。</p></section>`;
+  if (no) return `<section class="lvc">${head}<p class="lvs">${{ offline: '通信できません。つながると、また読みはじめます。', limit: `今月のリアルタイム解析は残り0分です。${nb(BACK.month)}から、また${DB.usage.rtMax}分使えます。`, busy: 'いまは解析が混み合っています。' }[st]}</p>${st === 'busy' ? wake : ''}</section>`;
+  const rows = l.map((x, k) => liveRow(x, k)), ghost = Array.from({ length: Math.max(0, (l.length ? Math.min(3, RT.d < 13 ? 3 : l.length) : 3) - l.length) }, () => '<li class="gh" aria-hidden="true"><i></i><i></i></li>');
+  return `<section class="lvc">${head}<div class="dpt ${st}" style="--d:${(RT.d / DEEP * 100).toFixed(0)}%"><i></i><b>${l.length ? `深さ${RT.d}${st === 'rest' ? '・休止中' : ''}` : '読みはじめています'}</b></div><ol class="lvl">${rows.join('')}${ghost.join('')}</ol><span class="vh" role="status">${sayBest()}</span></section>`;
+}
+/* spoken only when the best move has changed or the reading takes its break, not at every step deeper */
+let saidBest = '';
+function sayBest() {
+  const x = RT.l[0];
+  if (!x) return saidBest = '';
+  if (RT.d === 8 || !(RT.d % 4) || RT.st === 'rest') saidBest = `いちばん良い手は${mv(x.ja)}${RT.st === 'rest' ? '。休止中です' : ''}`;
+  return saidBest;
+}
+function liveRow(x, k) {
+  const s = rtSel(), on = x === s, w = pct(wSelf(x.cp)), nx = !GM.br && GM.P[GM.ply + 1], own = nx && nx.move.usi === x.usi;
+  return `<li class="${on ? 'on' : ''}" data-u="${x.usi}"><button type="button" class="lvr" data-a="lvpick" data-v="${x.usi}" aria-pressed="${on}" aria-label="${k + 1}位 ${mv(x.ja)} 勝率${w}%"><span class="lvn">${k + 1}</span><span class="lvm"><b>${mv(x.ja)}${own ? main : ''}</b><i class="lvb" style="--w:${w}%"></i></span><span class="lvp"><b>${w}%</b><small>${cpText(x.cp)}</small></span></button>${on ? `<div class="lvx"><p>${x.pv.slice(1, 7).map(mv).join(' ') || '読み筋はここまでです'}</p><button type="button" class="bt sm" data-a="rtline">${ic('play')}${GM.br ? 'この手を指す' : '盤で見る'}</button></div>` : ''}</li>`;
+}
+/* what is saved stays in sight in one line while the reading goes on */
+function savedLine1(i) {
+  const g = GM.g, x = known(g) && shown(g, i)[0], m = GM.P[i + 1].move;
+  if (!x) return '';
+  return `<p class="svd"><small>保存した解析</small><span><b>${mv(x.ja)}</b>${pct(wSelf(x.cp))}%</span>${x.usi === m.usi ? main : `<span class="r">本譜 <b>${mv(m.ja)}</b>${pct(wAt(i + 1))}%</span>`}</p>`;
 }
 function readBranch() {
-  const b = GM.br, q = b.moves[b.at - 1], g = GM.g;
-  let h = `<h3>分岐の手順</h3><p class="seq">${b.moves.map((x, k) => `<button type="button" data-a="brgo" data-v="${k + 1}" class="${x.side === GM.self ? 'y' : 'o'}" aria-current="${k + 1 === b.at}">${mv(x.ja)}</button>`).join('')}</p>`;
-  if (!paid()) return h + (q.line ? `<p class="nt">保存した解析の読み筋のとおりに進んでいます。分岐は保存されません。</p>` : '') + `<button type="button" class="deep" data-a="rtinfo">${ic('lock')}<span><b>リアルタイム解析</b>分岐の評価値・最善手・読み筋は、有料プランで見られます</span></button>`;
-  const r = rtResult(), n = r || q.next;
-  h += `<section class="rtc${RT.on ? '' : ' off'}"><header><h3>リアルタイム解析${RT.on && r ? `<small>深さ${RT.d}</small>` : ''}</h3><button type="button" class="swb" data-a="rton" role="switch" aria-checked="${RT.on}" aria-label="リアルタイム解析">${swit(RT.on)}</button></header>${n && n.ja ? candRow(r ? ic('bolt') : 1, n, ['rtline', '']) : ''}<p class="nt rts">${RT.on ? rtLine() : q.line ? '保存した解析の読み筋のとおりに進んでいます。' : 'オンにすると、駒を動かすたびに自動で読みます。オフのままでも、駒は自由に動かせます。時間は使いません。'}</p></section><p class="nt">分岐は保存されません。</p>`;
-  return h;
+  const b = GM.br, q = b.moves[b.at - 1];
+  if (q.mate) return `<p class="nt">詰みです。</p>`;
+  if (!paid()) return `${q.line ? '<p class="nt">保存した解析の読み筋のとおりに進んでいます。</p>' : ''}<button type="button" class="deep no" data-a="rtinfo">${ic('lock')}<span><b>リアルタイム解析</b>分岐の評価値と最善手は、有料プランで見られます</span>${ic('next')}</button>`;
+  return `${liveCard()}<p class="nt">${!RT.on && q.line ? 'いまは、保存した解析の読み筋のとおりに進んでいます。' : ''}分岐の手順と読みは、保存されません。</p>`;
 }
 
-/* ---------- 勝負所: the moves that carry a mark, and the ones that got the longer look ---------- */
+/* ---------- 勝負所: the moves that carry a mark. Each one can be read deeper from where it stands ---------- */
 function keyList(g) {
   const out = [], P = GM.P;
-  for (let i = 1; i <= GM.N; i++) if (P[i].mark || (P[i].deep && P[i - 1].deep)) out.push(i);
+  for (let i = 1; i <= GM.N; i++) if (P[i].mark || (P[i].deep && P[i - 1].deep)) out.push(i);   // older results also list what they had looked at longer
   return out;
 }
 function tabKey() {
@@ -67,30 +89,29 @@ function tabKey() {
   if (!known(g)) return noResult('印の付いた手がここに並びます。');
   const all = keyList(g), mine = (i) => moverSide(i) === GM.self, qs = questionsOf(g), kf = GM.kf;
   if (!all.length) return blank('印の付いた手はありませんでした。印は、31手目以降で形勢が大きく動いた手に付きます。', '', 'face-good');
-  const l = all.filter((i) => kf === 'all' || mine(i) === (kf === 'me')), hasDeep = all.some((i) => GM.P[i].deep);
-  const cnt = (f) => all.filter(f).length;
-  return `<div class="kft">${seg('kfil', [['all', `すべて ${all.length}`], ['me', `${youN()} ${cnt(mine)}`], ['op', `${oppN()} ${cnt((i) => !mine(i))}`]], kf, '並べる手')}</div>${hasDeep ? '' : upsell(paid() ? deepText : '有料プランでは、勝負所を5秒ずつ深く読みます')}
-    <ul class="keys">${l.map((i) => keyRow(i, mine(i))).join('')}</ul>${qs.length && kf !== 'op' ? `<button type="button" class="bt ink wide" data-a="quiz" data-v="${g.id}">自分の${qs.length}手を解き直す</button>` : ''}`;
+  const l = all.filter((i) => kf === 'all' || mine(i) === (kf === 'me')), cnt = (f) => all.filter(f).length;
+  return `<div class="kft">${seg('kfil', [['all', `すべて ${all.length}`], ['me', `${youN()} ${cnt(mine)}`], ['op', `${oppN()} ${cnt((i) => !mine(i))}`]], kf, '並べる手')}</div>
+    <ul class="keys" aria-label="数字は${youN()}の勝率">${l.map((i) => keyRow(i, mine(i))).join('')}</ul>${qs.length && kf !== 'op' ? `<button type="button" class="bt ink wide" data-a="quiz" data-v="${g.id}">自分の${qs.length}手を解き直す</button>` : ''}`;
 }
 function keyRow(i, mine) {
-  const P = GM.P, m = P[i].mark, a = pct(wAt(i - 1)), b = pct(wAt(i)), x = bestBefore(i), t = P[i - 1].tsume, on = i === GM.ply && !GM.br, dp = P[i - 1].deep && P[i].deep, open = on && GM.kx;
-  const sub = m === '好手' ? (mine ? 'おすすめと同じ手' : '最善の手') : m === '詰み逃し' ? `${t}手詰めあり` : !x ? '' : x.usi === P[i].move.usi ? 'おすすめと同じ手' : `${mine ? 'おすすめ' : '最善'}は ${mv(x.ja)}`;
+  const P = GM.P, m = P[i].mark, a = pct(wAt(i - 1)), b = pct(wAt(i)), x = bestBefore(i), t = P[i - 1].tsume, on = i === GM.ply && !GM.br, dp = P[i - 1].deep && P[i].deep, open = on && GM.kx, now = on && RT.hold;
+  const sub = m === '詰み逃し' ? `${t}手詰めあり` : !x ? '' : x.usi === P[i].move.usi ? 'おすすめと同じ手' : `${mine ? 'おすすめ' : '最善'} ${mv(x.ja)}`;
   let more = '';
   if (open && x) {
     const q = questionsOf(GM.g).some((y) => y.i === i);
-    more = `<div class="kx">${dp ? `<p class="kd"><em>深読み</em>深さ${P[i - 1].deep}まで読みました</p>` : ''}<dl><dt>${mine ? 'おすすめの手' : '最善の手'}</dt><dd><b>${mv(x.ja)}</b> ${t ? `${t}手詰め` : `${pct(wSelf(x.cp))}%・評価値 ${cpText(x.cp)}`}</dd><dt>読み筋</dt><dd>${x.pv.slice(0, t || 6).map(mv).join(' ')}</dd></dl><div class="kb"><button type="button" class="bt sm" data-a="alt" data-v="${i}">${ic('play')}盤で見る</button>${q ? `<button type="button" class="bt sm ink" data-a="quizone" data-v="${GM.g.id}:${i}">この手を解き直す</button>` : ''}</div></div>`;
+    more = `<div class="kx">${dp ? `<p class="kd"><em>深読み</em>深さ${P[i - 1].deep}まで読んだ結果です</p>` : ''}<p class="kxl"><b>${mv(x.ja)}</b>${t ? `<span>${t}手詰め</span>` : `<span>${pct(wSelf(x.cp))}%・評価値 ${cpText(x.cp)}</span>`}<small>${x.pv.slice(1, t || 6).map(mv).join(' ')}</small></p><div class="kb"><button type="button" class="bt sm" data-a="alt" data-v="${i}">${ic('play')}盤で見る</button>${q ? `<button type="button" class="bt sm ink" data-a="quizone" data-v="${GM.g.id}:${i}">この手を解き直す</button>` : ''}</div></div>`;
   }
-  return `<li class="${open ? 'op' : ''}" aria-current="${on}"><button type="button" data-a="key" data-v="${i}" aria-expanded="${open}"><span class="lv" style="--a:${a}%;--b:${b}%"><i></i></span><span class="kn">${i}</span><span class="km"><b>${mv(P[i].move.ja)}${stamp(m)}</b><small>${dp && !open ? '<em>深読み</em>' : ''}<i>${sub}</i></small></span><span class="kw">${a === b ? `${b}%` : `${a}<u>→</u>${b}%`}</span></button>${more}</li>`;
+  return `<li class="${open ? 'op' : ''}" aria-current="${on}"><button type="button" class="kr" data-a="key" data-v="${i}" aria-expanded="${open}"><span class="lv" style="--a:${a}%;--b:${b}%"><i></i></span><span class="kn">${i}</span><span class="km"><b>${mv(P[i].move.ja)}${stamp(m)}</b><small><i class="kw">${a === b ? `${b}%` : `${a}<u>→</u>${b}%`}</i>${dp && !open ? '<em>深読み</em>' : ''}<i>${sub}</i></small></span></button><button type="button" class="bt sm kg${now ? ' now' : ''}" data-a="${now ? 'openread' : 'deepat'}" data-v="${i}" aria-label="${i}手目を深く読む">${now ? '読み中' : `${ic(paid() ? 'bolt' : 'lock')}深く読む`}</button>${more}</li>`;
 }
 A.kfil = (v) => { GM.kf = v; drawTab(true); };
 A.key = (v) => { const i = +v; if (i === GM.ply && !GM.br) { GM.kx = !GM.kx; drawTab(); return; } A.jump(v); };
-A.jump = (v) => { const i = +v; if (GM.br) { GM.br = null; show(); } if (Math.abs(i - GM.ply) > 1) sweep(i); else { go(i); if (GM.open) drawTab(); } };
+A.jump = (v) => { const i = +v; if (GM.br) { GM.br = null; rtOff(); show(); } if (Math.abs(i - GM.ply) > 1) sweep(i); else { go(i); if (GM.open) drawTab(); } };
 
 /* ---------- 棋譜: every move, with how far ahead the user was after it ---------- */
 function tabKifu() {
   const to = evTo(GM.g), b = GM.br, cur = GM.ply;
   /* a branch hangs under the move it starts from */
-  const br = b ? `<div class="kbr"><small>分岐</small><p class="seq">${b.moves.map((x, k) => `<button type="button" data-a="brgo" data-v="${k + 1}" class="${x.side === GM.self ? 'y' : 'o'}" aria-current="${k + 1 === b.at}">${mv(x.ja)}</button>`).join('')}</p></div>` : '';
+  const br = b ? `<div class="kbr"><small>分岐</small>${brSteps('')}</div>` : '';
   let h = `<button type="button" data-a="jump" data-v="0" aria-current="${!cur && !b}" class="st"><small>0</small><b>開始局面</b></button>${b && !b.base ? br : ''}`;
   for (let i = 1; i <= GM.N; i++) {
     const w = i <= to ? wAt(i) : null, m = markOf(i);
@@ -101,17 +122,17 @@ function tabKifu() {
 
 /* ---------- 情報: whose game it is, how it was played, how it ended; all of it can be corrected ---------- */
 const chain = (l) => l.join(' → ');
-const anText = (g) => { const j = jobOf(g); return j ? stateOf(g)[1] : g.an === 'pre' ? '精密解析ずみ' : g.an === 'std' ? '解析ずみ' : g.an === 'part' ? '途中まで解析' : 'まだ解析していません'; };
+const anText = (g) => { const j = jobOf(g); return j ? stateOf(g)[1] : g.an === 'pre' ? '解析ずみ<small>以前の精密解析の結果</small>' : g.an === 'std' ? '解析ずみ' : g.an === 'part' ? '途中まで解析' : 'まだ解析していません'; };
 function tabInfo() {
   const g = GM.g, j = jobOf(g), card2 = (s) => {
     const t = g.tags[s], me = g.self === s;
     return `<div class="gi ${g.self ? (me ? 'y' : 'o') : ''}"><small>${s === 's' ? '☗先手' : '☖後手'}${g.self ? (me ? '・あなた' : '・相手') : ''}</small><b>${esc(s === 's' ? g.sente : g.gote)}</b><dl><dt>戦法</dt><dd>${stNames(t).join('・') || '未分類'}</dd><dt>囲い</dt><dd>${chain(t.cs) || 'なし'}</dd></dl><button type="button" class="bt sm" data-a="tagedit" data-v="${s}">${ic('edit')}直す</button>${g.by[s] ? '<em class="hand">手で修正</em>' : ''}</div>`;
   };
   const ra = g.self || 's', line = (t, v, act, val, b, hand) => `<div class="il"><small>${t}</small><b>${v}${hand ? '<em class="hand">手で修正</em>' : ''}</b>${act ? `<button type="button" class="bt sm" data-a="${act}" data-v="${val}">${b}</button>` : ''}</div>`;
-  const can = !j && (g.an !== 'pre');
+  const can = !j && !known(g) && !g.note;
   return `<h3>あなたはどちらですか</h3>${seg('gside', [['s', '☗先手'], ['g', '☖後手'], ['x', '自分以外']], g.self || 'x', 'あなたはどちら')}${g.self ? '' : '<p class="nt">自分以外の対局は、保存・再生・解析ができます。戦績には数えません。</p>'}
     <div class="gis">${card2(ra)}${card2(flip(ra))}</div>
-    ${line('日付', dLong(g.date))}${line('結果', `${GM.N}手 ${esc(g.end)}<br>${g.self ? `あなたの${resW[resOf(g)]}`.replace('あなたの引き分け', '引き分け').replace('あなたの結果不明', '結果は不明') : resText(g)}`, 'resedit', '', `${ic('edit')}直す`, g.by.res)}${line('解析', anText(g), can ? (g.an === 'std' ? (paid() ? 'redo' : '') : 'analyze') : '', g.an === 'std' ? '' : paid() ? 'pre' : 'std', g.an === 'std' ? '精密にする' : '解析する')}
+    ${line('日付', dLong(g.date))}${line('結果', `${GM.N}手 ${esc(g.end)}<br>${g.self ? `あなたの${resW[resOf(g)]}`.replace('あなたの引き分け', '引き分け').replace('あなたの結果不明', '結果は不明') : resText(g)}`, 'resedit', '', `${ic('edit')}直す`, g.by.res)}${line('解析', anText(g))}${can ? runBtn('analyze', g, g.an === 'part' ? '解析し直す' : '解析する') : ''}
     <p class="nt">戦法と囲いは、指し手から自動で見分けています。</p>`;
 }
 A.gside = (v) => {

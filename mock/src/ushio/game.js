@@ -20,7 +20,7 @@ function questionsOf(g) {
   const P = positions(g), ws = series(g), out = [];
   for (let i = 1; i <= g.plies; i++) {
     const m = P[i].mark;
-    if (moverSide(i) !== g.self || !m || m === '好手' || !P[i - 1].cands.length) continue;
+    if (moverSide(i) !== g.self || !m || !P[i - 1].cands.length) continue;
     if (m === '詰み逃し') out.push({ g: g.id, i, loss: 30, mate: P[i - 1].tsume || 3 });
     else if (ws[i - 1] - ws[i] > 4) out.push({ g: g.id, i, loss: ws[i - 1] - ws[i], mate: 0 });
   }
@@ -39,10 +39,11 @@ function openGame(id, o = {}) {
   Stage.unpick(); Stage.closePro(); Stage.flip(GM.self); names();
   Stage.side = () => here().side;
   Stage.onmove = GM.quiz ? quizMove : tryMove;
+  Stage.rest = GM.quiz ? null : () => { clearTimeout(arrowT); arrowT = setTimeout(pointNext, 60); };
   if (GM.quiz) return;
   drawCon();
   const bad = known(g) && g.self ? GM.P.findIndex((p, i) => i && moverSide(i) === g.self && p.mark === '悪手') : -1;
-  const first = known(g) && g.self ? GM.P.findIndex((p, i) => i && moverSide(i) === g.self && p.mark && p.mark !== '好手') : -1;
+  const first = known(g) && g.self ? GM.P.findIndex((p, i) => i && moverSide(i) === g.self && p.mark) : -1;
   const to = o.ply != null ? o.ply : bad > 0 ? bad : first > 0 ? first : known(g) ? GM.N : live(g) ? Math.max(0, jobOf(g).at) : g.an === 'part' ? g.upto : 0;
   if (GM.follow || o.still) GM.ply = to;
   relayout(true); show(true);
@@ -100,7 +101,7 @@ function show(still) {
   clearTimeout(arrowT);
   if (!GM.auto && !Stage.pick && !GM.quiz) arrowT = setTimeout(pointNext, 420);
 }
-const pointNext = () => { const a = GM.g && !GM.quiz && !GM.auto && nextBest(); if (a) Stage.arrow(a.usi, here().side, true); };
+const pointNext = () => { if (!GM.g || GM.quiz || GM.auto || Stage.pick) return; if (rtResult()) { rtArrows(true); return; } const a = nextBest(); if (a) Stage.arrow(a.usi, here().side, true); };
 /* everything that depends on the value: the level of the tide, the title, the line above the graph */
 function tell(c, still) {
   const g = GM.g, end = !c.br && c.i === GM.N, w = c.mate ? (c.by === GM.self ? 100 : 0) : c.cp == null ? (c.br ? Stage.w : 50) : end ? wAt(GM.N) : wSelf(c.cp);
@@ -111,7 +112,7 @@ function tell(c, still) {
   Stage.say('t', end ? endText(g) : c.mate ? `${nameOf(c.by)}の勝ち` : c.w == null ? (c.br ? '分岐' : jobOf(g) && !known(g) ? stateOf(g)[1].replace(/ .*/, '') : '未解析') : lead(w));
   drawTop(c);
 }
-/* the best move from the position on the board: from the reading in progress, or from the saved analysis */
+/* the best move from the position on the board: the candidate chosen in the reading in progress, or the one that was saved */
 function nextBest() {
   const b = GM.br, r = rtResult();
   if (b && b.at && b.moves[b.at - 1].mate) return null;
@@ -119,7 +120,7 @@ function nextBest() {
   if (b && b.at) return b.moves[b.at - 1].next || null;
   if (!known(GM.g) || GM.ply >= GM.N) return null;
   const m = markOf(GM.ply);
-  if (m && m !== '好手' && moverSide(GM.ply) === GM.self) return null;
+  if (m && moverSide(GM.ply) === GM.self) return null;
   return GM.P[GM.ply].cands[0] || null;
 }
 function go(i, o = {}) {
@@ -187,7 +188,8 @@ function mated(st, side) {
 /* a line the saved analysis has already read, as long as the branch keeps to it */
 function savedLine(b) { return known(GM.g) ? GM.P[b.base].cands.find((x) => b.moves.slice(0, b.at).every((q, i) => x.pvUsi[i] === q.usi)) : null; }
 function addBranch(usi) {
-  if (!GM.br) GM.br = { base: GM.ply, moves: [], at: 0 };
+  rtOff();
+  if (!GM.br) { GM.br = { base: GM.ply, moves: [], at: 0 }; RT.hold = false; }   // a reading of the game itself ends here
   const b = GM.br, c = b.at ? b.moves[b.at - 1] : null, st = c ? c.st : stAt(GM.g, b.base), side = c ? flip(c.side) : turnSide(b.base), last = c ? c.usi.slice(2, 4) : GM.P[b.base].move && GM.P[b.base].move.to;
   if (b.moves[b.at] && b.moves[b.at].usi === usi) { b.at++; return; }
   b.moves.length = b.at;
@@ -202,9 +204,9 @@ function tryMove(usi) {
   const nx = !GM.br && GM.P[GM.ply + 1];
   GM.follow = false;
   if (nx && nx.move.usi === usi) { go(GM.ply + 1); toast('本譜と同じ手です'); return; }
-  const fresh = !GM.br;
+  const fresh = !GM.br, held = RT.hold;
   stopAuto(); addBranch(usi); koma(1); buzz(8); show(); rtGo(); if (GM.open) drawTab();
-  if (fresh && paid() && !RT.on && !RT.told && !GM.br.moves[0].line) { RT.told = true; toast('リアルタイム解析をオンにすると、分岐でも評価値が出ます', ['オンにする', 'rton']); }
+  if (fresh && held && !RT.on) toast('分岐に入ったので、深く読むは終わりました', ['分岐でも読む', 'rton']);
 }
 A.leave = () => {
   const b = GM.br;
@@ -228,7 +230,7 @@ async function playLine(base, usis) {
   if (GM.auto === id) { GM.auto = 0; show(); rtGo(); if (GM.open) drawTab(); }
 }
 A.alt = (v) => { const i = +v; playLine(i - 1, bestBefore(i).pvUsi.slice(0, 6)); };
-A.line = (v) => { const [i, k] = v.split(':').map(Number); playLine(i, GM.P[i].cands[k].pvUsi.slice(0, 7)); };
+A.line = (v) => { const [i, k, n] = v.split(':').map(Number); playLine(i, GM.P[i].cands[k].pvUsi.slice(0, n || 7)); };
 
 /* ---------- the panel: what is on the board, the graph, one thing to do next, four views ---------- */
 const CT = [['read', '読み'], ['key', '勝負所'], ['kifu', '棋譜'], ['info', '情報']];
@@ -248,16 +250,17 @@ function stripArt(g) {
   const N = GM.N, W = PH.clientWidth, to = evTo(g), j = jobOf(g);
   if (to < 0 && !(j && j.st !== 'wait')) return `${art(g)}<span class="nowave">${j ? '順番が来ると、ここに形勢のグラフが出ます' : '解析すると、ここに形勢のグラフが出ます'}</span>${helm()}`;
   /* move numbers every 20 moves, kept clear of the two names at the left edge */
-  let ticks = '', deep = '';
+  let ticks = '';
   for (let i = 20; i < N - 3; i += 20) if (i / N * W > 108) ticks += `<span class="tk" style="left:${(i / N * 100).toFixed(2)}%">${i}</span>`;
-  if (j && j.st === 'deep' && !known(g)) deep = j.deep.map((p, k) => `<i class="dpd${k < j.dk - 1 ? ' ok' : ''}" data-k="${k}" style="left:${(p / N * 100).toFixed(2)}%;top:${gy(wAt(p))}%"></i>`).join('');
   const rest = g.an === 'part' && !j ? `<span class="rst" style="left:${(g.upto / N * 100).toFixed(1)}%">${(1 - g.upto / N) * W > 122 ? 'ここから先は' : ''}未解析</span>` : '';
-  return `${art(g)}<span class="ax t">${youN()}が優勢</span><span class="ax b">${oppN()}が優勢</span>${ticks}${rest}${deep}${pins(g, 'strip', 17, W)}<svg class="brl" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="w"/><path class="l"/></svg>${helm()}`;
+  return `${art(g)}<span class="ax t">${youN()}が優勢</span><span class="ax b">${oppN()}が優勢</span>${ticks}${rest}${pins(g, 'strip', 17, W)}<svg class="brl" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="w"/><path class="l"/></svg>${helm()}`;
 }
 /* the handle: a raft on the wave, or a plain knob when the user has turned the crew off */
 const helm = () => (UI.crew ? `<div class="head line"></div>${raft(FACES, 'rider')}` : '<div class="head"><i></i></div>');
 let topNow = null;
 const atNow = (c) => (c.br && GM.br ? Math.min(GM.N, GM.br.base + GM.br.at) : Math.min(GM.N, c.i));
+/* the moves of a branch, each one a step that can be gone back to */
+const brSteps = (cls = 'sl') => `<p class="seq ${cls}">${GM.br.moves.map((x, k) => `<button type="button" data-a="brgo" data-v="${k + 1}" class="${x.side === GM.self ? 'y' : 'o'}" aria-current="${k + 1 === GM.br.at}">${mv(x.ja)}</button>`).join('')}</p>`;
 function drawTop(c) {
   const g = GM.g, N = GM.N, ra = $('#ra');
   if (!ra || GM.quiz) return;
@@ -266,7 +269,10 @@ function drawTop(c) {
   const ev = c.w == null ? '' : end ? '終局' : c.mate ? '詰み' : `評価値 ${cpText(c.cp)}`, was = m && c.w != null ? pct(wAt(i - 1)) : null;
   patch(ra, `<div class="mv"><small>${cap}${tag(m)}</small><b>${c.ja ? mv(c.ja) : '初手から'}</b></div>
     <div class="pc-n" aria-label="${youN()}の勝率">${c.w == null ? '<b class="na">–</b>' : `<small>${ev}</small><b id="pcn"${was != null && was !== pct(c.w) ? ` data-was="${was}"` : ''}>${pct(c.w)}<i>%</i></b>`}</div>`);
-  patch($('#brb'), c.br ? `<span>${GM.br.base ? `${GM.br.base}手目` : '開始局面'}からの分岐</span><button type="button" class="bt sm" data-a="leave">${ic('return')}本譜へ</button>` : '');
+  patch($('#brb'), c.br ? `<small>${GM.br.base ? `${GM.br.base}手目` : '初手'}から<i>の分岐</i></small>${brSteps()}<button type="button" class="bt sm" data-a="leave">${ic('return')}本譜へ</button>` : '');
+  const cur = c.br && $('#brb [aria-current=true]');
+  if (cur) { const l = cur.parentElement, a = cur.getBoundingClientRect(), b = l.getBoundingClientRect(); if (a.left < b.left + 4 || a.right > b.right - 4) l.scrollLeft += a.left - b.left - b.width / 2 + a.width / 2; }
+  $('#con').classList.toggle('brw', wideBr());
   const sc = $('#scr'), y = gy(c.w == null ? 50 : c.w) + '%', hd = $('.head', sc);
   sc.setAttribute('aria-valuenow', GM.ply); sc.setAttribute('aria-valuetext', `${GM.ply}手目${c.w == null ? '' : ` 勝率${pct(c.w)}%`}`);
   hd.style.left = `clamp(10px, ${at / N * 100}%, calc(100% - 10px))`;
@@ -296,45 +302,51 @@ function drawBrl(c) {
 const card = (act, v, cls, icon, b, s) => `<button type="button" class="alt ${cls}" data-a="${act}" data-v="${v}">${icon ? ic(icon) : ''}<span><b>${b}</b>${s}</span></button>`;
 const said = (b, s, cls = '') => `<div class="alt in ${cls}"><span><b>${b}</b>${s}</span></div>`;
 const side2 = (act, v, icon, t, s = '') => `<button type="button" class="ret" data-a="${act}" data-v="${v}">${icon ? ic(icon) : ''}<b>${t}</b>${s ? `<small>${s}</small>` : ''}</button>`;
+/* the way into 深く読む from the board itself; while it reads, the way out */
+const deep2 = () => side2('deep', '', paid() ? 'bolt' : 'lock', '深く', '').replace('</b>', '<br>読む</b>').replace('class="ret"', `class="ret dp${paid() ? '' : ' no'}" aria-label="深く読む"`);
 function rowC(c, i, m) {
   const g = GM.g, j = jobOf(g);
   if (c.br) return rowBr(c);
   if (j) {
-    const n = j.st === 'deep' ? `${Math.min(j.dk, j.deep.length)}/${j.deep.length}` : `${Math.max(0, j.at)} / ${j.n}手`;
     if (j.stop) return said('中止を依頼しました', '通信が戻ると中止します', 'run');
-    const [b, s] = j.st === 'wait' ? ['解析待ち', 'いまの解析のあとに始まります'] : j.st === 'pause' ? ['中断中', '通信が戻ると、続きから再開します'] : j.st === 'deep' ? ['勝負所を深く読んでいます', `<i class="n">${n}</i>・1局面に5秒`] : [`${j.kind === 'pre' ? '精密解析' : '解析'}しています`, `<i class="n">${n}</i>・アプリを閉じても続きます`];
-    return said(b, s, 'run') + (!known(g) && !GM.follow && (j.st === 'run' || j.st === 'deep') ? side2('follow', '', '', 'いまの', '局面へ') : '') + side2('jobstop', g.id, '', j.st === 'wait' ? 'やめる' : '中止');
+    const [b, s] = j.st === 'wait' ? ['解析待ち', 'いまの解析のあとに始まります'] : j.st === 'pause' ? ['中断中', '通信が戻ると、続きから再開します'] : ['解析しています', `<i class="n">${Math.max(0, j.at)} / ${j.n}手</i>・アプリを閉じても続きます`];
+    return said(b, s, 'run') + (!known(g) && !GM.follow && j.st === 'run' ? side2('follow', '', '', 'いまの', '局面へ') : '') + side2('jobstop', g.id, '', j.st === 'wait' ? 'やめる' : '中止');
   }
+  if (RT.hold && i < GM.N) { const s = rtSel(); return card('openread', '', 'lv3', 'bolt', s ? `${RT.l.indexOf(s) + 1}位 ${mv(s.ja)} ${pct(wSelf(s.cp))}%` : rtHead(), rtText()).replace('</button>', ic('up') + '</button>') + side2('deep', '', '', '終了'); }
   if (g.note === 'lost') return card('relost', g.id, 'q', 'info', '前回の依頼の結果が分かりません', '押して、もう一度解析する');
-  if (g.note === 'fail') return said('解析を終えられませんでした', '回数は減っていません') + side2('refail', g.id, 'refresh', 'もう一度');
-  if (g.an === 'part') return said(i > g.upto ? 'この局面は未解析です' : `${g.upto}手目まで解析しています`, '途中までの結果です') + side2('analyze', '', 'refresh', '解析し直す');
-  if (!known(g)) return startBtns();
+  if (g.note === 'fail') return runBtn('analyze', g, 'もう一度解析する', `使った${g.pay2 === 'tix' ? 'チケット' : '分'}は、もどりました`);
+  if (g.an === 'part') return runBtn('analyze', g, '解析し直す', `いまは${g.upto}手目までの結果です`);
+  if (!known(g)) return runBtn('analyze', g);
   const qs = questionsOf(g);
   if (GM.fresh && qs.length) return card('quiz', g.id, 'go', '', `解き直したい手が${qs.length}つ見つかりました`, '自分の番にもどって、もう一度指す').replace('</button>', ic('next') + '</button>');
   if (i === GM.N || !i) return qs.length ? card('quiz', g.id, 'go', '', 'ふりかえる', `自分の悪手を、${qs.length}問の「次の一手」に`).replace('</button>', ic('next') + '</button>') : said(`${GM.N}手 ${esc(g.end)}`, resText(g));
-  if (m && m !== '好手') { const b = bestBefore(i), t = GM.P[i - 1].tsume; return card('alt', i, '', 'play', t ? `${mv(b.ja)} で${t}手詰めあり` : `${mv(b.ja)} なら ${pct(wSelf(b.cp))}%`, t ? '詰みまでを盤で見る' : 'つづきを盤で見る'); }
+  if (m) { const b = bestBefore(i), t = GM.P[i - 1].tsume; return card('alt', i, '', 'play', t ? `${mv(b.ja)} で${t}手詰めあり` : `${mv(b.ja)} なら ${pct(wSelf(b.cp))}%`, t ? '詰みまでを盤で見る' : 'つづきを盤で見る') + deep2(); }
   const n = GM.P[i].cands[0], t = GM.P[i].tsume;
   if (!n) return said(`${GM.N}手 ${esc(g.end)}`, resText(g));
-  if (t) return card('line', `${i}:0`, 'mate', 'play', `${nameOf(turnSide(i))}に詰みあり（${t}手詰め）`, n.pv.slice(0, t).map(mv).join(' '));
-  return card('line', `${i}:0`, 'q', 'play', `次の最善は ${mv(n.ja)}`, n.pv.slice(1, 5).map(mv).join(' '));
+  if (t) return card('line', `${i}:0`, 'mate', 'play', `${nameOf(turnSide(i))}に詰みあり（${t}手詰め）`, n.pv.slice(0, t).map(mv).join(' ')) + deep2();
+  return card('line', `${i}:0`, 'q', 'play', `次の最善は ${mv(n.ja)}`, n.pv.slice(1, 5).map(mv).join(' ')) + deep2();
 }
-const startBtns = () => (paid()
-  ? `<button type="button" class="bt ink" data-a="analyze" data-v="pre">精密解析する<small>候補3手・今週あと${preLeft()}局</small></button><button type="button" class="bt" data-a="analyze" data-v="std">ふつう<small>候補1手・あと${totLeft()}局</small></button>`
-  : `<button type="button" class="bt ink" data-a="analyze" data-v="std">解析する<small>候補1手・今週あと${totLeft()}局</small></button><button type="button" class="bt" data-a="analyze" data-v="pre"><span>${ic('lock')}精密解析</span><small>候補3手</small></button>`);
-/* in a branch: the next move and where its value comes from, with the switch for the real-time analysis */
+/* in a branch. Free: the saved line as far as it goes. Paid: up to three candidates side by side, and under them the switch
+   of the real-time analysis; the graph above gives up the height this takes, so the board stays as it is */
+const wideBr = () => !!GM.br && GM.br.at > 0 && paid() && !GM.br.moves[GM.br.at - 1].mate;
 function rowBr(c) {
-  const b = GM.br, g = GM.g, q = b.moves[b.at - 1], main = Math.min(GM.N, b.base + b.at), w0 = main <= evTo(g) ? pct(wAt(main)) : null, home = side2('leave', '', 'return', '本譜へ', w0 == null ? '' : `${w0}%`);
+  const b = GM.br, g = GM.g, q = b.moves[b.at - 1], main2 = Math.min(GM.N, b.base + b.at), w0 = main2 <= evTo(g) ? pct(wAt(main2)) : null, home = side2('leave', '', 'return', '本譜へ', w0 == null ? '' : `${w0}%`);
   if (c.mate) return said('詰みです', `${b.base}手目から${b.at}手`) + home;
-  const n = nextBest(), txt = rtText(), nx = n && n.ja;
-  if (!paid()) return q.line ? (nx ? card('brnext', '', 'q', 'play', `次は ${mv(nx)}`, '保存した解析の読み筋です') : said('読み筋はここまでです', '駒を動かすと、別の手も試せます')) + home : card('rtinfo', '', 'q', 'lock', 'この局面の形勢', 'リアルタイム解析は有料プランの機能です') + home;
-  const sw = `<button type="button" class="swb" data-a="rton" role="switch" aria-checked="${RT.on}" aria-label="リアルタイム解析">${swit(RT.on)}</button>`;
-  const lab = RT.on ? txt : q.line ? '保存した解析の読み筋です' : 'オンにすると、この局面を読みます';
-  return `<div class="alt duo${RT.on ? ' on' : ''}">${nx ? `<button type="button" data-a="brnext">${ic('play')}<span><b>次は ${mv(nx)}</b>${lab}</span></button>` : RT.on && RT.st === 'busy' ? `<button type="button" data-a="rtwake">${ic('refresh')}<span><b>${rtHead()}</b>押して、もう一度試す</span></button>` : `<div><span><b>${RT.on ? rtHead() : q.line ? '読み筋はここまでです' : 'リアルタイム解析はオフ'}</b>${lab}</span></div>`}${sw}</div>${home}`;
+  const n = nextBest(), nx = n && n.ja;
+  if (!paid()) return q.line ? (nx ? card('brnext', '', 'q', 'play', `次は ${mv(nx)}`, '保存した解析の読み筋です') : said('読み筋はここまでです', '駒を動かすと、別の手も試せます')) + home : card('rtinfo', '', 'q', 'lock', 'この局面の評価値と最善手', '有料プランで見られます') + home;
+  const s = rtSel(), l = RT.on ? RT.l : [], wide = (t) => `<div class="brn">${t}</div>`;
+  const cells = l.length ? l.map((x, k) => { const on = x === s; return `<button type="button" class="brq${on ? ' on' : ''}" data-u="${x.usi}" data-a="lvpick" data-v="${x.usi}" aria-pressed="${on}" aria-label="${k + 1}位 ${mv(x.ja)} 勝率${pct(wSelf(x.cp))}%${on ? '。押すと、この手を指します' : ''}"><b>${mv(x.ja)}</b><span><i>${k + 1}</i>${pct(wSelf(x.cp))}%${on ? ic('play') : ''}</span></button>`; }).join('') + '<span class="brq gh" aria-hidden="true"></span>'.repeat(RT.d < 13 ? 3 - l.length : 0)
+    : RT.on && RT.st === 'busy' ? wide(`<span><b>${rtHead()}</b>${rtText()}</span><button type="button" class="bt sm" data-a="rtwake">もう一度試す</button>`)
+      : RT.on && (RT.st === 'offline' || RT.st === 'limit') ? wide(`<span><b>${rtHead()}</b>${rtText()}</span>`)
+        : RT.on ? '<span class="brq gh" aria-hidden="true"></span>'.repeat(3)
+          : nx ? card('brnext', '', 'q', 'play', `次は ${mv(nx)}`, '保存した解析の読み筋です')
+            : wide(`<span><b>${q.line ? '読み筋はここまでです' : 'オンにすると、この局面を読みます'}</b>${q.line ? '駒を動かすと、別の手も試せます' : '最善手と、ほかの候補が並びます'}</span>`);
+  const rest = RT.on && RT.st === 'rest';
+  return `<div class="brc">${cells}</div><div class="brs"><button type="button" class="alt sw2${RT.on ? ' on' : ''}" data-a="rton" role="switch" aria-checked="${RT.on}" aria-label="リアルタイム解析"><span><b>リアルタイム解析</b>${RT.on ? (l.length || RT.st === 'prep' ? rtText() : rtHead()) : 'オフ'}</span>${swit(RT.on)}</button>${rest ? side2('rtwake', '', 'refresh', '再開') : ''}${home}</div>`;
 }
-A.analyze = (kind) => { if (GM.g) askJob(GM.g, kind || (paid() ? 'pre' : 'std')); };
-A.refail = (id) => { const g = gameById(id); askJob(g, g.lastKind || (paid() ? 'pre' : 'std')); };
-A.relost = (id) => ask('前回の依頼の結果が分かりません', '保存期間が過ぎている可能性があります。もう一度解析すると、今週の回数を新たに使うことがあります。', 'もう一度解析する', () => askJob(gameById(id), paid() ? 'pre' : 'std'));
-A.follow = () => { const j = jobOf(GM.g); if (!j) return; GM.follow = true; go(j.st === 'deep' ? j.deep[Math.max(0, j.dk - 1)] : Math.max(0, j.at), { job: true, keep: true, fast: true }); show(); };
+A.analyze = (v, el) => { if (GM.g) askJob(GM.g, { el }); };
+A.relost = (id, el) => ask('前回の依頼の結果が分かりません', `保存期間が過ぎている可能性があります。もう一度解析すると、${nextPay() ? `${payName(nextPay())}を新たに使うことがあります。` : '今日の分やチケットを新たに使うことがあります。'}`, 'もう一度解析する', () => askJob(gameById(id), { el }));
+A.follow = () => { const j = jobOf(GM.g); if (!j) return; GM.follow = true; go(Math.max(0, j.at), { job: true, keep: true, fast: true }); show(); };
 
 /* the analysis reports here while its game is on the screen */
 function gameJob(j, what, g) {
@@ -349,10 +361,6 @@ function gameJob(j, what, g) {
     return;
   }
   if (what === 'new') { GM.follow = !redo; if (GM.open) setOpen(false); GM.br = null; if (!redo) GM.ply = 0; again(); return; }
-  if (what === 'hop') {
-    if (!redo) { $$('#scr .dpd').forEach((d) => { d.classList.toggle('ok', +d.dataset.k < j.dk - 1); d.classList.toggle('now', +d.dataset.k === j.dk - 1); }); if (GM.follow) { go(j.deep[j.dk - 1], { keep: true, job: true, fast: false }); return; } }
-    tell(here()); return;
-  }
   if (what !== 'done') { again(); return; }
   /* finished: the marks drop onto the graph one by one, then the board goes to the move that cost the most */
   const follow = GM.follow || !GM.br;
