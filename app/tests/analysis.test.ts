@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { AnalysisClient, ApiError } from "../src/analysis/client";
 import { AnalysisController } from "../src/analysis/controller";
+import { pollDelay } from "../src/analysis/polling";
 import { analysisStorage } from "../src/analysis/storage";
 import { database } from "./helpers/database";
 import { migrate, migrations } from "../src/storage/schema";
@@ -50,6 +51,12 @@ const reply = (
   results: [result(0)],
   quota,
 });
+const mockClient = (api: Partial<AnalysisClient>) =>
+  ({
+    quota: async () => quota,
+    checkQuotaPlan: async () => {},
+    ...api,
+  }) as AnalysisClient;
 async function setup(api: Partial<AnalysisClient>) {
   const { db, sql } = await database();
   sql
@@ -59,10 +66,8 @@ async function setup(api: Partial<AnalysisClient>) {
     .run();
   const notifications: [string, boolean][] = [];
   const storage = analysisStorage(db);
-  const controller = new AnalysisController(
-    { quota: async () => quota, ...api } as unknown as AnalysisClient,
-    storage,
-    (id, f) => notifications.push([id, f]),
+  const controller = new AnalysisController(mockClient(api), storage, (id, f) =>
+    notifications.push([id, f]),
   );
   await controller.init();
   return { controller, storage, sql, notifications };
@@ -257,10 +262,7 @@ test("送信応答喪失→再起動→重複再送→差分を重複排除し�
   assert(controller.snapshot.records.a?.attempt);
   assert.equal((await storage.load())[0]?.attempt?.job, null);
   lost = false;
-  const reopened = new AnalysisController(
-    { quota: async () => quota, ...api } as unknown as AnalysisClient,
-    storage,
-  );
+  const reopened = new AnalysisController(mockClient(api), storage);
   await reopened.init();
   await reopened.sync();
   await reopened.sync();
@@ -456,10 +458,7 @@ test("7日を過ぎた応答不明POSTは再起動後も自動再送せず、送
   try {
     await controller.start("a", input);
     t.mock.timers.tick(7 * 86400000);
-    const reopened = new AnalysisController(
-      { quota: async () => quota, ...api } as unknown as AnalysisClient,
-      storage,
-    );
+    const reopened = new AnalysisController(mockClient(api), storage);
     await reopened.init();
     await reopened.sync();
     await reopened.sync();
@@ -675,6 +674,104 @@ test("旧版の解析文書に残る署名は読み込みで除外し、書き�
       "SELECT document FROM analyses WHERE game_id='a'",
     ))!.document;
     assert(!raw.includes("coachProof"));
+  } finally {
+    sql.close();
+  }
+});
+
+test("残り10局面から500ms間隔にし、複数ジョブと回数取得の分は余裕を残す", () => {
+  const record = (job: Reply | null) => ({
+    gameId: "a",
+    attempt: { ...input, job, cancel: false, results: [], firstSentAt: 0 },
+    saved: null,
+    error: null,
+  });
+  const near = record({ ...reply(), total: 11 });
+  assert.equal(pollDelay({}), 2000);
+  assert.equal(pollDelay({ a: record(null) }), 2000);
+  assert.equal(pollDelay({ a: record({ ...reply(), total: 12 }) }), 2000);
+  assert.equal(pollDelay({ a: near }), 500);
+  assert.equal(pollDelay({ a: near }, true), 2000);
+  assert.equal(pollDelay({ a: record(reply("completed")) }), 2000);
+  assert.equal(pollDelay({ a: near, b: near }), 2000);
+  const many = Object.fromEntries(
+    Array.from({ length: 10 }, (_, i) => [i, near]),
+  );
+  assert.ok((12 * 60_000) / pollDelay(many) <= 120);
+});
+
+test("ジョブ差分のquotaを反映し、有効なquotaがない同期だけ回数を別途取得する", async () => {
+  let quotaGets = 0;
+  let jobQuota: Quota | undefined = { ...quota, dailyRemaining: 6 };
+  const { controller, sql } = await setup({
+    quota: async () => {
+      quotaGets++;
+      return { ...quota, dailyRemaining: 4 };
+    },
+    create: async () => reply(),
+    get: async () => ({ ...reply(), quota: jobQuota! }),
+  });
+  try {
+    await controller.sync();
+    assert.equal(quotaGets, 1, "進行中のジョブなし");
+    await controller.start("a", input);
+    await controller.sync();
+    assert.equal(quotaGets, 1, "作成・差分ともquotaあり");
+    assert.equal(controller.snapshot.quota?.dailyRemaining, 6);
+    jobQuota = undefined;
+    await controller.sync();
+    assert.equal(quotaGets, 2, "quotaなし");
+    assert.equal(controller.snapshot.quota?.dailyRemaining, 4);
+    jobQuota = { ...quota, dailyLimit: 0 };
+    await controller.sync();
+    assert.equal(quotaGets, 3, "不正なquota");
+  } finally {
+    sql.close();
+  }
+});
+
+test("権利APIの障害中も、複数ジョブの差分に対する権利再照会は同期ごとに最大1回", async () => {
+  let checks = 0,
+    gets = 0;
+  const api = new AnalysisClient(
+    "https://example.test",
+    { get: async () => "a".repeat(64), set: async () => {} },
+    async (url) => {
+      const path = new URL(String(url)).pathname;
+      if (path === "/v1/entitlements") {
+        checks++;
+        throw new TypeError("offline");
+      }
+      assert.ok(path.startsWith("/v1/jobs/"));
+      gets++;
+      return Response.json(reply());
+    },
+  );
+  const { controller, sql, storage } = await setup(api);
+  try {
+    await assert.rejects(api.access.refresh());
+    sql.exec(
+      "INSERT INTO games(id,identity,kif,black,white,played_at,plies,result,created_at,updated_at) VALUES ('b','b','','','','',1,'unknown','','')",
+    );
+    for (const id of ["a", "b"]) {
+      await storage.save({
+        gameId: id,
+        saved: null,
+        error: null,
+        attempt: {
+          ...input,
+          job: { ...reply(), id },
+          results: [],
+          cancel: false,
+        },
+      });
+    }
+    await controller.init();
+    await controller.sync();
+    assert.equal(gets, 2);
+    assert.equal(checks, 2, "初回の権利確認と同期中の1回だけ");
+    assert.equal(controller.snapshot.problem, "");
+    assert.deepEqual(controller.snapshot.quota, quota);
   } finally {
     sql.close();
   }

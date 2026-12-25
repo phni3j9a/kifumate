@@ -258,3 +258,147 @@ test("勝負所の一覧：バックアップから復元した途中までの�
   await expect(page.getByText(/印の付いた手はありませんでした/)).toHaveCount(0);
   expect(fake.errors).toEqual([]);
 });
+
+async function openSavedGame(page: Page) {
+  await importOne(page, /☖/);
+  await seedSavedAnalysis(page, {
+    ...analysisInput(record),
+    mode: "precise",
+    results: sampleResults(sample),
+    jobId: "old-precise",
+  });
+  await page.reload();
+  await expect(entry(page)).toHaveAccessibleName(/^勝負所の一覧、\d+手$/);
+}
+
+test("勝負所の各手から深く読む：有料は同じ局面へ移り、保持中・休止中の解析をその場で開始・再開する", async ({
+  page,
+}) => {
+  const fake = await fakeAnalysis(page);
+  await openSavedGame(page);
+  const deep = (ply: number) =>
+    page.getByRole("button", { name: `${ply}手目を深く読む`, exact: true });
+  const board = (ply: number) =>
+    page.getByRole("img", { name: `${ply}手目の盤面`, exact: true });
+
+  await entry(page).click();
+  await deep(54).click();
+  await expect(page.getByRole("heading", { name: /^勝負所/ })).toHaveCount(0);
+  await expect(board(54)).toBeVisible();
+  await expect.poll(() => fake.rt.requests.length).toBe(1);
+  expect(fake.rt.requests[0]).toMatchObject({
+    method: "POST",
+    input: { hold: true },
+  });
+  expect(fake.rt.requests[0]!.input.moves).toHaveLength(54);
+  expect(fake.rt.requests[0]!.input.moves.at(-1)).toBe(
+    sample.positions[54].move.usi,
+  );
+  await expect(page.getByText("深く読んだ結果（深さ10）")).toBeVisible();
+
+  // 保持中に別の行を押すと、新しいPOSTではなくその局面へのPUTになる。
+  fake.rt.status = "paused";
+  await entry(page).click();
+  await deep(44).click();
+  await expect(board(44)).toBeVisible();
+  await expect.poll(() => fake.rt.requests.length).toBe(2);
+  expect(fake.rt.requests[1]).toMatchObject({
+    method: "PUT",
+    input: { hold: true },
+  });
+  expect(fake.rt.requests[1]!.input.moves).toHaveLength(44);
+  expect(fake.rt.requests[1]!.input.moves.at(-1)).toBe(
+    sample.positions[44].move.usi,
+  );
+  await expect(page.getByText("休止中", { exact: true })).toBeVisible();
+
+  // 同じ局面で休止中なら、その行の深く読むから再開できる。
+  fake.rt.status = "ready";
+  await entry(page).click();
+  await deep(44).click();
+  await expect.poll(() => fake.rt.requests.length).toBe(3);
+  expect(fake.rt.requests[2]).toMatchObject({
+    method: "PUT",
+    input: { hold: true },
+  });
+  expect(fake.rt.requests[2]!.input.moves).toHaveLength(44);
+  await expect(page.getByText("休止中", { exact: true })).toHaveCount(0);
+
+  // 通信失敗で局面を保持したままでも、同じ行から再試行できる。
+  fake.online = false;
+  await entry(page).click();
+  await deep(54).click();
+  await expect(button(page, "もう一度試す")).toBeVisible();
+  fake.online = true;
+  await entry(page).click();
+  await deep(54).click();
+  await expect(page.getByText("深く読んだ結果（深さ10）")).toBeVisible();
+  expect(fake.rt.requests.at(-1)?.input.moves).toHaveLength(54);
+  expect(fake.rt.requests.at(-1)?.input.hold).toBe(true);
+  expect(fake.errors).toEqual([]);
+});
+
+test("勝負所の各手から深く読む：無料はシートを閉じて有料案内を開き、局面を動かさず解析しない", async ({
+  page,
+}) => {
+  const fake = await fakeAnalysis(page);
+  fake.paid = false;
+  await openSavedGame(page);
+  const before = await page
+    .getByRole("img", { name: /の盤面$/ })
+    .getAttribute("aria-label");
+  await entry(page).click();
+  await page
+    .getByRole("button", { name: "54手目を深く読む", exact: true })
+    .click();
+  await expect(page.getByRole("heading", { name: /^勝負所/ })).toHaveCount(0);
+  await expect(
+    page.getByText("リアルタイム解析は、有料プランで使えます"),
+  ).toBeVisible();
+  await expect(page.getByRole("img", { name: /の盤面$/ })).toHaveAttribute(
+    "aria-label",
+    before!,
+  );
+  expect(fake.rt.requests).toHaveLength(0);
+  await button(page, "閉じる").click();
+  expect(fake.errors).toEqual([]);
+});
+
+test("勝負所の各手から深く読む：権利確認中に押して無料と分かったら案内を開き、POSTしない", async ({
+  page,
+}) => {
+  const fake = await fakeAnalysis(page);
+  fake.paid = false;
+  let releaseEntitlement!: () => void;
+  let releaseRealtime!: () => void;
+  const entitlementGate = new Promise<void>((resolve) => {
+    releaseEntitlement = resolve;
+  });
+  const realtimeGate = new Promise<void>((resolve) => {
+    releaseRealtime = resolve;
+  });
+  await page.route("**/v1/entitlements", async (route) => {
+    if (route.request().method() === "GET") await entitlementGate;
+    await route.fallback();
+  });
+  await page.route("**/v1/realtime", async (route) => {
+    if (route.request().method() === "GET") await realtimeGate;
+    await route.fallback();
+  });
+  await openSavedGame(page);
+  await entry(page).click();
+  await page
+    .getByRole("button", { name: "54手目を深く読む", exact: true })
+    .click();
+  await expect(button(page, "終了")).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: "54手目の盤面", exact: true }),
+  ).toBeVisible();
+  releaseEntitlement();
+  releaseRealtime();
+  await expect(
+    page.getByText("リアルタイム解析は、有料プランで使えます"),
+  ).toBeVisible();
+  expect(fake.rt.requests).toHaveLength(0);
+  expect(fake.errors).toEqual([]);
+});

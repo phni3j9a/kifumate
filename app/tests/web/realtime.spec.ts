@@ -1,7 +1,29 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { fakeAnalysis } from "../helpers/fake-analysis";
+import { analysisInput, readingText } from "../../src/analysis/display";
+import { readKif } from "../../src/core/kif";
+import { fakeAnalysis, makeResults } from "../helpers/fake-analysis";
+import { seedSavedAnalysis } from "../helpers/seed-saved-analysis";
 const kif = readFileSync("tests/fixtures/standard.kif", "utf8");
+const rtResult = (
+  ply: number,
+  depth: number,
+  candidates: { move: string; score: number; pv: string[] }[],
+) => ({
+  ply,
+  depth,
+  score: { kind: "cp" as const, value: candidates[0]?.score ?? 0 },
+  candidates: candidates.map((c, i) => ({
+    rank: i + 1,
+    depth,
+    move: c.move,
+    score: { kind: "cp" as const, value: c.score },
+    pv: c.pv,
+  })),
+  mate: null,
+});
+const realtimeTabs = (page: Page) => (name: string) =>
+  page.getByRole("tab", { name: `リアルタイム ${name}`, exact: true });
 const button = (p: Page, name: string) =>
   p.getByRole("button", { name, exact: true });
 const move = async (p: Page, f: number, from: number, to: number) => {
@@ -222,13 +244,25 @@ test("本譜では深く読むまで送信せず、結果・矢印だけを更�
   await expect(button(page, "終了")).toBeVisible();
   await expect(page.getByText("深く読んだ結果（深さ8）")).toBeVisible();
   await expect(page.getByText(/読み進めています/)).toBeVisible();
+  // 初動の手が本譜と違っていても、リアルタイムの候補は1手だけ。
+  await expect(page.getByRole("tab", { name: /^リアルタイム / })).toHaveCount(
+    1,
+  );
   await expect(arrow).not.toHaveAttribute("x2", savedArrow!);
   expect(fake.rt.requests[0]).toMatchObject({
     method: "POST",
     input: { moves: [], hold: true },
   });
   const deepGraph = await graph.innerHTML();
-  fake.rt.result = { ...result, depth: 14, score: { kind: "cp", value: 77 } };
+  fake.rt.result = {
+    ...result,
+    depth: 14,
+    score: { kind: "cp", value: 77 },
+    candidates: result.candidates.map((c) => ({
+      ...c,
+      score: { kind: "cp" as const, value: 77 },
+    })),
+  };
   await expect(page.getByText("深く読んだ結果（深さ14）")).toBeVisible();
   await expect(page.getByText(/2六歩.+77/)).toBeVisible();
   expect(await graph.innerHTML()).toBe(deepGraph);
@@ -396,5 +430,220 @@ test("深く読むは無料では案内し、背景・画面離脱で終了し�
   await button(page, "戻る").click();
   await expect(button(page, "深く読む")).toBeVisible();
   expect(fake.rt.requests).toHaveLength(2);
+  expect(fake.errors).toEqual([]);
+});
+
+test("本譜の深く読む：PV1をすぐ表示しPV3へ広げ、順位が入れかわっても選択・読み筋・矢印を保つ", async ({
+  page,
+}) => {
+  const fake = await fakeAnalysis(page);
+  await open(page);
+  const board = page.getByRole("img", {
+    name: "開始局面の盤面",
+    exact: true,
+  });
+  const arrow = board.locator('line[stroke="#19C6A5"][stroke-width="15"]');
+  const tab = realtimeTabs(page);
+  fake.rt.result = rtResult(0, 8, [
+    { move: "7g7f", score: 50, pv: ["7g7f", "8c8d"] },
+  ]);
+  fake.rt.searching = true;
+  await button(page, "深く読む").click();
+  await expect(page.getByText("深く読んだ結果（深さ8）")).toBeVisible();
+  await expect(tab("最善")).toHaveAttribute("aria-selected", "true");
+  await expect(tab("2位")).toHaveCount(0);
+  await expect(page.getByText(/7六歩.+50/)).toBeVisible();
+  await expect(page.getByText(/8四歩/)).toBeVisible();
+  await expect(button(page, "リアルタイムの本譜を1手進める")).toBeVisible();
+  await expect(button(page, "リアルタイムのこの手を盤で試す")).toHaveCount(0);
+  const titleY = (await page
+    .getByText("深く読んだ結果（深さ8）")
+    .boundingBox())!.y;
+  const arrowPv1 = await arrow.getAttribute("x2");
+
+  // PV3で1位と2位が入れかわっても、PV1で選ばれていた7g7fを選び続ける。
+  fake.rt.result = rtResult(0, 14, [
+    { move: "2g2f", score: 70, pv: ["2g2f", "3c3d"] },
+    { move: "7g7f", score: 50, pv: ["7g7f", "8c8d"] },
+    { move: "5g5f", score: 20, pv: ["5g5f", "4c4d"] },
+  ]);
+  await expect(page.getByText("深く読んだ結果（深さ14）")).toBeVisible();
+  await expect(tab("最善")).toHaveCount(1);
+  await expect(tab("2位")).toHaveAttribute("aria-selected", "true");
+  await expect(tab("3位")).toHaveCount(1);
+  await expect(page.getByText(/7六歩.+50/)).toBeVisible();
+  await expect(page.getByText(/8四歩/)).toBeVisible();
+  expect(await arrow.getAttribute("x2")).toBe(arrowPv1);
+  const titleAfter = (await page
+    .getByText("深く読んだ結果（深さ14）")
+    .boundingBox())!;
+  expect(Math.abs(titleAfter.y - titleY)).toBeLessThan(2);
+
+  // 明示的に1位を選ぶと、その候補が2位へ下がっても選択を追う。
+  await tab("最善").click();
+  await expect(tab("最善")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText(/2六歩.+70/)).toBeVisible();
+  await expect(page.getByText(/3四歩/)).toBeVisible();
+  await expect(button(page, "リアルタイムのこの手を盤で試す")).toBeVisible();
+  await expect(button(page, "リアルタイムの本譜を1手進める")).toHaveCount(0);
+  const arrow2g2f = await arrow.getAttribute("x2");
+  expect(arrow2g2f).not.toBe(arrowPv1);
+  fake.rt.result = rtResult(0, 20, [
+    { move: "7g7f", score: 60, pv: ["7g7f", "8c8d"] },
+    { move: "2g2f", score: 75, pv: ["2g2f", "3c3d"] },
+    { move: "5g5f", score: 20, pv: ["5g5f", "4c4d"] },
+  ]);
+  await expect(page.getByText("深く読んだ結果（深さ20）")).toBeVisible();
+  await expect(tab("2位")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText(/2六歩.+75/)).toBeVisible();
+  expect(await arrow.getAttribute("x2")).toBe(arrow2g2f);
+
+  // 選択中の候補が消えたら先頭へ戻し、あとで戻ってきても復活させない。
+  fake.rt.result = rtResult(0, 22, [
+    { move: "7g7f", score: 60, pv: ["7g7f", "8c8d"] },
+    { move: "5g5f", score: 20, pv: ["5g5f", "4c4d"] },
+  ]);
+  await expect(page.getByText("深く読んだ結果（深さ22）")).toBeVisible();
+  await expect(tab("最善")).toHaveAttribute("aria-selected", "true");
+  await expect(tab("2位")).toHaveAttribute("aria-selected", "false");
+  await expect(page.getByText(/7六歩.+60/)).toBeVisible();
+  fake.rt.result = rtResult(0, 24, [
+    { move: "7g7f", score: 60, pv: ["7g7f", "8c8d"] },
+    { move: "5g5f", score: 20, pv: ["5g5f", "4c4d"] },
+    { move: "2g2f", score: 75, pv: ["2g2f", "3c3d"] },
+  ]);
+  await expect(page.getByText("深く読んだ結果（深さ24）")).toBeVisible();
+  await expect(tab("最善")).toHaveAttribute("aria-selected", "true");
+  await expect(tab("3位")).toHaveAttribute("aria-selected", "false");
+  await expect(page.getByText(/7六歩.+60/)).toBeVisible();
+
+  // 終了して同じ局面で開始し直すと、前のセッションの選択は引き継がない。
+  await tab("3位").click();
+  await expect(tab("3位")).toHaveAttribute("aria-selected", "true");
+  await button(page, "終了").click();
+  await expect.poll(() => fake.rt.stops).toBe(1);
+  await button(page, "深く読む").click();
+  await expect(page.getByText("深く読んだ結果（深さ24）")).toBeVisible();
+  await expect(tab("最善")).toHaveAttribute("aria-selected", "true");
+  await expect(tab("3位")).toHaveAttribute("aria-selected", "false");
+
+  // 本譜と同じ手は「次の手」で本譜を進める（分岐にしない）。
+  fake.rt.searching = false;
+  fake.rt.result = undefined;
+  await button(page, "リアルタイムの本譜を1手進める").click();
+  await expect(
+    page.getByRole("img", { name: "1手目の盤面", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("分岐中", { exact: true })).toHaveCount(0);
+  expect(fake.errors).toEqual([]);
+});
+
+test("分岐のリアルタイム解析：PV1→PV3の候補タブ・順位入れかえ・読み筋・試す", async ({
+  page,
+}) => {
+  const fake = await fakeAnalysis(page);
+  await open(page);
+  const tab = realtimeTabs(page);
+  fake.rt.searching = true;
+  fake.rt.result = rtResult(1, 8, [
+    { move: "3c3d", score: 40, pv: ["3c3d", "7g7f"] },
+  ]);
+  await move(page, 2, 7, 6);
+  await expect(page.getByText("リアルタイム解析（深さ8）")).toBeVisible();
+  await expect(tab("最善")).toHaveAttribute("aria-selected", "true");
+  await expect(tab("2位")).toHaveCount(0);
+  await expect(page.getByText("△3四歩", { exact: true })).toBeVisible();
+  await expect(page.getByText(/▲7六歩/)).toBeVisible();
+  await expect(page.getByText("+40", { exact: true })).toBeVisible();
+  const arrow = page
+    .getByRole("img", { name: "分岐1手目の盤面", exact: true })
+    .locator('line[stroke="#19C6A5"][stroke-width="15"]');
+  const arrowBefore = await arrow.getAttribute("x2");
+
+  fake.rt.result = rtResult(1, 14, [
+    { move: "8c8d", score: 55, pv: ["8c8d", "2f2e"] },
+    { move: "3c3d", score: 40, pv: ["3c3d", "7g7f"] },
+    { move: "4c4d", score: 20, pv: ["4c4d", "7g7f"] },
+  ]);
+  await expect(page.getByText("リアルタイム解析（深さ14）")).toBeVisible();
+  await expect(tab("最善")).toHaveCount(1);
+  await expect(tab("2位")).toHaveAttribute("aria-selected", "true");
+  await expect(tab("3位")).toHaveCount(1);
+  await expect(page.getByText("△3四歩", { exact: true })).toBeVisible();
+  await expect(page.getByText(/▲7六歩/)).toBeVisible();
+  expect(await arrow.getAttribute("x2")).toBe(arrowBefore);
+
+  await tab("最善").click();
+  await expect(tab("最善")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("△8四歩", { exact: true })).toBeVisible();
+  await expect(page.getByText(/▲2五歩/)).toBeVisible();
+  await expect(page.getByText("+55", { exact: true })).toBeVisible();
+  expect(await arrow.getAttribute("x2")).not.toBe(arrowBefore);
+
+  fake.rt.searching = false;
+  fake.rt.result = undefined;
+  await button(page, "この手を盤で試す").click();
+  await expect(
+    page.getByRole("img", { name: "分岐2手目の盤面", exact: true }),
+  ).toBeVisible();
+  await expect
+    .poll(() => fake.rt.requests.at(-1)?.input.moves)
+    .toEqual(["2g2f", "8c8d"]);
+  expect(fake.errors).toEqual([]);
+});
+
+test("リアルタイム候補の選択は保存済みの候補選択と混ざらない", async ({
+  page,
+}) => {
+  const fake = await fakeAnalysis(page);
+  await open(page);
+  const record = readKif(kif);
+  const savedInput = { ...analysisInput(record), mode: "precise" as const };
+  const results = makeResults(savedInput);
+  const savedMove = (rank: number) =>
+    page.getByText(
+      readingText(
+        record.initialPosition,
+        results[0]!.candidates[rank - 1]!.pv,
+      )[0]!,
+      { exact: true },
+    );
+  await seedSavedAnalysis(page, {
+    ...savedInput,
+    results,
+    jobId: "old-precise",
+  });
+  await page.reload();
+  await expect(
+    page.getByRole("img", { name: "開始局面の盤面", exact: true }),
+  ).toBeVisible();
+  await expect(savedMove(3)).toHaveCount(0);
+  await button(page, "3位").click();
+  await expect(savedMove(3)).toBeVisible();
+  const tab = realtimeTabs(page);
+  fake.rt.result = rtResult(0, 14, [
+    { move: "2g2f", score: 70, pv: ["2g2f", "3c3d"] },
+    { move: "7g7f", score: 50, pv: ["7g7f", "8c8d"] },
+    { move: "5g5f", score: 20, pv: ["5g5f", "4c4d"] },
+  ]);
+  await button(page, "深く読む").click();
+  await expect(tab("最善")).toHaveAttribute("aria-selected", "true");
+  await tab("2位").click();
+  await expect(tab("2位")).toHaveAttribute("aria-selected", "true");
+  await expect(savedMove(3)).toBeVisible();
+  await expect(savedMove(2)).toHaveCount(0);
+  await button(page, "2位").click();
+  await expect(savedMove(2)).toBeVisible();
+  await expect(tab("2位")).toHaveAttribute("aria-selected", "true");
+  await tab("3位").click();
+  fake.rt.result = undefined;
+  await button(page, "リアルタイムのこの手を盤で試す").click();
+  await expect(
+    page.getByRole("img", { name: "分岐1手目の盤面" }),
+  ).toBeVisible();
+  await expect
+    .poll(() => fake.rt.requests.at(-1)?.input.moves)
+    .toEqual(["5g5f"]);
+  expect(fake.rt.requests.at(-1)?.input.hold).toBeUndefined();
   expect(fake.errors).toEqual([]);
 });

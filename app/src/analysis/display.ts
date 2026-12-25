@@ -233,6 +233,7 @@ export function candidateRows(
   next: Move | undefined,
   self: Color,
   own: boolean,
+  source: "saved" | "realtime" = "saved",
 ): CandidateRow[] {
   const result = preferredResult(analysis);
   if (!result) return [];
@@ -278,6 +279,9 @@ export function candidateRows(
       game,
     });
   });
+  // リアルタイムには比較用の本譜行を足さない。詰みを先頭に加えた場合もPV数に収める。
+  if (source === "realtime")
+    return rows.slice(0, Math.min(3, result.candidates.length || 1));
   if (next && !rows.some((r) => r.game))
     rows.push({
       label: "本譜",
@@ -288,6 +292,23 @@ export function candidateRows(
       game: true,
     });
   return rows;
+}
+export interface RealtimeSelection {
+  key: string;
+  usi: string;
+}
+/** 順位が変わっても選んだ手を追い、候補から消えた手は再登場しても選び直さない。 */
+export function resolveRealtimeSelection(
+  selection: RealtimeSelection | null,
+  key: string,
+  rows: CandidateRow[],
+) {
+  if (selection?.key === key) {
+    const index = rows.findIndex((row) => row.move?.usi === selection.usi);
+    if (index >= 0) return { selection, index };
+  }
+  const usi = rows[0]?.move?.usi;
+  return { selection: usi ? { key, usi } : null, index: 0 };
 }
 export function readingText(position: ImmutablePosition, pv: string[]) {
   const p = new Position();
