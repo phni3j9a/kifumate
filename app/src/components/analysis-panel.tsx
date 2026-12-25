@@ -88,7 +88,9 @@ export function AnalysisPanel({
   received = true,
   realtime,
   realtimeResult,
-  realtimeRow,
+  realtimeRows = [],
+  realtimeSelected = 0,
+  onSelectRealtime,
   resumeRealtime,
   retryRealtime,
   toggleRealtime,
@@ -107,7 +109,9 @@ export function AnalysisPanel({
   received?: boolean;
   realtime?: RealtimeState;
   realtimeResult?: RealtimeResult | null;
-  realtimeRow?: CandidateRow;
+  realtimeRows?: CandidateRow[];
+  realtimeSelected?: number;
+  onSelectRealtime?: (i: number) => void;
   resumeRealtime?: () => void;
   retryRealtime?: () => void;
   toggleRealtime?: () => void;
@@ -143,44 +147,77 @@ export function AnalysisPanel({
         })
     : undefined;
   const row = branch ? branchRow : rows[selected] || rows[0];
+  const rtRow = realtimeRows[realtimeSelected];
   const tab = (
     label: string,
     onPress?: () => void,
     on = true,
-    locked = false,
-  ) => (
-    <Pressable
-      key={label}
-      accessibilityRole={onPress ? "button" : undefined}
-      onPress={onPress}
-      style={[
-        s.tab,
-        {
-          height: (on ? 27 : 24) + u * 0.25,
-          backgroundColor: locked
-            ? "transparent"
-            : on
-              ? colors.white
-              : colors.sand,
-          borderBottomColor: on ? colors.white : colors.ink,
-          ...(locked
-            ? {
-                borderStyle: "dashed" as const,
-                borderWidth: line.thin,
-                borderColor: colors.dash,
-              }
-            : {}),
-        },
-      ]}
-    >
-      {locked && <Icon name="lock" size={10} />}
-      <Text
-        style={font(locked ? 700 : 900, 11, 1, on ? colors.ink : colors.ink2)}
+    kind?: "locked" | "realtime",
+  ) => {
+    const locked = kind === "locked";
+    const live = kind === "realtime";
+    return (
+      <Pressable
+        key={label}
+        accessibilityRole={live ? "tab" : onPress ? "button" : undefined}
+        accessibilityLabel={live ? `リアルタイム ${label}` : undefined}
+        aria-selected={onPress && !locked ? on : undefined}
+        hitSlop={live ? { top: 6, left: 2, right: 2 } : undefined}
+        onPress={onPress}
+        style={[
+          s.tab,
+          {
+            height: (on ? 27 : 24) + u * 0.25,
+            backgroundColor: locked
+              ? "transparent"
+              : on
+                ? colors.white
+                : colors.sand,
+            borderBottomColor: on ? colors.white : colors.ink,
+            ...(locked
+              ? {
+                  borderStyle: "dashed" as const,
+                  borderWidth: line.thin,
+                  borderColor: colors.dash,
+                }
+              : {}),
+          },
+        ]}
       >
-        {label}
-      </Text>
-    </Pressable>
+        {locked && <Icon name="lock" size={10} />}
+        <Text
+          style={font(locked ? 700 : 900, 11, 1, on ? colors.ink : colors.ink2)}
+        >
+          {label}
+        </Text>
+      </Pressable>
+    );
+  };
+  const liveTabs = realtimeRows.map((r, i) =>
+    tab(
+      r.label,
+      () => onSelectRealtime?.(i),
+      i === realtimeSelected,
+      "realtime",
+    ),
   );
+  const tryButton = (candidate: CandidateRow, prefix = "") =>
+    candidate.move && (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          prefix + (candidate.game ? "本譜を1手進める" : "この手を盤で試す")
+        }
+        onPress={() => onTry(candidate)}
+        hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
+        style={s.try}
+      >
+        <Icon name="play" size={10} />
+        <Text style={font(900, 10.5)}>
+          {branch || candidate.game ? "次の手" : "試す"}
+        </Text>
+      </Pressable>
+    );
   async function cancel() {
     const previous = analysis?.saved?.jobId;
     try {
@@ -337,9 +374,9 @@ export function AnalysisPanel({
       <View style={[s.tabs, { minHeight: 29 + u * 0.25 }]}>
         {branch ? (
           <>
-            {tab(row?.move ? row.label : "分岐")}
+            {liveTabs.length ? liveTabs : tab(row?.move ? row.label : "分岐")}
             {realtime?.paid === false &&
-              tab("リアルタイム解析", realtimeInfo, false, true)}
+              tab("リアルタイム解析", realtimeInfo, false, "locked")}
           </>
         ) : t ? (
           tab("解析")
@@ -414,22 +451,7 @@ export function AnalysisPanel({
               >
                 {(row.reading || row.pv).slice(1).join(" ") || "　"}
               </Text>
-              {row.move && (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    row.game ? "本譜を1手進める" : "この手を盤で試す"
-                  }
-                  onPress={() => onTry(row)}
-                  hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
-                  style={s.try}
-                >
-                  <Icon name="play" size={10} />
-                  <Text style={font(900, 10.5)}>
-                    {branch || row.game ? "次の手" : "試す"}
-                  </Text>
-                </Pressable>
-              )}
+              {tryButton(row)}
             </View>
           ) : running ? null : (
             <Pressable
@@ -482,53 +504,69 @@ export function AnalysisPanel({
         )}
       </View>
       {!branch && realtime?.hold && (!monthlyLimit || realtimeResult) && (
-        <View
-          style={[
-            s.card,
-            { marginTop: 8, minHeight: 54 + u * 1.4, paddingVertical: 6 },
-          ]}
-        >
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={font(900, 12.5, 1.4)}>
-              {realtimeResult
-                ? `深く読んだ結果${depthLabel}`
-                : "リアルタイム解析"}
-            </Text>
-            {realtimeResult && (
-              <Text numberOfLines={1} style={font(900, 15.5, 1.4)}>
-                {realtimeRow?.text || "読み筋はここまで"}　
-                {scoreText(realtimeResult.score, self)}
-              </Text>
-            )}
-            <Text numberOfLines={1} style={font(700, 11.5, 1.45, colors.ink2)}>
-              {paused
-                ? "休止中"
-                : realtime.status === "offline"
-                  ? "通信できません"
-                  : realtime.status === "failed" || realtime.status === "off"
-                    ? failedTitle
-                    : realtimeBusy
-                      ? realtime.status === "preparing"
-                        ? "準備中"
-                        : "解析中"
-                      : [
-                          searchingLabel,
-                          realtimeRow?.reading?.slice(1).join(" "),
-                        ]
-                          .filter(Boolean)
-                          .join("　")}
-            </Text>
+        <>
+          <View style={[s.tabs, { marginTop: 8, minHeight: 29 + u * 0.25 }]}>
+            {liveTabs.length ? liveTabs : tab("深読み")}
           </View>
-          {paused ? (
-            <Button size="sm" onPress={() => resumeRealtime?.()}>
-              再開
-            </Button>
-          ) : realtimeBusy ? (
-            <WaitingDots />
-          ) : ["offline", "failed", "off"].includes(realtime.status) ? (
-            retry()
-          ) : null}
-        </View>
+          <View
+            style={[s.card, { minHeight: 68 + u * 1.4, paddingVertical: 6 }]}
+          >
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={font(900, 12.5, 1.4)}>
+                {realtimeResult
+                  ? `深く読んだ結果${depthLabel}`
+                  : "リアルタイム解析"}
+              </Text>
+              {realtimeResult && (
+                <View
+                  style={{ flexDirection: "row", alignItems: "center", gap: 5 }}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={[font(900, 15.5, 1.4), { flexShrink: 1 }]}
+                  >
+                    {rtRow?.text || "読み筋はここまで"}　
+                    {scoreText(
+                      rtRow ? rtRow.score : realtimeResult.score,
+                      self,
+                    )}
+                  </Text>
+                  {rtRow && tryButton(rtRow, "リアルタイムの")}
+                </View>
+              )}
+              <Text
+                numberOfLines={1}
+                style={font(700, 11.5, 1.45, colors.ink2)}
+              >
+                {paused
+                  ? rtRow?.reading?.slice(1).join(" ") || "　"
+                  : realtime.status === "offline"
+                    ? "通信できません"
+                    : realtime.status === "failed" || realtime.status === "off"
+                      ? failedTitle
+                      : realtimeBusy
+                        ? realtime.status === "preparing"
+                          ? "準備中"
+                          : "解析中"
+                        : [searchingLabel, rtRow?.reading?.slice(1).join(" ")]
+                            .filter(Boolean)
+                            .join("　") || "　"}
+              </Text>
+            </View>
+            {paused ? (
+              <View style={{ alignItems: "center", gap: 4 }}>
+                <Text style={font(700, 11, 1.3, colors.ink2)}>休止中</Text>
+                <Button size="sm" onPress={() => resumeRealtime?.()}>
+                  再開
+                </Button>
+              </View>
+            ) : realtimeBusy ? (
+              <WaitingDots />
+            ) : ["offline", "failed", "off"].includes(realtime.status) ? (
+              retry()
+            ) : null}
+          </View>
+        </>
       )}
       {monthlyLimit && (row || !branch) && (
         <View

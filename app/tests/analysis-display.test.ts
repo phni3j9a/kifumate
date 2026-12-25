@@ -8,6 +8,7 @@ import {
   cp,
   pointsFor,
   readingText,
+  resolveRealtimeSelection,
   scoreText,
   startPly,
   turningPoints,
@@ -393,6 +394,44 @@ test("候補と読み筋は深読みを優先し、深読みなしなら従来�
     candidateRows(r.position, a, undefined, Color.BLACK, true);
   assert.deepEqual(rows({ ...shallow, deep })[0]?.pv, ["2g2f", "3c3d"]);
   assert.deepEqual(rows(shallow)[0]?.pv, ["7g7f", "3c3d"]);
+});
+
+test("リアルタイムは本譜を追加せずPV1→最大3件。順位変更後も先頭手を追い、候補外なら先頭へ戻す", () => {
+  const r = record();
+  r.goto(0);
+  const next = r.position.createMoveByUSI("7g7f")!;
+  const rows = (...moves: string[]) =>
+    candidateRows(
+      r.position,
+      {
+        ...result(0, 50),
+        candidates: moves.map((move, i) => ({
+          rank: i + 1,
+          move,
+          pv: [move],
+          score: null,
+          depth: 10,
+        })),
+      },
+      next,
+      Color.BLACK,
+      false,
+      "realtime",
+    );
+  assert.equal(rows().length, 0);
+  const initial = rows("2g2f");
+  assert.equal(initial.length, 1);
+  assert.equal(initial[0]?.game, false);
+  const { selection } = resolveRealtimeSelection(null, "a", initial);
+  const more = rows("7g7f", "5g5f", "2g2f", "6g6f");
+  assert.equal(more.length, 3);
+  assert.equal(more[0]?.game, true);
+  assert.equal(resolveRealtimeSelection(selection, "a", more).index, 2);
+  assert.equal(resolveRealtimeSelection(selection, "b", more).index, 0);
+  const removed = resolveRealtimeSelection(selection, "a", rows("5g5f"));
+  assert.equal(removed.index, 0);
+  assert.equal(resolveRealtimeSelection(removed.selection, "a", more).index, 1);
+  assert.equal(resolveRealtimeSelection(selection, "a", []).selection, null);
 });
 
 test("復元した途中結果は解析済み扱いにせず、結果のない局面は未解析と分かる", async () => {

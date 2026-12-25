@@ -58,7 +58,9 @@ import {
   comparisonPair,
   preferredResult,
   readingText,
+  resolveRealtimeSelection,
   type CandidateRow,
+  type RealtimeSelection,
   analysisInput,
   cp,
   percent,
@@ -220,6 +222,9 @@ function GameView({ id }: { id: string }) {
       rt.status === "preparing" ||
       rt.status === "analyzing");
   const [candidateState, setCandidateState] = useState({ key: "", index: 0 });
+  const [realtimePick, setRealtimePick] = useState<RealtimeSelection | null>(
+    null,
+  );
   const candidateKey = `${ply}:${branch?.at}`;
   const candidate =
     candidateState.key === candidateKey ? candidateState.index : 0;
@@ -438,6 +443,8 @@ function GameView({ id }: { id: string }) {
   const point = evaluated[ply];
   const current = !branch ? results.find((r) => r.ply === ply) : undefined;
   const shown = preferredResult(current);
+  const nextMove = mainMoves[ply]?.move;
+  const next = !branch && nextMove instanceof Move ? nextMove : undefined;
   const rows = candidateRows(
     position,
     over || !current
@@ -445,9 +452,7 @@ function GameView({ id }: { id: string }) {
       : shallowCandidatesAt === ply
         ? { ...current, deep: undefined }
         : current,
-    mainMoves[ply]?.move instanceof Move
-      ? (mainMoves[ply]!.move as Move)
-      : undefined,
+    next,
     self,
     own,
   );
@@ -482,8 +487,22 @@ function GameView({ id }: { id: string }) {
       };
     }
   }
-  const rtRow =
-    rtResult && candidateRows(position, rtResult, undefined, self, own)[0];
+  const rtRows = candidateRows(
+    position,
+    rtResult ?? undefined,
+    next,
+    self,
+    own,
+    "realtime",
+  );
+  const rtSelectionKey = `${branch ? "branch" : "main"}:${rtKey}`;
+  const { selection, index: rtSelected } = resolveRealtimeSelection(
+    realtimePick,
+    rtSelectionKey,
+    rtRows,
+  );
+  if (selection !== realtimePick) setRealtimePick(selection);
+  const rtRow = rtRows[rtSelected];
   if (rtRow) rtRow.reading = readingText(position, rtRow.pv);
   if (branch && rtResult) {
     branchRow = rtRow || {
@@ -660,6 +679,23 @@ function GameView({ id }: { id: string }) {
   function tryRow(row: CandidateRow) {
     if (!row.move) return;
     commit(row.move);
+  }
+  function deepReadAt(target: number) {
+    setSheet(null);
+    if (rt.paid === false) {
+      realtimeInfo();
+      return;
+    }
+    const input = realtimeInput(record!, target, null);
+    jumpMain(target);
+    if (rt.hold) {
+      // すでに本譜を保持しているときは、同じ局面でも再開・別局面ならPUTで移す。
+      rtController.showMain(input);
+      if (rt.status === "paused" && rt.positionKey === positionKey(input))
+        rtController.resumeReading();
+    } else {
+      rtController.startReading(input, realtimeInfo);
+    }
   }
   const isFavorite = !!(favorite ?? game.favorite);
   async function fav() {
@@ -934,7 +970,13 @@ function GameView({ id }: { id: string }) {
           branchRow={branchRow}
           realtime={branch || rt.hold ? rt : undefined}
           realtimeResult={rtResult}
-          realtimeRow={rtRow || undefined}
+          realtimeRows={rtRows}
+          realtimeSelected={rtSelected}
+          onSelectRealtime={(i) => {
+            const usi = rtRows[i]?.move?.usi;
+            if (usi) setRealtimePick({ key: rtSelectionKey, usi });
+            clear();
+          }}
           resumeRealtime={rtController.resumeReading}
           retryRealtime={rtController.retry}
           toggleRealtime={() => rtController.toggle()}
@@ -1186,6 +1228,7 @@ function GameView({ id }: { id: string }) {
             setSheet(null);
             jumpMain(to);
           }}
+          onDeepRead={deepReadAt}
         />
       )}
       <Sheet

@@ -254,8 +254,7 @@ test("無料は日次枠0でもチケットで継続でき、両方尽きたら�
   await expect(page.getByText(/1日1局/).first()).toBeVisible();
   await expect(page.getByText(/月5枚/).first()).toBeVisible();
   await expect(page.getByText(/1日10局/).first()).toBeVisible();
-  await expect(
-    page.getByText(/初動PV1→継続PV3（予定）/).first(),
-  ).toBeVisible();
+  await expect(page.getByText(/初動PV1→継続PV3/).first()).toBeVisible();
+  await expect(page.getByText(/予定/)).toHaveCount(0);
   await expect(page.getByText(/月額|480|購入|解約|ストア/)).toHaveCount(0);
 });
