@@ -96,11 +96,9 @@ export default function Info() {
                       : "解析中"
                 : partialSaved(records[id]?.saved)
                   ? "途中まで解析"
-                  : records[id]?.saved?.mode === "precise"
-                    ? "精密解析ずみ"
-                    : records[id]?.saved
-                      ? "解析ずみ"
-                      : "まだ解析していません",
+                  : records[id]?.saved
+                    ? "解析ずみ"
+                    : "まだ解析していません",
             ],
           ].map(([label, value]) => (
             <View key={label} style={{ flexDirection: "row", gap: 12 }}>

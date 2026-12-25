@@ -3,24 +3,21 @@ import { fakeAnalysis } from "../helpers/fake-analysis";
 const b = (p: Page, name: string) =>
   p.getByRole("button", {
     name,
-    exact: ![
-      "学習プロフィール",
-      "使い方をもう一度見る",
-      "バックアップと復元",
-    ].includes(name),
+    exact: !["使い方をもう一度見る", "バックアップと復元"].includes(name),
   });
 async function choose(page: Page, path: string) {
   const picker = page.waitForEvent("filechooser");
   await b(page, "ファイルを選ぶ").last().click();
   await (await picker).setFiles(path);
 }
-test("初回7場面・任意の名前/目標・戻る・完了後の再起動と設定からの再表示", async ({
+test("初回5場面・任意の名前・戻る・完了後の再起動と設定からの再表示", async ({
   page,
 }) => {
   const fake = await fakeAnalysis(page, { onboarding: true });
   fake.paid = false;
   await page.goto("/");
   await expect(page.getByText("kifumateへ ようこそ")).toBeVisible();
+  await expect(page.getByRole("img", { name: "5枚中 1枚目" })).toBeVisible();
   await b(page, "はじめる").click();
   await page
     .getByRole("textbox", { name: "対局で使っている名前" })
@@ -35,25 +32,18 @@ test("初回7場面・任意の名前/目標・戻る・完了後の再起動と
   await b(page, "次へ").click();
   await expect(page.getByText("分岐を試す")).toBeVisible();
   await b(page, "次へ").click();
-  await expect(page.getByText("コーチに質問")).toBeVisible();
-  await b(page, "次へ").click();
-  await b(page, "矢倉").click();
-  await page
-    .getByRole("textbox", { name: "目標", exact: true })
-    .fill("初段になりたい");
-  await b(page, "次へ").click();
   await expect(page.getByText("さあ、はじめよう")).toBeVisible();
+  await expect(page.getByRole("img", { name: "5枚中 5枚目" })).toBeVisible();
   await b(page, "あとで").click();
   await expect(page.getByText("まだ棋譜がありません")).toBeVisible();
   await page.reload();
   await expect(page.getByText("まだ棋譜がありません")).toBeVisible();
   await page.getByRole("tab", { name: "設定" }).click();
   await expect(page.getByText("つばめ", { exact: true })).toBeVisible();
-  await b(page, "学習プロフィール").click();
-  await expect(
-    page.getByRole("textbox", { name: "目標", exact: true }),
-  ).toHaveValue("初段になりたい");
-  await b(page, "戻る").click();
+  await expect(b(page, "学習プロフィール")).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText(
+    /コーチ|解説|プロフィール/,
+  );
   await b(page, "使い方をもう一度見る").click();
   await expect(page.getByText("kifumateへ ようこそ")).toBeVisible();
   await expect(b(page, "バックアップから復元する")).toHaveCount(0);
@@ -76,12 +66,7 @@ test("見本の対局→ファイル保存→空の別端末へ復元、統合�
   await page.getByRole("tab", { name: "戦績" }).click();
   await expect(page.getByText("まだ集計できる対局がありません")).toBeVisible();
   await page.getByRole("tab", { name: "設定" }).click();
-  await b(page, "学習プロフィール").click();
-  await b(page, "矢倉").click();
-  await page
-    .getByRole("textbox", { name: "目標", exact: true })
-    .fill("復元した目標を守る");
-  await b(page, "戻る").click();
+  await expect(b(page, "学習プロフィール")).toHaveCount(0);
   await b(page, "バックアップと復元").click();
   await b(page, "書き出す").click();
   const download = page.waitForEvent("download");
@@ -128,15 +113,14 @@ test("見本の対局→ファイル保存→空の別端末へ復元、統合�
       }),
     ).toBe(false);
     await target.getByRole("tab", { name: "設定" }).click();
-    await b(target, "学習プロフィール").click();
-    await expect(
-      target.getByRole("textbox", { name: "目標", exact: true }),
-    ).toHaveValue("復元した目標を守る");
-    await expect(b(target, "矢倉")).toHaveAttribute("aria-selected", "true");
-    await b(target, "戻る").click();
+    await expect(b(target, "学習プロフィール")).toHaveCount(0);
     await target.getByRole("tab", { name: "棋譜" }).click();
     await expect(target).toHaveURL(/\/$/);
     await expect(target.getByText("サンプル", { exact: true })).toBeVisible();
+    await target.getByText("サンプル", { exact: true }).click();
+    await expect(target.getByRole("img", { name: /先手の勝率/ })).toBeVisible();
+    await b(target, "戻る").click();
+    await expect(target).toHaveURL(/\/$/);
     await target.reload();
     await expect(target.getByText("サンプル", { exact: true })).toBeVisible();
     await target.getByRole("tab", { name: "設定" }).click();

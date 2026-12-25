@@ -1,4 +1,4 @@
-// 将来の解析・分類・解説は games.id を参照するテーブルをマイグレーションで追加する。
+// 将来の解析・分類は games.id を参照するテーブルをマイグレーションで追加する。
 // 棋譜の削除でいっしょに消えるよう、必ず `REFERENCES games(id) ON DELETE CASCADE` を付ける
 // （外部キーは migrate() が接続ごとに有効にしている）。
 export const migrations = [
@@ -64,6 +64,10 @@ CREATE TABLE coach_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
   String.raw`
 ALTER TABLE games ADD COLUMN is_sample INTEGER NOT NULL DEFAULT 0 CHECK(is_sample IN (0,1));
 CREATE TABLE settings (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
+`,
+  String.raw`
+DROP TABLE IF EXISTS coaches;
+DROP TABLE IF EXISTS coach_meta;
 `,
 ];
 

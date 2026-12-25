@@ -8,14 +8,7 @@ import {
   storedKifLimit,
 } from "../core/kif";
 import { migrations } from "./schema";
-import {
-  defaultProfile,
-  details,
-  focuses,
-  practices,
-  type Profile,
-  type CoachRecord,
-} from "../coach/types";
+import { sanitizeAnalysis } from "../analysis/storage";
 import { partialSaved, type Analysis, type Saved } from "../analysis/types";
 
 export const backupVersion = 1;
@@ -43,7 +36,6 @@ type Row = Record<(typeof columns)[number], SQLiteBindValue>;
 type Item = {
   game: Row;
   analysis: Analysis | null;
-  coach: CoachRecord | null;
   classification: {
     rules_version: number;
     automatic: string | null;
@@ -56,7 +48,6 @@ export interface BackupPreview {
   games: number;
   duplicates: number;
   aliases: string[];
-  profile: Profile;
   settings: Record<string, string>;
 }
 const invalid = () =>
@@ -72,19 +63,6 @@ const str = (v: unknown): v is string => typeof v === "string";
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every(str);
 const nullable = (v: unknown) => v === null || str(v);
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
-export function validateProfile(p: unknown): asserts p is Profile {
-  check(
-    object(p) &&
-      strings(p.practice) &&
-      p.practice.length <= 10 &&
-      p.practice.every((n) => (practices as readonly string[]).includes(n)) &&
-      str(p.goal) &&
-      p.goal.length <= 200 &&
-      object(p.style) &&
-      focuses.includes(p.style.focus) &&
-      details.includes(p.style.detail),
-  );
-}
 function validatePreferences(v: any) {
   check(
     object(v) &&
@@ -93,7 +71,6 @@ function validatePreferences(v: any) {
       v.aliases.every((n) => normalizeName(n).length > 0) &&
       object(v.settings),
   );
-  validateProfile(v.profile);
   check(
     Object.entries(v.settings).every(
       ([k, value]) => k === "onboardingCompleted" && value === "true",
@@ -211,49 +188,6 @@ function validateItem(v: unknown): asserts v is Item {
     );
     if (v.analysis.saved !== null) results(v.analysis.saved, g.identity);
   }
-  if (v.coach !== null) {
-    const c = v.coach;
-    check(
-      object(c) &&
-        c.gameId === g.id &&
-        c.attempt === null &&
-        (c.failedQuestion === undefined || str(c.failedQuestion)) &&
-        Array.isArray(c.answers) &&
-        nullable(c.error),
-    );
-    for (const a of c.answers) {
-      check(
-        object(a) &&
-          str(a.requestId) &&
-          (a.question === undefined || str(a.question)) &&
-          object(a.style) &&
-          focuses.includes(a.style.focus) &&
-          details.includes(a.style.detail) &&
-          Array.isArray(a.sections),
-      );
-      for (const s of a.sections) {
-        check(
-          object(s) &&
-            ["facts", "advice"].includes(s.kind) &&
-            str(s.title) &&
-            str(s.text) &&
-            Array.isArray(s.references),
-        );
-        for (const r of s.references) {
-          check(
-            object(r) &&
-              str(r.id) &&
-              Number.isInteger(r.ply) &&
-              r.ply >= 0 &&
-              r.ply <= g.plies &&
-              strings(r.pv) &&
-              typeof r.provenMate === "boolean",
-          );
-          score(r.score);
-        }
-      }
-    }
-  }
   if (v.classification !== null) {
     const c = v.classification;
     check(
@@ -293,15 +227,15 @@ function validateItem(v: unknown): asserts v is Item {
     }
   }
 }
-// 送信中の依頼を別端末で再送しない。受信済みの途中結果は、署名なしの閲覧用結果として残す。
-function portableAnalysis(a: Analysis): Analysis {
+// 送信中の依頼を別端末で再送しない。受信済みの途中結果は、未完了の依頼を含めない閲覧用結果として残す。
+function portableAnalysis(input: Analysis): Analysis {
+  const a = sanitizeAnalysis(input);
   const partial: Saved | null = a.attempt?.results.length
     ? {
         initial: a.attempt.initial,
         moves: a.attempt.moves,
         mode: a.attempt.mode,
         results: a.attempt.results,
-        coachProof: null,
         jobId: "",
         partial: true,
       }
@@ -351,9 +285,6 @@ async function* backupLines(db: SQLiteDatabase, progress: (n: number) => void) {
       "SELECT name FROM aliases ORDER BY created_at,rowid",
     )
   ).map((a) => a.name);
-  const profile = await db.getFirstAsync<{ value: string }>(
-    "SELECT value FROM coach_meta WHERE key='profile'",
-  );
   const settings = Object.fromEntries(
     (
       await db.getAllAsync<{ key: string; value: string }>(
@@ -364,7 +295,6 @@ async function* backupLines(db: SQLiteDatabase, progress: (n: number) => void) {
   const preferences = {
     type: "preferences",
     aliases,
-    profile: profile ? JSON.parse(profile.value) : defaultProfile,
     settings,
   };
   validatePreferences(preferences);
@@ -383,30 +313,14 @@ async function* backupLines(db: SQLiteDatabase, progress: (n: number) => void) {
       "SELECT document FROM analyses WHERE game_id=?",
       after,
     );
-    const c = await db.getFirstAsync<{ document: string }>(
-      "SELECT document FROM coaches WHERE game_id=?",
-      after,
-    );
     const classification = await db.getFirstAsync<Item["classification"]>(
       "SELECT rules_version,automatic,manual,error FROM classifications WHERE game_id=?",
       after,
     );
-    const coach: CoachRecord | null = c ? JSON.parse(c.document) : null;
     const item = {
       type: "game",
       game: Object.fromEntries(columns.map((c) => [c, game[c]])),
       analysis: a ? portableAnalysis(JSON.parse(a.document)) : null,
-      coach: coach
-        ? {
-            gameId: coach.gameId,
-            answers: coach.answers,
-            attempt: null,
-            error: coach.error,
-            ...(coach.failedQuestion === undefined
-              ? {}
-              : { failedQuestion: coach.failedQuestion }),
-          }
-        : null,
       classification,
     };
     validateItem(item);
@@ -485,10 +399,15 @@ export async function prepareBackup(
         )
       )
         duplicates++;
+      const item: Item = {
+        game: v.game,
+        analysis: v.analysis ? sanitizeAnalysis(v.analysis) : null,
+        classification: v.classification,
+      };
       await db.runAsync(
         "INSERT INTO backup_stage VALUES (?,?)",
         v.game.identity,
-        JSON.stringify(v),
+        JSON.stringify(item),
       );
       progress(games);
       await tick();
@@ -503,7 +422,6 @@ export async function prepareBackup(
           preferences.aliases.map((n: string) => [normalizeName(n), n]),
         ).values(),
       ] as string[],
-      profile: preferences.profile,
       settings: preferences.settings,
     };
   } catch (e) {
@@ -527,7 +445,6 @@ export async function restoreBackup(
       await db.runAsync("DELETE FROM games");
       await db.runAsync("DELETE FROM aliases");
       await db.runAsync("DELETE FROM settings WHERE key<>?", firstReviewKey);
-      await db.runAsync("DELETE FROM coach_meta WHERE key='profile'");
     }
     let after = "";
     while (true) {
@@ -556,16 +473,12 @@ export async function restoreBackup(
         `INSERT INTO games (${columns.join(",")}) VALUES (${columns.map(() => "?").join(",")})`,
         ...columns.map((c) => g[c]),
       );
-      for (const [table, doc] of [
-        ["analyses", item.analysis],
-        ["coaches", item.coach],
-      ] as const)
-        if (doc)
-          await db.runAsync(
-            `INSERT INTO ${table} VALUES (?,?)`,
-            g.id,
-            JSON.stringify({ ...doc, gameId: g.id }),
-          );
+      if (item.analysis)
+        await db.runAsync(
+          "INSERT INTO analyses VALUES (?,?)",
+          g.id,
+          JSON.stringify({ ...item.analysis, gameId: g.id }),
+        );
       const c = item.classification;
       if (c)
         await db.runAsync(
@@ -596,11 +509,7 @@ export async function restoreBackup(
           await db.getAllAsync<{ name: string }>("SELECT name FROM aliases")
         ).map((a) => a.name),
       );
-    // 統合では既存の設定・プロフィールを保つ。重複棋譜の修正・解析・履歴も上書きしない。
-    await db.runAsync(
-      `INSERT INTO coach_meta VALUES ('profile',?) ON CONFLICT(key) DO ${mode === "replace" ? "UPDATE SET value=excluded.value" : "NOTHING"}`,
-      JSON.stringify(preview.profile),
-    );
+    // 統合では既存の設定を保つ。重複棋譜の修正・解析も上書きしない。
     await db.runAsync(
       "INSERT INTO settings VALUES ('onboardingCompleted','true') ON CONFLICT(key) DO UPDATE SET value='true'",
     );

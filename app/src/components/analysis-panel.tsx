@@ -1,16 +1,21 @@
 import { router } from "expo-router";
-import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { Color } from "tsshogi";
 import { useAnalysis } from "../analysis/provider";
 import { cp, percent, scoreText, type CandidateRow } from "../analysis/display";
 import {
+  dailyQuotaText,
+  formatJst,
+  quotaCompactNote,
+  quotaExhausted,
+  ticketQuotaText,
+} from "../analysis/quota";
+import {
   deepProgress,
   needsRetryConfirmation,
   partialSaved,
   type Analysis,
-  type Mode,
   type Score,
 } from "../analysis/types";
 import { Icon } from "./icons";
@@ -21,13 +26,6 @@ import { colors, font, line, radius, shadow } from "./theme";
 import { Button } from "./ui";
 import type { RealtimeResult, RealtimeState } from "../analysis/realtime-types";
 import { realtimeInfo } from "./realtime-controls";
-export const redoPrecise = (start: (mode: Mode) => void) =>
-  ask({
-    title: "精密解析でやり直しますか",
-    text: "精密解析を1局分使います。新しい解析に成功すると、いまの結果に置きかわります。",
-    ok: "精密解析する",
-    onOk: () => start("precise"),
-  });
 export function ChancePie({
   score,
   self,
@@ -90,11 +88,12 @@ export function AnalysisPanel({
   received = true,
   realtime,
   realtimeResult,
-  realtimeRow,
+  realtimeRows = [],
+  realtimeSelected = 0,
+  onSelectRealtime,
   resumeRealtime,
   retryRealtime,
   toggleRealtime,
-  onCoach,
 }: {
   analysis?: Analysis;
   branch: boolean;
@@ -105,19 +104,19 @@ export function AnalysisPanel({
   onTry: (row: CandidateRow) => void;
   self: Color;
   u: number;
-  start: (mode: Mode) => void;
+  start: () => void;
   ending?: string;
   received?: boolean;
   realtime?: RealtimeState;
   realtimeResult?: RealtimeResult | null;
-  realtimeRow?: CandidateRow;
+  realtimeRows?: CandidateRow[];
+  realtimeSelected?: number;
+  onSelectRealtime?: (i: number) => void;
   resumeRealtime?: () => void;
   retryRealtime?: () => void;
   toggleRealtime?: () => void;
-  onCoach?: () => void;
 }) {
   const { quota, offline, controller } = useAnalysis();
-  const [mode, setMode] = useState<Mode>("precise");
   const t = analysis?.attempt,
     job = t?.job,
     saved = analysis?.saved;
@@ -147,54 +146,78 @@ export function AnalysisPanel({
           single: true,
         })
     : undefined;
-  const kind = quota?.paid ? mode : "std";
   const row = branch ? branchRow : rows[selected] || rows[0];
+  const rtRow = realtimeRows[realtimeSelected];
   const tab = (
     label: string,
     onPress?: () => void,
     on = true,
-    locked = false,
-  ) => (
-    <Pressable
-      key={label}
-      accessibilityRole={onPress ? "button" : undefined}
-      onPress={onPress}
-      style={[
-        s.tab,
-        {
-          height: (on ? 27 : 24) + u * 0.25,
-          backgroundColor: locked
-            ? "transparent"
-            : on
-              ? colors.white
-              : colors.sand,
-          borderBottomColor: on ? colors.white : colors.ink,
-          ...(locked
-            ? {
-                borderStyle: "dashed" as const,
-                borderWidth: line.thin,
-                borderColor: colors.dash,
-              }
-            : {}),
-        },
-      ]}
-    >
-      {locked && <Icon name="lock" size={10} />}
-      <Text
-        style={font(locked ? 700 : 900, 11, 1, on ? colors.ink : colors.ink2)}
+    kind?: "locked" | "realtime",
+  ) => {
+    const locked = kind === "locked";
+    const live = kind === "realtime";
+    return (
+      <Pressable
+        key={label}
+        accessibilityRole={live ? "tab" : onPress ? "button" : undefined}
+        accessibilityLabel={live ? `リアルタイム ${label}` : undefined}
+        aria-selected={live ? on : undefined}
+        hitSlop={live ? { top: 6, left: 2, right: 2 } : undefined}
+        onPress={onPress}
+        style={[
+          s.tab,
+          {
+            height: (on ? 27 : 24) + u * 0.25,
+            backgroundColor: locked
+              ? "transparent"
+              : on
+                ? colors.white
+                : colors.sand,
+            borderBottomColor: on ? colors.white : colors.ink,
+            ...(locked
+              ? {
+                  borderStyle: "dashed" as const,
+                  borderWidth: line.thin,
+                  borderColor: colors.dash,
+                }
+              : {}),
+          },
+        ]}
       >
-        {label}
-      </Text>
-    </Pressable>
+        {locked && <Icon name="lock" size={10} />}
+        <Text
+          style={font(locked ? 700 : 900, 11, 1, on ? colors.ink : colors.ink2)}
+        >
+          {label}
+        </Text>
+      </Pressable>
+    );
+  };
+  const liveTabs = realtimeRows.map((r, i) =>
+    tab(
+      r.label,
+      () => onSelectRealtime?.(i),
+      i === realtimeSelected,
+      "realtime",
+    ),
   );
-  const preciseInfo = () =>
-    ask({
-      title: "精密解析は、有料プランで使えます",
-      text: "候補を3手まで出し、より深く読みます。週20局まで使えます。招待コードで使えるようになります。",
-      ok: "有料プランを見る",
-      no: "閉じる",
-      onOk: () => router.push("/plan"),
-    });
+  const tryButton = (candidate: CandidateRow, prefix = "") =>
+    candidate.move && (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          prefix + (candidate.game ? "本譜を1手進める" : "この手を盤で試す")
+        }
+        onPress={() => onTry(candidate)}
+        hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
+        style={s.try}
+      >
+        <Icon name="play" size={10} />
+        <Text style={font(900, 10.5)}>
+          {branch || candidate.game ? "次の手" : "試す"}
+        </Text>
+      </Pressable>
+    );
   async function cancel() {
     const previous = analysis?.saved?.jobId;
     try {
@@ -266,7 +289,7 @@ export function AnalysisPanel({
     title = "前回の依頼の結果が分かりません";
     sub = "もう一度解析するには確認が必要です";
     action = (
-      <Button size="sm" onPress={() => start(t!.mode)}>
+      <Button size="sm" onPress={() => start()}>
         依頼を確認
       </Button>
     );
@@ -303,7 +326,7 @@ export function AnalysisPanel({
     title = "この局面は未解析です";
     sub = "途中までの結果だけを復元しています";
     action = (
-      <Button size="sm" onPress={() => start(saved!.mode)}>
+      <Button size="sm" onPress={() => start()}>
         解析し直す
       </Button>
     );
@@ -313,55 +336,35 @@ export function AnalysisPanel({
   } else if (saved) {
     title = ending || "読み筋はここまで";
     sub = ending ? "終局" : "この局面の候補手はありません";
-  } else if (
-    analysis?.error &&
-    !(
-      quota &&
-      (quota.totalRemaining === 0 ||
-        (quota.paid && kind === "precise" && quota.preciseRemaining === 0))
-    )
-  ) {
+  } else if (analysis?.error && !(quota && quotaExhausted(quota))) {
     title = "解析を終えられませんでした";
     sub = analysis.error.replace(/^解析を終えられませんでした。?/, "");
     action = (
-      <Button kind="pri" size="sm" onPress={() => start(kind)}>
+      <Button kind="pri" size="sm" onPress={() => start()}>
         もう一度
       </Button>
     );
-  } else if (quota && quota.totalRemaining === 0) {
-    title = "今週の解析は残り0局";
-    sub = `月曜の午前0時に、また${quota.paid ? 100 : 10}局使えます`;
-    if (!quota.paid)
+  } else if (quota && quotaExhausted(quota)) {
+    title = dailyQuotaText(quota);
+    if (quota.paid) {
+      sub = `次のリセット：${formatJst(quota.dailyResetsAt)}（日本時間）`;
+    } else {
+      sub = `${ticketQuotaText(quota)}\n次のリセット：日次 ${formatJst(quota.dailyResetsAt)}・チケット ${formatJst(quota.ticketResetsAt)}（日本時間）`;
       action = (
-        <Button size="sm" kind="pri" onPress={preciseInfo}>
-          プランを見る
+        <Button size="sm" kind="pri" onPress={() => router.push("/plan")}>
+          有料プランを見る
         </Button>
       );
-  } else if (
-    quota?.paid &&
-    kind === "precise" &&
-    quota.preciseRemaining === 0
-  ) {
-    title = "今週の精密解析は残り0局";
-    sub = "ふつうの解析（候補1手）は使えます";
-    action = (
-      <Button kind="pri" size="sm" onPress={() => start("std")}>
-        ふつうで解析
-      </Button>
-    );
+    }
   } else {
     title = "この対局を解析する";
     sub = offline
       ? "通信できません。つながると解析できます"
       : !quota
         ? "解析の残り回数を確認します"
-        : !quota.paid
-          ? `今週の解析　あと${quota.totalRemaining}局`
-          : kind === "precise"
-            ? `候補3手　今週あと${Math.min(quota.totalRemaining, quota.preciseRemaining)}局`
-            : `候補1手　今週あと${quota.totalRemaining}局`;
+        : quotaCompactNote(quota);
     action = (
-      <Button kind="pri" size="sm" onPress={() => start(kind)}>
+      <Button kind="pri" size="sm" onPress={() => start()}>
         解析する
       </Button>
     );
@@ -371,65 +374,16 @@ export function AnalysisPanel({
       <View style={[s.tabs, { minHeight: 29 + u * 0.25 }]}>
         {branch ? (
           <>
-            {tab(row?.move ? row.label : "分岐")}
+            {liveTabs.length ? liveTabs : tab(row?.move ? row.label : "分岐")}
             {realtime?.paid === false &&
-              tab("リアルタイム解析", realtimeInfo, false, true)}
+              tab("リアルタイム解析", realtimeInfo, false, "locked")}
           </>
         ) : t ? (
-          <>
-            {tab(t.mode === "precise" ? "精密解析" : "解析")}
-            {waiting && !quota?.paid && tab("精密", preciseInfo, false, true)}
-          </>
+          tab("解析")
         ) : saved ? (
           rows.map((r, i) => tab(r.label, () => onSelect(i), i === selected))
-        ) : quota?.paid ? (
-          <>
-            {tab("精密解析", () => setMode("precise"), kind === "precise")}
-            {tab("ふつう", () => setMode("std"), kind === "std")}
-          </>
         ) : (
-          <>
-            {tab("解析")}
-            {tab("精密", preciseInfo, false, true)}
-          </>
-        )}
-        {!branch &&
-          !t &&
-          saved?.mode === "std" &&
-          tab(
-            "2位・3位",
-            () => (quota?.paid ? redoPrecise(start) : preciseInfo()),
-            false,
-            true,
-          )}
-        {onCoach && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="AIに聞く"
-            onPress={onCoach}
-            style={({ pressed }) => [
-              {
-                marginLeft: "auto",
-                height: 25,
-                marginBottom: 4,
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 4,
-                paddingLeft: 7,
-                paddingRight: 10,
-                borderWidth: line.ol,
-                borderColor: colors.ink,
-                borderRadius: radius.pill,
-                backgroundColor: quota?.paid ? colors.mint : colors.white,
-                boxShadow: shadow.small,
-              },
-              pressed && { transform: [{ translateY: 2 }], boxShadow: "none" },
-            ]}
-          >
-            <Icon name="spark" size={14} />
-            <Text style={font(900, 11)}>AIに聞く</Text>
-            {!quota?.paid && <Icon name="lock" size={12} />}
-          </Pressable>
+          tab("解析")
         )}
       </View>
       <View
@@ -497,22 +451,7 @@ export function AnalysisPanel({
               >
                 {(row.reading || row.pv).slice(1).join(" ") || "　"}
               </Text>
-              {row.move && (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    row.game ? "本譜を1手進める" : "この手を盤で試す"
-                  }
-                  onPress={() => onTry(row)}
-                  hitSlop={{ top: 5, bottom: 5, left: 4, right: 4 }}
-                  style={s.try}
-                >
-                  <Icon name="play" size={10} />
-                  <Text style={font(900, 10.5)}>
-                    {branch || row.game ? "次の手" : "試す"}
-                  </Text>
-                </Pressable>
-              )}
+              {tryButton(row)}
             </View>
           ) : running ? null : (
             <Pressable
@@ -522,7 +461,7 @@ export function AnalysisPanel({
               onPress={branch ? showReset : undefined}
             >
               <Text
-                numberOfLines={running && offline ? 2 : 1}
+                numberOfLines={branch ? 4 : undefined}
                 style={font(500, 11.5 + u * 0.06, 1.45, colors.ink2)}
               >
                 {sub}
@@ -565,53 +504,69 @@ export function AnalysisPanel({
         )}
       </View>
       {!branch && realtime?.hold && (!monthlyLimit || realtimeResult) && (
-        <View
-          style={[
-            s.card,
-            { marginTop: 8, minHeight: 54 + u * 1.4, paddingVertical: 6 },
-          ]}
-        >
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={font(900, 12.5, 1.4)}>
-              {realtimeResult
-                ? `深く読んだ結果${depthLabel}`
-                : "リアルタイム解析"}
-            </Text>
-            {realtimeResult && (
-              <Text numberOfLines={1} style={font(900, 15.5, 1.4)}>
-                {realtimeRow?.text || "読み筋はここまで"}　
-                {scoreText(realtimeResult.score, self)}
-              </Text>
-            )}
-            <Text numberOfLines={1} style={font(700, 11.5, 1.45, colors.ink2)}>
-              {paused
-                ? "休止中"
-                : realtime.status === "offline"
-                  ? "通信できません"
-                  : realtime.status === "failed" || realtime.status === "off"
-                    ? failedTitle
-                    : realtimeBusy
-                      ? realtime.status === "preparing"
-                        ? "準備中"
-                        : "解析中"
-                      : [
-                          searchingLabel,
-                          realtimeRow?.reading?.slice(1).join(" "),
-                        ]
-                          .filter(Boolean)
-                          .join("　")}
-            </Text>
+        <>
+          <View style={[s.tabs, { marginTop: 8, minHeight: 29 + u * 0.25 }]}>
+            {liveTabs.length ? liveTabs : tab("深読み")}
           </View>
-          {paused ? (
-            <Button size="sm" onPress={() => resumeRealtime?.()}>
-              再開
-            </Button>
-          ) : realtimeBusy ? (
-            <WaitingDots />
-          ) : ["offline", "failed", "off"].includes(realtime.status) ? (
-            retry()
-          ) : null}
-        </View>
+          <View
+            style={[s.card, { minHeight: 68 + u * 1.4, paddingVertical: 6 }]}
+          >
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={font(900, 12.5, 1.4)}>
+                {realtimeResult
+                  ? `深く読んだ結果${depthLabel}`
+                  : "リアルタイム解析"}
+              </Text>
+              {realtimeResult && (
+                <View
+                  style={{ flexDirection: "row", alignItems: "center", gap: 5 }}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={[font(900, 15.5, 1.4), { flexShrink: 1 }]}
+                  >
+                    {rtRow?.text || "読み筋はここまで"}　
+                    {scoreText(
+                      rtRow ? rtRow.score : realtimeResult.score,
+                      self,
+                    )}
+                  </Text>
+                  {rtRow && tryButton(rtRow, "リアルタイムの")}
+                </View>
+              )}
+              <Text
+                numberOfLines={1}
+                style={font(700, 11.5, 1.45, colors.ink2)}
+              >
+                {paused
+                  ? rtRow?.reading?.slice(1).join(" ") || "　"
+                  : realtime.status === "offline"
+                    ? "通信できません"
+                    : realtime.status === "failed" || realtime.status === "off"
+                      ? failedTitle
+                      : realtimeBusy
+                        ? realtime.status === "preparing"
+                          ? "準備中"
+                          : "解析中"
+                        : [searchingLabel, rtRow?.reading?.slice(1).join(" ")]
+                            .filter(Boolean)
+                            .join("　") || "　"}
+              </Text>
+            </View>
+            {paused ? (
+              <View style={{ alignItems: "center", gap: 4 }}>
+                <Text style={font(700, 11, 1.3, colors.ink2)}>休止中</Text>
+                <Button size="sm" onPress={() => resumeRealtime?.()}>
+                  再開
+                </Button>
+              </View>
+            ) : realtimeBusy ? (
+              <WaitingDots />
+            ) : ["offline", "failed", "off"].includes(realtime.status) ? (
+              retry()
+            ) : null}
+          </View>
+        </>
       )}
       {monthlyLimit && (row || !branch) && (
         <View

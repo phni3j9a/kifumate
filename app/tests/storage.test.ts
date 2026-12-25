@@ -108,3 +108,162 @@ test("2版目の移行で、手で直した結果を勝った側として引き�
   );
   sql.close();
 });
+
+test("v6からv7へ実データを保ったまま移行し、コーチ専用テーブルだけを削除する", async () => {
+  const sql = new DatabaseSync(":memory:");
+  try {
+    for (const migration of migrations.slice(0, 6)) sql.exec(migration);
+    sql.exec("PRAGMA user_version = 6");
+    const insertGame = sql.prepare(
+      `INSERT INTO games (id, identity, kif, black, white, played_at, plies, self_side, result, side_manual, result_manual, favorite, created_at, updated_at, winner, is_sample)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    insertGame.run(
+      "game-1",
+      '["startpos",["7g7f"]]',
+      "先手：つばめ\n後手：こまどり",
+      "つばめ",
+      "こまどり",
+      "2026/11/16",
+      1,
+      "black",
+      "win",
+      1,
+      0,
+      1,
+      "2026-11-16T00:00:00.000Z",
+      "2026-11-16T00:00:00.000Z",
+      "black",
+      0,
+    );
+    const analysis = JSON.stringify({
+      gameId: "game-1",
+      saved: {
+        initial: "startpos",
+        moves: ["7g7f"],
+        mode: "precise",
+        results: [
+          {
+            ply: 0,
+            score: { kind: "cp", value: 25 },
+            candidates: [],
+            mate: null,
+          },
+        ],
+        jobId: "job-1",
+        coachProof: { signature: "旧署名" },
+      },
+      attempt: null,
+      error: null,
+    });
+    sql.prepare("INSERT INTO analyses VALUES (?,?)").run("game-1", analysis);
+    sql
+      .prepare("INSERT INTO analysis_meta VALUES ('quota',?)")
+      .run(JSON.stringify({ paid: true }));
+    sql.prepare("INSERT INTO classifications VALUES (?,?,?,?,?)").run(
+      "game-1",
+      3,
+      JSON.stringify({
+        sides: {
+          black: { family: "居飛車", strategies: [], castles: [] },
+          white: { family: "振り飛車", strategies: [], castles: [] },
+        },
+      }),
+      JSON.stringify({
+        black: { family: "居飛車", strategies: [], castles: [] },
+      }),
+      null,
+    );
+    sql
+      .prepare("INSERT INTO aliases VALUES (?,?,?,?)")
+      .run("alias-1", "つばめ", "つばめ", "2026-11-16");
+    sql
+      .prepare("INSERT INTO settings VALUES ('onboardingCompleted','true')")
+      .run();
+    sql.prepare("INSERT INTO coaches VALUES (?,?)").run(
+      "game-1",
+      JSON.stringify({
+        gameId: "game-1",
+        answers: [],
+        attempt: null,
+        error: null,
+      }),
+    );
+    sql
+      .prepare("INSERT INTO coach_meta VALUES (?,?)")
+      .run("profile", JSON.stringify({ practice: ["矢倉"], goal: "初段" }));
+    sql
+      .prepare("INSERT INTO coach_meta VALUES (?,?)")
+      .run("overview", JSON.stringify({ paid: true }));
+
+    const before = {
+      games: sql.prepare("SELECT * FROM games ORDER BY id").all(),
+      analyses: sql.prepare("SELECT * FROM analyses ORDER BY game_id").all(),
+      analysis_meta: sql
+        .prepare("SELECT * FROM analysis_meta ORDER BY key")
+        .all(),
+      classifications: sql
+        .prepare("SELECT * FROM classifications ORDER BY game_id")
+        .all(),
+      aliases: sql.prepare("SELECT * FROM aliases ORDER BY id").all(),
+      settings: sql.prepare("SELECT * FROM settings ORDER BY key").all(),
+    };
+    const adapter = {
+      async execAsync(source: string) {
+        sql.exec(source);
+      },
+      async getFirstAsync<T>(source: string) {
+        return (sql.prepare(source).get() as T) ?? null;
+      },
+      async withTransactionAsync(task: () => Promise<void>) {
+        sql.exec("BEGIN");
+        try {
+          await task();
+          sql.exec("COMMIT");
+        } catch (e) {
+          sql.exec("ROLLBACK");
+          throw e;
+        }
+      },
+    };
+    await migrate(adapter);
+    assert.equal(sql.prepare("PRAGMA user_version").get()?.user_version, 7);
+    assert.equal(migrations.length, 7);
+    assert.deepEqual(
+      sql
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE name IN ('coaches','coach_meta')",
+        )
+        .all(),
+      [],
+    );
+    assert.deepEqual(
+      sql.prepare("SELECT * FROM games ORDER BY id").all(),
+      before.games,
+    );
+    assert.deepEqual(
+      sql.prepare("SELECT * FROM analyses ORDER BY game_id").all(),
+      before.analyses,
+    );
+    assert.deepEqual(
+      sql.prepare("SELECT * FROM analysis_meta ORDER BY key").all(),
+      before.analysis_meta,
+    );
+    assert.deepEqual(
+      sql.prepare("SELECT * FROM classifications ORDER BY game_id").all(),
+      before.classifications,
+    );
+    assert.deepEqual(
+      sql.prepare("SELECT * FROM aliases ORDER BY id").all(),
+      before.aliases,
+    );
+    assert.deepEqual(
+      sql.prepare("SELECT * FROM settings ORDER BY key").all(),
+      before.settings,
+    );
+    await migrate(adapter);
+    assert.equal(sql.prepare("PRAGMA user_version").get()?.user_version, 7);
+  } finally {
+    sql.close();
+  }
+});

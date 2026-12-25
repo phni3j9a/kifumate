@@ -5,7 +5,6 @@ import {
   EntitlementsProvider,
   useEntitlements,
 } from "../entitlements/provider";
-import { CoachProvider } from "../coach/provider";
 import {
   createContext,
   useContext,
@@ -13,6 +12,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
   type PropsWithChildren,
 } from "react";
@@ -23,6 +23,8 @@ import { ask, toast, whenDialogIdle } from "../components/overlay";
 import { AnalysisClient } from "./client";
 import { AnalysisController } from "./controller";
 import { analysisStorage } from "./storage";
+import { POLL_MS, pollDelay } from "./polling";
+import { usableQuota } from "./quota";
 import { active } from "./types";
 import { tokenStore } from "./token";
 import { RealtimeController } from "./realtime-controller";
@@ -153,11 +155,13 @@ export function AnalysisProvider({ children }: PropsWithChildren) {
     let alive = true,
       lastSync = 0,
       timer: ReturnType<typeof setTimeout>;
+    const inForeground = () =>
+      AppState.currentState !== "background" &&
+      AppState.currentState !== "inactive";
     const tick = async () => {
       if (!alive) return;
       if (
-        AppState.currentState !== "background" &&
-        AppState.currentState !== "inactive" &&
+        inForeground() &&
         (Object.values(controller.snapshot.records).some(active) ||
           Date.now() - lastSync > 30000)
       ) {
@@ -166,7 +170,15 @@ export function AnalysisProvider({ children }: PropsWithChildren) {
       }
       if (alive) {
         clearTimeout(timer);
-        timer = setTimeout(tick, 2000);
+        timer = setTimeout(
+          tick,
+          inForeground()
+            ? pollDelay(
+                controller.snapshot.records,
+                !!controller.snapshot.problem || client.access.snapshot.offline,
+              )
+            : POLL_MS,
+        );
       }
     };
     controller
@@ -187,12 +199,12 @@ export function AnalysisProvider({ children }: PropsWithChildren) {
       clearTimeout(timer);
       sub.remove();
     };
-  }, [controller, revision]);
+  }, [client, controller, revision]);
   return (
     <Context.Provider value={context}>
       <RealtimeContext.Provider value={realtime}>
         <EntitlementsProvider controller={client.access}>
-          <CoachProvider client={client}>{children}</CoachProvider>
+          {children}
         </EntitlementsProvider>
       </RealtimeContext.Provider>
     </Context.Provider>
@@ -215,13 +227,24 @@ export function useAnalysis() {
     () => controller.snapshot,
     () => controller.snapshot,
   );
-  const { entitlement } = useEntitlements();
+  const { entitlement, checked } = useEntitlements();
+  const [now, setNow] = useState(Date.now);
+  const server = state.quota;
+  useEffect(() => {
+    if (!server) return;
+    const deadline = Math.min(server.dailyResetsAt, server.ticketResetsAt);
+    const delay = deadline - Date.now();
+    const timer = setTimeout(
+      () => setNow(Date.now()),
+      delay <= 0 ? 0 : Math.min(delay + 50, 2147483647),
+    );
+    return () => clearTimeout(timer);
+  }, [server]);
   return {
     ...state,
-    // 残数を算出したプランを照会結果と照合する画面には、書き換える前の値も渡す。
-    serverQuota: state.quota,
+    // 残数を算出したプラン・日付の枠と照会結果が違う画面には使わせない。
+    quota: checked ? usableQuota(server, entitlement.paid, now) : null,
     watchReview,
-    quota: state.quota ? { ...state.quota, paid: entitlement.paid } : null,
     controller,
   };
 }

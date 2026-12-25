@@ -9,7 +9,6 @@ import {
   textLines,
 } from "../src/storage/backup";
 import { addSampleGame } from "../src/storage/sample";
-import { defaultProfile } from "../src/coach/types";
 import { tally } from "../src/core/stats";
 import { migrate, migrations } from "../src/storage/schema";
 import type { SQLiteDatabase } from "expo-sqlite";
@@ -47,6 +46,7 @@ async function seed(db: SQLiteDatabase) {
   const doc = JSON.parse(a!.document);
   const shallow = doc.saved.results[0];
   shallow.deep = { ...shallow, score: { kind: "cp", value: 123 } };
+  // v6以前のDBには解析文書へAIコーチ用の署名が残っている。新しくなる前の実データを再現する。
   doc.saved.coachProof = {
     version: 1,
     signature: "検証署名",
@@ -58,38 +58,6 @@ async function seed(db: SQLiteDatabase) {
     id,
   );
   await db.runAsync(
-    "INSERT INTO coaches VALUES (?,?)",
-    id,
-    JSON.stringify({
-      gameId: id,
-      answers: [
-        {
-          requestId: "保存回答",
-          question: "何を練習する？",
-          style: defaultProfile.style,
-          sections: [
-            {
-              kind: "advice",
-              title: "次の練習",
-              text: "終盤を振り返りましょう",
-              references: [
-                {
-                  id: "0:deep:candidate:1",
-                  ply: 0,
-                  score: shallow.deep.score,
-                  pv: ["7g7f"],
-                  provenMate: false,
-                },
-              ],
-            },
-          ],
-        },
-      ],
-      attempt: null,
-      error: null,
-    }),
-  );
-  await db.runAsync(
     "INSERT INTO aliases VALUES (?,?,?,?)",
     randomUUID(),
     "つばめ",
@@ -97,23 +65,11 @@ async function seed(db: SQLiteDatabase) {
     "2026-11-18",
   );
   await db.runAsync(
-    "INSERT INTO coach_meta VALUES ('profile',?)",
-    JSON.stringify({
-      ...defaultProfile,
-      practice: ["矢倉"],
-      goal: "初段になる",
-    }),
-  );
-  await db.runAsync(
     "INSERT INTO settings VALUES ('onboardingCompleted','true') ON CONFLICT(key) DO NOTHING",
   );
   await db.runAsync(
     "INSERT INTO analysis_meta VALUES ('quota',?)",
     JSON.stringify({ paid: true, token: "端末トークンではなく除外の確認値" }),
-  );
-  await db.runAsync(
-    "INSERT INTO coach_meta VALUES ('overview',?)",
-    JSON.stringify({ paid: true, invite: "招待権利", purchase: "購入情報" }),
   );
   return id;
 }
@@ -125,7 +81,7 @@ const dump = (sql: any, table: string) =>
       ...r,
       ...(r.document ? { document: JSON.parse(r.document) } : {}),
     }));
-test("全対象の往復：深読み・署名・手動の先後/結果/分類・回答/質問・名前・プロフィール・設定が空DBで一致", async () => {
+test("全対象の往復：深読み・手動の先後/結果/分類・名前・設定が空DBで一致し、署名とコーチ情報を持ち出さない", async () => {
   const source = await database(),
     target = await database();
   try {
@@ -134,15 +90,24 @@ test("全対象の往復：深読み・署名・手動の先後/結果/分類・
       p = await prepare(target.db, backup);
     assert.equal(p.games, 1);
     assert.equal(p.duplicates, 0);
+    assert.equal("profile" in p, false);
     await restoreBackup(target.db, p, "replace", randomUUID);
-    for (const table of [
-      "games",
-      "analyses",
-      "classifications",
-      "coaches",
-      "settings",
-    ])
+    for (const table of ["games", "classifications", "settings"])
       assert.deepEqual(dump(target.sql, table), dump(source.sql, table), table);
+    const strip = (rows: any[]) =>
+      rows.map((r) => {
+        if (!r.document?.saved) return r;
+        const { coachProof: _proof, ...saved } = r.document.saved;
+        return { ...r, document: { ...r.document, saved } };
+      });
+    assert.deepEqual(
+      strip(dump(target.sql, "analyses")),
+      strip(dump(source.sql, "analyses")),
+    );
+    assert.equal(
+      "coachProof" in dump(target.sql, "analyses")[0]!.document.saved,
+      false,
+    );
     assert.deepEqual(
       dump(target.sql, "aliases").map(({ id, ...r }: any) => ({
         ...r,
@@ -153,15 +118,21 @@ test("全対象の往復：深読み・署名・手動の先後/結果/分類・
         created_at: "",
       })),
     );
-    assert.deepEqual(
-      dump(target.sql, "coach_meta"),
-      dump(source.sql, "coach_meta").filter((r: any) => r.key === "profile"),
-    );
     assert.equal(dump(target.sql, "analysis_meta").length, 0);
+    const legacyTables = target.sql
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE name IN ('coaches','coach_meta')",
+      )
+      .all();
+    assert.deepEqual(legacyTables, []);
     assert(
       !backup.includes("購入情報") &&
         !backup.includes("招待権利") &&
-        !backup.includes("端末トークン"),
+        !backup.includes("端末トークン") &&
+        !backup.includes("検証署名") &&
+        !backup.includes("coachProof") &&
+        !backup.includes('"profile"') &&
+        !backup.includes('"coach"'),
     );
     await migrate(target.db);
     assert.equal(
@@ -190,18 +161,28 @@ test("不正な深読み局面のバックアップは復元前に拒否する",
   }
 });
 
-test("壊れたJSON・切れた末尾・不正棋譜・子文書・不正プロフィールを拒否して既存を保持", async () => {
+test("壊れたJSON・切れた末尾・不正棋譜・子文書・不正分類を拒否して既存を保持", async () => {
   const s = await database();
   try {
     await seed(s.db);
     const original = dump(s.sql, "games"),
       backup = await text(s.db),
       lines = backup.trimEnd().split("\n");
+    const invalidClassification = lines
+      .map((line, i) => {
+        if (i !== 2) return line;
+        const item = JSON.parse(line);
+        item.classification.manual = JSON.stringify({
+          white: { family: "不正" },
+        });
+        return JSON.stringify(item);
+      })
+      .join("\n");
     const corrupt = [
       "{",
       lines.slice(0, -1).join("\n"),
       backup.replace('"ply":0', '"ply":-1'),
-      backup.replace('"goal":"初段になる"', '"goal":42'),
+      invalidClassification,
       backup.replace("７六歩", "７五歩"),
       backup.replace('"candidates":[', '"candidates":null,"bad":['),
     ];
@@ -239,7 +220,7 @@ test("新しすぎる形式版・DB版と未対応の旧版を区別し、読み
     s.sql.close();
   }
 });
-test("統合は同一指し手の既存修正・解析・履歴・プロフィールを保持、名前だけを追加", async () => {
+test("統合は同一指し手の既存修正・解析・分類を保持、名前だけを追加", async () => {
   const source = await database(),
     target = await database();
   try {
@@ -249,22 +230,21 @@ test("統合は同一指し手の既存修正・解析・履歴・プロフィ�
       "UPDATE games SET favorite=0,result='draw',winner='draw'",
     );
     await target.db.runAsync(
-      "UPDATE coach_meta SET value=? WHERE key='profile'",
-      JSON.stringify({ ...defaultProfile, goal: "端末の目標" }),
+      "UPDATE classifications SET manual=?",
+      JSON.stringify({
+        black: { family: "未分類", strategies: [], castles: [] },
+      }),
     );
     const before = dump(target.sql, "games"),
+      analyses = dump(target.sql, "analyses"),
+      classifications = dump(target.sql, "classifications"),
       p = await prepare(target.db, await text(source.db));
     assert.equal(p.duplicates, 1);
     const result = await restoreBackup(target.db, p, "merge", randomUUID);
     assert.deepEqual(result, { added: 0, skipped: 1 });
     assert.deepEqual(dump(target.sql, "games"), before);
-    assert.equal(
-      JSON.parse(
-        dump(target.sql, "coach_meta").find((r: any) => r.key === "profile")!
-          .value,
-      ).goal,
-      "端末の目標",
-    );
+    assert.deepEqual(dump(target.sql, "analyses"), analyses);
+    assert.deepEqual(dump(target.sql, "classifications"), classifications);
     assert.equal(dump(target.sql, "aliases").length, 1);
   } finally {
     source.sql.close();
@@ -281,7 +261,6 @@ test("ファイル内の同一指し手も取り込みと同じキーで重複�
     duplicate.game.id = randomUUID();
     duplicate.game.black = "日付/名前は重複判定に使わない";
     duplicate.analysis.gameId = duplicate.game.id;
-    duplicate.coach.gameId = duplicate.game.id;
     lines.splice(3, 0, JSON.stringify(duplicate));
     lines[4] = JSON.stringify({ type: "end", games: 2 });
     const p = await prepare(target.db, lines.join("\n"));
@@ -349,7 +328,7 @@ test("未完了の通信依頼と権利は持ち出さず、受信済みの途�
     assert.equal(doc.attempt, null);
     assert.equal(doc.saved.results.length, 3);
     assert.equal(doc.saved.partial, true);
-    assert.equal(doc.saved.coachProof, null);
+    assert.equal("coachProof" in doc.saved, false);
     assert(!b.includes("再送してはいけない"));
   } finally {
     s.sql.close();
@@ -370,7 +349,7 @@ test("見本は同梱した実探索86局面だけで動作し、重複しない
     );
     assert.equal(a.saved.results.length, 86);
     assert(a.saved.results.some((r: any) => r.mate));
-    assert.equal(a.saved.coachProof, null);
+    assert.equal("coachProof" in a.saved, false);
     await s.db.runAsync("DELETE FROM games WHERE id=?", id);
     assert.equal(dump(s.sql, "analyses").length, 0);
     assert.equal(dump(s.sql, "classifications").length, 0);
@@ -378,7 +357,7 @@ test("見本は同梱した実探索86局面だけで動作し、重複しない
     s.sql.close();
   }
 });
-test("v5の移行は既存の棋譜・署名を保ち、利用中なら初回紹介を出さない", async () => {
+test("v5の移行は既存の棋譜・解析を保ち、利用中なら初回紹介を出さない", async () => {
   const s = await database();
   try {
     await seed(s.db);
@@ -390,6 +369,14 @@ test("v5の移行は既存の棋譜・署名を保ち、利用中なら初回紹
     assert.equal(dump(s.sql, "games")[0]!.is_sample, 0);
     assert.equal(dump(s.sql, "settings")[0]!.value, "true");
     assert.deepEqual(dump(s.sql, "analyses"), before);
+    assert.deepEqual(
+      s.sql
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE name IN ('coaches','coach_meta')",
+        )
+        .all(),
+      [],
+    );
   } finally {
     s.sql.close();
   }
@@ -516,12 +503,14 @@ test("長い登録名も往復でき、同時刻の登録名は画面と同じ�
     sql.close();
   }
 });
-test("書き出しも読み込みと同じ条件を検証し、復元不能なプロフィールを成功扱いにしない", async () => {
+test("書き出しも読み込みと同じ条件を検証し、不正な分類を成功扱いにしない", async () => {
   const { db, sql } = await database();
   try {
+    const id = await seed(db);
     await db.runAsync(
-      "INSERT INTO coach_meta VALUES ('profile',?)",
-      JSON.stringify({ ...defaultProfile, goal: "a".repeat(201) }),
+      "UPDATE classifications SET manual=? WHERE game_id=?",
+      JSON.stringify({ black: { family: "不正" } }),
+      id,
     );
     await assert.rejects(text(db), /バックアップ/);
   } finally {
@@ -547,7 +536,6 @@ test("経路に使えないゲームIDと正規化増分を超えた本文は復
       const broken = structuredClone(rows);
       change(broken[2].game);
       broken[2].analysis.gameId = broken[2].game.id;
-      broken[2].coach.gameId = broken[2].game.id;
       await assert.rejects(
         prepare(db, broken.map((r) => JSON.stringify(r)).join("\n")),
         /バックアップ/,
@@ -763,5 +751,137 @@ test("途中結果は同モードの進捗増だけを採用し、異モード�
     }
   } finally {
     sql.close();
+  }
+});
+
+test("旧.kifumateの精密3候補と深読みを復元・再出力し、プロフィール・コーチ・署名は無視する", async () => {
+  const source = await database(),
+    target = await database(),
+    roundtrip = await database();
+  try {
+    await seed(source.db);
+    const lines = (await text(source.db))
+      .trimEnd()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    lines[0].schemaVersion = 6;
+    lines[1].profile = {
+      practice: ["矢倉"],
+      goal: "移行前の目標",
+      style: { focus: "総合", detail: "ふつう" },
+    };
+    lines[2].analysis.saved.coachProof = {
+      version: 1,
+      signature: "旧端末の署名",
+      device: "旧端末",
+    };
+    lines[2].coach = {
+      gameId: lines[2].game.id,
+      answers: [
+        {
+          requestId: "old-answer",
+          question: "旧版の質問",
+          style: { focus: "総合", detail: "ふつう" },
+          sections: [
+            {
+              kind: "advice",
+              title: "旧版の助言",
+              text: "移行後は表示しない",
+              references: [],
+            },
+          ],
+        },
+      ],
+      attempt: null,
+      error: null,
+    };
+    const oldBackup =
+      lines.map((line) => JSON.stringify(line)).join("\n") + "\n";
+    const p = await prepare(target.db, oldBackup);
+    assert.equal(p.games, 1);
+    assert.equal("profile" in p, false);
+    assert.deepEqual(await restoreBackup(target.db, p, "replace", randomUUID), {
+      added: 1,
+      skipped: 0,
+    });
+    const restored = dump(target.sql, "analyses")[0]!.document;
+    assert.equal(restored.saved.mode, "precise");
+    assert.equal(restored.saved.results.length, 86);
+    assert.equal(restored.saved.results[0].candidates.length, 3);
+    assert.equal(restored.saved.results[0].deep.score.value, 123);
+    assert.deepEqual(restored.saved.results, lines[2].analysis.saved.results);
+    assert.equal("coachProof" in restored.saved, false);
+    assert.equal(restored.attempt, null);
+    assert.equal(dump(target.sql, "games").length, 1);
+    assert.equal(dump(target.sql, "classifications").length, 1);
+    assert.equal(dump(target.sql, "settings")[0]!.value, "true");
+    assert.equal(dump(target.sql, "aliases")[0]!.name, "つばめ");
+    assert.deepEqual(
+      target.sql
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE name IN ('coaches','coach_meta')",
+        )
+        .all(),
+      [],
+    );
+
+    const again = await text(target.db);
+    assert(!again.includes('"profile"'));
+    assert(!again.includes('"coach"'));
+    assert(!again.includes("coachProof"));
+    assert(!again.includes("旧端末の署名"));
+    assert(!again.includes("旧版の助言"));
+    const againLines = again
+      .trimEnd()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    assert.equal(againLines[0].schemaVersion, migrations.length);
+    assert.deepEqual(Object.keys(againLines[1]).sort(), [
+      "aliases",
+      "settings",
+      "type",
+    ]);
+    assert.deepEqual(Object.keys(againLines[2]).sort(), [
+      "analysis",
+      "classification",
+      "game",
+      "type",
+    ]);
+    const p2 = await prepare(roundtrip.db, again);
+    await restoreBackup(roundtrip.db, p2, "replace", randomUUID);
+    for (const table of ["games", "analyses", "classifications", "settings"])
+      assert.deepEqual(
+        dump(roundtrip.sql, table),
+        dump(target.sql, table),
+        `再出力 ${table}`,
+      );
+  } finally {
+    source.sql.close();
+    target.sql.close();
+    roundtrip.sql.close();
+  }
+});
+
+test("旧.kifumateでも棋譜・解析・分類の検証は維持する", async () => {
+  const source = await database(),
+    target = await database();
+  try {
+    await seed(source.db);
+    const lines = (await text(source.db))
+      .trimEnd()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    lines[0].schemaVersion = 6;
+    lines[1].profile = null;
+    lines[2].coach = { ignored: true };
+    lines[2].classification.manual = JSON.stringify({
+      black: { family: "不正" },
+    });
+    const bad = lines.map((line) => JSON.stringify(line)).join("\n") + "\n";
+    await assert.rejects(prepare(target.db, bad), /壊れている/);
+    assert.equal(dump(target.sql, "games").length, 0);
+  } finally {
+    source.sql.close();
+    target.sql.close();
   }
 });

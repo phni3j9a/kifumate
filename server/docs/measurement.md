@@ -1,5 +1,7 @@
 # staging実測と費用見積もり
 
+> 注記：本ファイルは過去の実測記録です。AIコーチ機能はIssue #88で削除されましたが、当時の記録は履歴としてそのまま残しています。
+
 ## 請求の元になる使用量との照合（2026-11-22）
 
 請求APIはBilling Read権限のAPIトークンが必要で、OAuthでは読めない（403）。そのため、請求の元になる使用量を、GraphQL Analyticsの `containersUsageAdaptiveGroups`（`cpuTimeSec`・`allocatedMemory`・`allocatedDisk`、単位はバイト秒）、`durableObjectsPeriodicGroups`、`durableObjectsInvocationsAdaptiveGroups`、`workersInvocationsAdaptive` から取り出し、公式の単価で換算した。請求書の金額そのものとは照合していない。

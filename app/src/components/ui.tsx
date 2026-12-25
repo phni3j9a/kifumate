@@ -37,24 +37,10 @@ export const mascots = {
   "onb-2": { source: require("../assets/onb-2.webp"), ratio: 391 / 600 },
   "onb-3": { source: require("../assets/onb-3.webp"), ratio: 573 / 600 },
   "onb-4": { source: require("../assets/onb-4.webp"), ratio: 571 / 600 },
-  "onb-6": { source: require("../assets/onb-6.webp"), ratio: 477 / 600 },
   "onb-7": { source: require("../assets/onb-7.webp"), ratio: 523 / 600 },
   "sys-backup": {
     source: require("../assets/sys-backup.webp"),
     ratio: 317 / 320,
-  },
-  "chat-default": { source: require("../assets/chat-default.webp"), ratio: 1 },
-  "chat-listening": {
-    source: require("../assets/chat-listening.webp"),
-    ratio: 1,
-  },
-  "chat-thinking": {
-    source: require("../assets/chat-thinking.webp"),
-    ratio: 1,
-  },
-  "chat-explaining": {
-    source: require("../assets/chat-explaining.webp"),
-    ratio: 1,
   },
   "onb-5": { source: require("../assets/onb-5.webp"), ratio: 459 / 600 },
   "sys-offline": {

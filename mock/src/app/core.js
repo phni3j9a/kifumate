@@ -70,14 +70,14 @@ function ask(title, text, okLabel, onOk, o) {
 A.dlgno = () => { R.dlg.hidden = true; dlgOk = null; };
 A.dlgok = () => { const f = dlgOk; R.dlg.hidden = true; dlgOk = null; if (f) f(); };
 
-/* Analysis, the coach and real-time analysis run on the server. Without a connection the saved records
+/* Analysis and real-time analysis run on the server. Without a connection the saved records
    and results still open; anything that needs the server explains itself and offers to try again. */
 function needNet(retry) {
   if (DB.online) return true;
-  ask('通信できません', '解析やAIコーチはサーバーで動くため、通信が必要です。保存済みの棋譜と解析結果は、このまま見られます。', 'もう一度試す', () => { if (DB.online) retry(); else toast('まだ通信できません'); }, { img: 'sys-offline', no: '閉じる' });
+  ask('通信できません', '解析はサーバーで動くため、通信が必要です。保存済みの棋譜と解析結果は、このまま見られます。', 'もう一度試す', () => { if (DB.online) retry(); else toast('まだ通信できません'); }, { img: 'sys-offline', no: '閉じる' });
   return false;
 }
-function closeLayers() { closeSheet(); R.dlg.hidden = true; closeAI(); R.toast.hidden = true; }
+function closeLayers() { closeSheet(); R.dlg.hidden = true; R.toast.hidden = true; }
 
 /* which of the three containers is showing: the tab screens, a pushed page, or the game screen */
 /* restore: put the scroll position back where it was left (coming back, or switching tabs) */
@@ -104,12 +104,12 @@ function push(p) {
   if (topNav()?.t === 'game') stopRt();
   closeLayers(); keepScroll(); NAV.push(p); show(true);
 }
-/* Back undoes the most recent thing first: an open sheet or the coach, then a branch on the game
+/* Back undoes the most recent thing first: an open sheet, then a branch on the game
    screen, and only then the screen itself. */
 function back() {
   const cur = topNav();
   if (cur && cur.t === 'game' && !ONB.on) {
-    if (!R.sheet.hidden || !R.dlg.hidden || AI.open) { closeLayers(); return; }
+    if (!R.sheet.hidden || !R.dlg.hidden) { closeLayers(); return; }
     if (S.br) { exitBranch(); return; }
   }
   closeLayers();

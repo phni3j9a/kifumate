@@ -1,24 +1,21 @@
 import { env } from 'cloudflare:workers';
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import configuration from '../wrangler.jsonc?raw';
 import worker, { type Env } from '../src/index';
-import { complete } from '../src/coach';
 import { sha256 } from '../src/model';
 
 const config = JSON.parse(configuration), production = config.env.production;
-it('productionは専用Worker・ドメイン・DO・専用解析Containerを持ち、stagingと同じTerra道具方式を使う', () => {
+it('productionは専用Worker・ドメイン・DO・専用解析Containerを持ち、stagingと同じ構成を使う', () => {
   expect(production.name).not.toBe(config.env.staging.name);
   expect(production.workers_dev).toBe(false); expect(production.preview_urls).toBe(false);
   expect(production.routes).toEqual([{pattern: 'kifumate-api.quarterlambda.com', custom_domain: true}]);
   expect(production.vars).toMatchObject({ENVIRONMENT: 'production', ALLOW_DEV_PAID: 'false', ANALYSIS_DRAIN: 'false', PAUSE_FREE_ANALYSIS: 'false'});
-  for (const vars of [production.vars, config.env.staging.vars]) {
-    expect(vars).toMatchObject({COACH_PROVIDER: 'openai-responses-tools', COACH_BASE_URL: 'https://api.openai.com/v1',
-      COACH_MODEL: 'gpt-6.1-terra', COACH_REASONING_EFFORT: 'high', COACH_MAX_TOKENS: '5400', COACH_TIMEOUT_MS: '240000'});
-    expect(vars).not.toHaveProperty('COACH_API_KEY');
+  for (const vars of [config.vars, config.env.staging.vars, production.vars]) {
+    expect(Object.keys(vars).filter(key => key.startsWith('COACH_'))).toEqual([]);
   }
   expect(production.vars).not.toHaveProperty('DEV_PAID_HASHES');
-  expect(production.vars).not.toHaveProperty('COACH_SIGNING_KEY');
   expect(production.durable_objects.bindings).toEqual(config.env.staging.durable_objects.bindings);
+  expect(production.durable_objects.bindings).toContainEqual({name: 'PRECISE_JOB', class_name: 'PreciseJob'});
   expect(production.containers).toEqual(config.env.staging.containers);
   expect((production.migrations ?? config.migrations).at(-1).tag).toBe('v5');
   expect((config.env.staging.migrations ?? config.migrations).at(-1).tag).toBe('v5');
@@ -45,12 +42,6 @@ it('productionはブラウザの直接接続・プリフライトを処理せず
     expect(response.headers.has('Access-Control-Allow-Origin')).toBe(false);
   }
 });
-it('productionで偽提供元が指定されても送信や偽応答をしない', async () => {
-  const transport = vi.fn();
-  await expect(complete({ENVIRONMENT: 'production', COACH_PROVIDER: 'fake'}, {} as any, [], new AbortController().signal, transport)).rejects.toThrow('provider_unavailable');
-  expect(transport).not.toHaveBeenCalled();
-});
-
 it('productionでも有効な招待は使え、期限・取消が開発フラグと独立して反映される', async () => {
   const bindings = env as unknown as Env, token = await sha256(crypto.randomUUID()), hash = await sha256(token);
   const registry = bindings.INVITATIONS.getByName('registry');

@@ -3,14 +3,11 @@ export { StandardJob, PreciseJob, RealtimeEngine };
 import { normalizeInviteCode } from './invite-code.mjs';
 import { Invitations, limit, type Entitlement } from './invitations';
 export { Invitations } from './invitations';
-import { Coach, parseCoach, signAnalysis, type CoachEnv } from './coach';
-import { coachTags, readCoachResponse } from './coach-tools';
 import { DurableObject } from 'cloudflare:workers';
 import { RealtimeSessions, fetchRealtimeAnalysis } from './realtime';
-import { deepPositions, type PositionResult } from './deep';
-import { ApiError, RETENTION_MS, json, parseInput, readJson, sha256, weekStart, type Input, type Mode } from './model';
+import { ApiError, DAY_MS, RETENTION_MS, dayStart, json, monthStart, nextMonth, parseInput, readJson, sha256, type Input, type PositionResult } from './model';
 
-export interface Env extends CoachEnv {
+export interface Env {
   DEVICES: DurableObjectNamespace<Device>;
   STD_JOB: DurableObjectNamespace<StandardJob>;
   PRECISE_JOB: DurableObjectNamespace<PreciseJob>;
@@ -62,46 +59,25 @@ export class RealtimeAccount extends DurableObject<Env> {
 }
 
 interface Job {
-  id: string; fingerprint: string; payload: string; mode: Mode;
+  id: string; fingerprint: string; payload: string; mode: string;
   status: 'queued' | 'running' | 'completed' | 'cancelled' | 'failed';
   cursor: number; week: number; created: number; terminal: number | null;
   attempts: number; error: string | null;
   deep_targets: string | null; deep_done: number;
+  day: number | null; month: number | null; source: 'daily' | 'ticket' | null;
 }
+const STD_FINGERPRINT_VERSION = 2;
+const FREE_DAILY_LIMIT = 1;
+const PAID_DAILY_LIMIT = 10;
+const TICKET_LIMIT = 5;
+const BATCH_POSITIONS = 16;
+const BATCH_MS = 4_000;
+const WATCHDOG_MS = 60_000;
 export class Device extends DurableObject<Env> {
   private busy = false;
-  private coach: Coach;
   private entitlement: Entitlement = {paid: false, source: null, expiresAt: null};
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    const coachContainer = (path: 'coach-facts' | 'coach-tools', data: unknown, signal: AbortSignal) => {
-      signal.throwIfAborted();
-      return env.PRECISE_JOB.getByName('coach-' + ctx.id.toString()).fetch('http://container/' + path, {
-        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data), signal,
-      });
-    };
-    type Input = ReturnType<typeof parseCoach>;
-    const classified = new WeakMap<Input, Promise<Awaited<ReturnType<typeof coachTags>> | undefined>>();
-    const game = async (input: Input) => {
-      if (!classified.has(input)) classified.set(input, coachTags(input.input.initial, input.input.moves).catch(() => undefined));
-      return {initial: input.input.initial, moves: input.input.moves, results: input.results,
-        perspective: input.perspective, question: input.question, tags: await classified.get(input)};
-    };
-    this.coach = new Coach(ctx.storage, env, ctx.id.toString(), () => this.paid(), async (input, signal) => {
-      if (env.COACH_PROVIDER === 'fake') return undefined;
-      const response = await coachContainer('coach-facts', await game(input), signal);
-      if (!response.ok) throw new ApiError(502, 'facts_unavailable');
-      return await response.json();
-    }, () => this.refreshEntitlement(), async (input, calls, signal) => {
-      const response = await coachContainer('coach-tools', {game: await game(input), calls}, signal);
-      if (!response.ok) {
-        void response.body?.cancel().catch(() => {});
-        throw new ApiError(502, 'tools_unavailable');
-      }
-      const result = await readCoachResponse(response, signal) as {results?: unknown[]};
-      if (!Array.isArray(result?.results)) throw new ApiError(502, 'tools_unavailable');
-      return result.results;
-    });
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
       CREATE TABLE IF NOT EXISTS jobs (
         id TEXT PRIMARY KEY, fingerprint TEXT UNIQUE NOT NULL, payload TEXT NOT NULL,
@@ -110,11 +86,25 @@ export class Device extends DurableObject<Env> {
         attempts INTEGER NOT NULL DEFAULT 0, error TEXT);
       CREATE TABLE IF NOT EXISTS results (job TEXT NOT NULL, ply INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(job,ply));
       CREATE TABLE IF NOT EXISTS usage (week INTEGER PRIMARY KEY, total INTEGER NOT NULL, precise INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS coach_proofs (job TEXT PRIMARY KEY, data TEXT NOT NULL);`);
+      CREATE TABLE IF NOT EXISTS quota_usage (kind TEXT NOT NULL, period INTEGER NOT NULL, used INTEGER NOT NULL, PRIMARY KEY(kind, period));
+      DROP TABLE IF EXISTS coach_requests;
+      DROP TABLE IF EXISTS coach_tasks;
+      DROP TABLE IF EXISTS coach_usage;
+      DROP TABLE IF EXISTS coach_weekly_usage;
+      DROP TABLE IF EXISTS coach_proofs;`);
     ctx.storage.transactionSync(() => {
-      if (!this.rows<{name: string}>("PRAGMA table_info(jobs)").some(c => c.name === 'deep_targets')) {
-        ctx.storage.sql.exec('ALTER TABLE jobs ADD COLUMN deep_targets TEXT; ALTER TABLE jobs ADD COLUMN deep_done INTEGER NOT NULL DEFAULT 0');
-      }
+      const columns = new Set(this.rows<{name: string}>("PRAGMA table_info(jobs)").map(c => c.name));
+      const add = (name: string, definition: string) => {
+        if (!columns.has(name)) ctx.storage.sql.exec(`ALTER TABLE jobs ADD COLUMN ${name} ${definition}`);
+      };
+      add('deep_targets', 'TEXT');
+      add('deep_done', 'INTEGER NOT NULL DEFAULT 0');
+      add('day', 'INTEGER');
+      add('month', 'INTEGER');
+      add('source', 'TEXT');
+      // 旧進行中ジョブは新しい日次・チケット枠の予約元を持たないため、移行時に失敗として閉じる。
+      // drain後にデプロイすれば通常ここで閉じるジョブはない。
+      ctx.storage.sql.exec("UPDATE jobs SET status='failed',terminal=COALESCE(terminal,?),error='plan_changed' WHERE day IS NULL AND status IN ('queued','running')", Date.now());
     });
   }
   private rows<T extends Record<string, SqlStorageValue>>(sql: string, ...params: SqlStorageValue[]): T[] {
@@ -132,14 +122,22 @@ export class Device extends DurableObject<Env> {
   private paid(): boolean {
     return this.devPaid() || (this.entitlement.paid && (this.entitlement.expiresAt === null || this.entitlement.expiresAt > Date.now()));
   }
-  private quota(week = weekStart(Date.now())) {
+  private used(kind: 'daily' | 'ticket', period: number): number {
+    return this.rows<{used: number}>('SELECT used FROM quota_usage WHERE kind=? AND period=?', kind, period)[0]?.used ?? 0;
+  }
+  private quota(now = Date.now()) {
     const paid = this.paid();
-    const used = this.rows<{total: number; precise: number}>('SELECT total, precise FROM usage WHERE week=?', week)[0] ?? {total: 0, precise: 0};
-    const reserved = this.rows<{total: number; precise: number}>("SELECT COUNT(*) AS total, COALESCE(SUM(mode='precise'),0) AS precise FROM jobs WHERE week=? AND status IN ('queued','running')", week)[0];
-    return {paid, weekStart: week, resetsAt: week + 7 * 86400_000,
-      totalRemaining: Math.max(0, (paid ? 100 : 10) - used.total - reserved.total),
-      preciseRemaining: Math.max(0, (paid ? 20 : 0) - used.precise - reserved.precise),
-      completed: used, reserved};
+    const day = dayStart(now), month = monthStart(now);
+    const dailyLimit = paid ? PAID_DAILY_LIMIT : FREE_DAILY_LIMIT;
+    const completed = {daily: this.used('daily', day), ticket: this.used('ticket', month)};
+    const active = this.rows<{daily: number; ticket: number}>(
+      "SELECT COALESCE(SUM(CASE WHEN day=? AND source='daily' THEN 1 ELSE 0 END),0) AS daily, COALESCE(SUM(CASE WHEN month=? AND source='ticket' THEN 1 ELSE 0 END),0) AS ticket FROM jobs WHERE status IN ('queued','running') AND day IS NOT NULL", day, month)[0];
+    const reserved = {daily: Number(active?.daily ?? 0), ticket: Number(active?.ticket ?? 0)};
+    return {paid, dayStart: day, monthStart: month,
+      dailyResetsAt: day + DAY_MS, ticketResetsAt: nextMonth(now),
+      dailyLimit, dailyRemaining: Math.max(0, dailyLimit - completed.daily - reserved.daily),
+      ticketLimit: TICKET_LIMIT, ticketRemaining: Math.max(0, TICKET_LIMIT - completed.ticket - reserved.ticket),
+      completed, reserved};
   }
   private getJob(id: string): Job {
     const job = this.rows<Job & Record<string, SqlStorageValue>>('SELECT * FROM jobs WHERE id=?', id)[0];
@@ -160,16 +158,19 @@ export class Device extends DurableObject<Env> {
     return {id: job.id, mode: job.mode, status: job.status, next: job.cursor,
       total: input.moves.length + 1, createdAt: job.created, finishedAt: job.terminal,
       expiresAt: job.terminal === null ? null : job.terminal + RETENTION_MS, error: job.error,
-      coachProof: job.status === 'completed' && job.mode === 'precise' ? JSON.parse(this.rows<{data: string}>('SELECT data FROM coach_proofs WHERE job=?', job.id)[0]?.data ?? 'null') : null,
       ...(job.mode === 'precise' ? {deep: {total: JSON.parse(job.deep_targets ?? '[]').length, done: Math.max(0, job.deep_done)}} : {}),
       results: from === undefined ? undefined : this.results(job.id, completePrecise ? 0 : from, completePrecise && job.deep_done > 0)};
   }
   private prune(now: number) {
     this.ctx.storage.transactionSync(() => {
       this.ctx.storage.sql.exec('DELETE FROM results WHERE job IN (SELECT id FROM jobs WHERE terminal IS NOT NULL AND terminal<=?)', now - RETENTION_MS);
-      this.ctx.storage.sql.exec('DELETE FROM coach_proofs WHERE job IN (SELECT id FROM jobs WHERE terminal IS NOT NULL AND terminal<=?)', now - RETENTION_MS);
       this.ctx.storage.sql.exec('DELETE FROM jobs WHERE terminal IS NOT NULL AND terminal<=?', now - RETENTION_MS);
-      this.ctx.storage.sql.exec('DELETE FROM usage WHERE week<?', weekStart(now) - 7 * 86400_000);
+      // 当月チケットの使用数は完了ジョブを7日で消しても月末まで保持する。
+      // 前月分は月またぎ実行中のジョブの確定先として残し、日次は直近7日だけ残す。
+      const month = monthStart(now);
+      this.ctx.storage.sql.exec("DELETE FROM quota_usage WHERE (kind='daily' AND period<?) OR (kind='ticket' AND period<?)",
+        dayStart(now) - 7 * DAY_MS, monthStart(month - 1));
+      // 旧usageテーブルは旧ジョブの記録として残し、新しい日次・チケット枠には適用しない。
     });
   }
   async fetch(request: Request): Promise<Response> {
@@ -202,7 +203,6 @@ export class Device extends DurableObject<Env> {
         this.entitlement = result;
         return json(result);
       }
-      if (url.pathname === '/v1/coach' || /^\/v1\/coach\/[a-f0-9-]{36}$/.test(url.pathname)) return await this.coach.fetch(request);
       if (url.pathname === '/v1/realtime' || /^\/v1\/realtime\/[0-9a-f-]{36}$/.test(url.pathname)) {
         const headers = new Headers(request.headers);
         headers.set('X-Realtime-Owner', this.ctx.id.toString());
@@ -218,23 +218,27 @@ export class Device extends DurableObject<Env> {
       if (url.pathname === '/v1/jobs' && request.method === 'POST') {
         const input = parseInput(await readJson(request));
         await this.refreshEntitlement();
-        const fingerprint = await sha256(JSON.stringify(input));
+        // stdは探索時間を150msへ変更したため、旧250msのジョブと重複扱いしない。
+        const fingerprint = await sha256(JSON.stringify({...input, version: STD_FINGERPRINT_VERSION}));
         // 先に alarm を永続化し、ジョブ保存直後のプロセス消失でも処理を起こす。
         await this.ctx.storage.setAlarm(Date.now() + 100);
         return this.ctx.storage.transactionSync(() => {
           const existing = this.rows<Job & Record<string, SqlStorageValue>>('SELECT * FROM jobs WHERE fingerprint=?', fingerprint)[0];
           if (existing && !['failed', 'cancelled'].includes(existing.status)) return json({...this.view(existing, 0), duplicate: true, quota: this.quota()});
-          const quota = this.quota();
+          const now = Date.now();
+          const quota = this.quota(now);
           if (!quota.paid && this.env.PAUSE_FREE_ANALYSIS === 'true') throw new ApiError(503, 'analysis_unavailable');
-          if (input.mode === 'precise' && !quota.paid) throw new ApiError(403, 'paid_required');
-          if (quota.totalRemaining <= 0 || (input.mode === 'precise' && quota.preciseRemaining <= 0)) throw new ApiError(429, 'weekly_limit');
+          // 無料は日次枠を優先し、使い切った日の2局目以降だけ月間チケットを使う。有料はチケットを使わない。
+          const source = quota.dailyRemaining > 0 ? 'daily' : !quota.paid && quota.ticketRemaining > 0 ? 'ticket' : null;
+          if (!source) throw new ApiError(429, 'daily_limit');
           if (existing) {
             this.ctx.storage.sql.exec('DELETE FROM results WHERE job=?', existing.id);
             this.ctx.storage.sql.exec('DELETE FROM jobs WHERE id=?', existing.id);
           }
           const id = crypto.randomUUID();
-          this.ctx.storage.sql.exec("INSERT INTO jobs (id,fingerprint,payload,mode,status,week,created) VALUES (?,?,?,?,'queued',?,?)", id, fingerprint, JSON.stringify(input), input.mode, quota.weekStart, Date.now());
-          return json({...this.view(this.getJob(id), 0), duplicate: false, quota: this.quota()}, 202);
+          this.ctx.storage.sql.exec("INSERT INTO jobs (id,fingerprint,payload,mode,status,week,created,day,month,source) VALUES (?,?,?,?,'queued',?,?,?,?,?)",
+            id, fingerprint, JSON.stringify(input), input.mode, 0, now, quota.dayStart, quota.monthStart, source);
+          return json({...this.view(this.getJob(id), 0), duplicate: false, quota: this.quota(now)}, 202);
         });
       }
       const match = /^\/v1\/jobs\/([0-9a-f-]{36})$/.exec(url.pathname);
@@ -251,16 +255,15 @@ export class Device extends DurableObject<Env> {
       }
       throw new ApiError(404, 'not_found');
     } catch (error) {
-      if (error instanceof ApiError) return json({error: error.code, ...(error.status === 429 ? {quota: this.quota()} : {})}, error.status);
+      if (error instanceof ApiError) return json({error: error.code, ...(error.code === 'daily_limit' ? {quota: this.quota()} : {})}, error.status);
       return json({error: 'internal_error'}, 500);
     }
   }
   private stillRunning(job: Job) {
-    return this.rows("SELECT id FROM jobs WHERE id=? AND status='running' AND cursor=? AND deep_done=?", job.id, job.cursor, job.deep_done).length > 0;
+    return this.rows("SELECT id FROM jobs WHERE id=? AND status='running' AND cursor=?", job.id, job.cursor).length > 0;
   }
-  private async analyze(id: string, input: Input, ply: number, deep = false): Promise<PositionResult> {
-    const jobs = input.mode === 'std' ? this.env.STD_JOB : this.env.PRECISE_JOB;
-    const response = await jobs.getByName(id).fetch(deep ? 'http://container/analyze/deep' : 'http://container/analyze', {
+  private async analyze(id: string, input: Input, ply: number): Promise<PositionResult> {
+    const response = await this.env.STD_JOB.getByName(id).fetch('http://container/analyze', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({...input, ply}), signal: AbortSignal.timeout(45_000),
     });
@@ -269,108 +272,66 @@ export class Device extends DurableObject<Env> {
       throw new ApiError(response.status, 'container_http_' + response.status);
     }
     const result = await response.json() as PositionResult;
-    if (result?.ply !== ply || deep && (!('score' in result) || !('mate' in result) || !Array.isArray((result as any).candidates))) throw new Error('invalid_result');
+    if (result?.ply !== ply) throw new Error('invalid_result');
     return result;
   }
-  private proof(job: Job, input: Input, results: PositionResult[], now: number) {
-    return job.mode === 'precise' && this.env.COACH_SIGNING_KEY
-      ? signAnalysis(this.env.COACH_SIGNING_KEY, this.ctx.id.toString(), job.id, input, results, now)
-      : null;
-  }
-  private complete(job: Job, proof: Awaited<ReturnType<Device['proof']>>, now: number) {
+  private complete(job: Job, now: number) {
     this.ctx.storage.sql.exec("UPDATE jobs SET status='completed',terminal=? WHERE id=?", now, job.id);
-    if (proof) this.ctx.storage.sql.exec('INSERT INTO coach_proofs VALUES (?,?)', job.id, JSON.stringify(proof));
-    this.ctx.storage.sql.exec('INSERT INTO usage VALUES (?,1,?) ON CONFLICT(week) DO UPDATE SET total=total+1,precise=precise+excluded.precise', job.week, job.mode === 'precise' ? 1 : 0);
+    // 成功時だけ、受理時に記録した元の日・月へ確定する。
+    if (job.source === 'daily' && job.day !== null) {
+      this.ctx.storage.sql.exec("INSERT INTO quota_usage VALUES ('daily',?,1) ON CONFLICT(kind,period) DO UPDATE SET used=used+1", job.day);
+    } else if (job.source === 'ticket' && job.month !== null) {
+      this.ctx.storage.sql.exec("INSERT INTO quota_usage VALUES ('ticket',?,1) ON CONFLICT(kind,period) DO UPDATE SET used=used+1", job.month);
+    }
     console.log(JSON.stringify({event: 'analysis_completed', mode: job.mode}));
   }
   private logRetry(job: Job, ply: number, error: unknown) {
     console.warn('解析の再試行', {jobId: job.id, ply, reason: error instanceof Error ? error.message : 'unknown'});
-  }
-  private async runDeep(job: Job, input: Input, targets: number[]) {
-    if (job.deep_done === -1 || job.deep_done === targets.length) {
-      const now = Date.now();
-      const proof = await this.proof(job, input, this.results(job.id, 0, job.deep_done >= 0), now);
-      this.ctx.storage.transactionSync(() => {
-        if (this.stillRunning(job)) this.complete(job, proof, now);
-      });
-      return;
-    }
-    const ply = targets[job.deep_done];
-    let result: PositionResult;
-    try {
-      result = await this.analyze(job.id, input, ply, true);
-    } catch (error) {
-      const unsupported = error instanceof ApiError && error.status === 404;
-      if (!unsupported) this.logRetry(job, ply, error);
-      if (!this.stillRunning(job)) return;
-      const attempts = job.attempts + 1;
-      this.ctx.storage.transactionSync(() => {
-        if (unsupported || attempts >= 5) {
-          // 途中まで読めていても、完了結果は1段目だけに戻す。
-          this.ctx.storage.sql.exec("UPDATE results SET data=json_remove(data,'$.deep') WHERE job=? AND json_type(data,'$.deep') IS NOT NULL", job.id);
-          this.ctx.storage.sql.exec('UPDATE jobs SET deep_done=-1,attempts=0 WHERE id=?', job.id);
-        } else {
-          this.ctx.storage.sql.exec('UPDATE jobs SET attempts=? WHERE id=?', attempts, job.id);
-        }
-      });
-      return;
-    }
-    this.ctx.storage.transactionSync(() => {
-      if (!this.stillRunning(job)) return;
-      this.ctx.storage.sql.exec("UPDATE results SET data=json_set(data,'$.deep',json(?)) WHERE job=? AND ply=?", JSON.stringify(result), job.id, ply);
-      this.ctx.storage.sql.exec('UPDATE jobs SET deep_done=deep_done+1,attempts=0 WHERE id=?', job.id);
-    });
   }
   async alarm(): Promise<void> {
     if (this.busy) { await this.ctx.storage.setAlarm(Date.now() + 2000); return; }
     this.busy = true;
     try {
       await this.refreshEntitlement();
-      await this.coach.alarm();
       this.prune(Date.now());
-      const job = this.rows<Job & Record<string, SqlStorageValue>>("SELECT * FROM jobs WHERE status IN ('running','queued') ORDER BY CASE status WHEN 'running' THEN 0 ELSE 1 END,created,rowid LIMIT 1")[0];
+      const job = this.rows<Job & Record<string, SqlStorageValue>>("SELECT * FROM jobs WHERE status IN ('running','queued') AND day IS NOT NULL ORDER BY CASE status WHEN 'running' THEN 0 ELSE 1 END,created,rowid LIMIT 1")[0];
       if (!job) return;
       this.ctx.storage.sql.exec("UPDATE jobs SET status='running' WHERE id=?", job.id);
-      // fetch が途中で落ちても、この watchdog が保存済み cursor から再開する。
-      await this.ctx.storage.setAlarm(Date.now() + 60_000);
       const input = JSON.parse(job.payload) as Input;
-      if (job.deep_targets !== null) {
-        await this.runDeep(job, input, JSON.parse(job.deep_targets));
-        return;
-      }
-      try {
-        const result = await this.analyze(job.id, input, job.cursor);
-        const last = job.cursor === input.moves.length;
-        const results = last && job.mode === 'precise' ? [...this.results(job.id), result] : [];
-        const targets = results.length ? deepPositions(input.initial, results) : [];
-        const completed = last && !targets.length;
-        const completedAt = Date.now();
-        const proof = completed ? await this.proof(job, input, results, completedAt) : null;
-        this.ctx.storage.transactionSync(() => {
-          if (!this.stillRunning(job)) return;
-          this.ctx.storage.sql.exec('INSERT INTO results (job,ply,data) VALUES (?,?,?)', job.id, job.cursor, JSON.stringify(result));
-          this.ctx.storage.sql.exec('UPDATE jobs SET cursor=cursor+1,attempts=0,deep_targets=? WHERE id=?', targets.length ? JSON.stringify(targets) : null, job.id);
-          if (completed) this.complete(job, proof, completedAt);
-        });
-      } catch (error) {
-        const invalid = error instanceof ApiError && error.status === 422;
-        if (!invalid) this.logRetry(job, job.cursor, error);
-        const attempts = job.attempts + 1;
-        const failure = invalid ? 'invalid_position_or_move' : attempts >= 5 ? 'analysis_unavailable' : null;
-        this.ctx.storage.sql.exec("UPDATE jobs SET attempts=?,status=?,terminal=?,error=? WHERE id=? AND status='running' AND cursor=?", attempts, failure ? 'failed' : 'running', failure ? Date.now() : null, failure, job.id, job.cursor);
+      const deadline = Date.now() + BATCH_MS;
+      for (let processed = 0; processed < BATCH_POSITIONS; processed++) {
+        // fetch が途中で落ちても、保存済みの cursor から再開する。
+        await this.ctx.storage.setAlarm(Date.now() + WATCHDOG_MS);
+        if (!this.stillRunning(job) || (processed > 0 && Date.now() >= deadline)) return;
+        try {
+          const result = await this.analyze(job.id, input, job.cursor);
+          const last = job.cursor === input.moves.length;
+          const saved = this.ctx.storage.transactionSync(() => {
+            if (!this.stillRunning(job)) return false;
+            this.ctx.storage.sql.exec('INSERT INTO results (job,ply,data) VALUES (?,?,?)', job.id, job.cursor, JSON.stringify(result));
+            this.ctx.storage.sql.exec('UPDATE jobs SET cursor=cursor+1,attempts=0 WHERE id=?', job.id);
+            if (last) this.complete(job, Date.now());
+            return true;
+          });
+          if (!saved || last) return;
+          job.cursor++;
+          job.attempts = 0;
+        } catch (error) {
+          const invalid = error instanceof ApiError && error.status === 422;
+          if (!invalid) this.logRetry(job, job.cursor, error);
+          const attempts = job.attempts + 1;
+          const failure = invalid ? 'invalid_position_or_move' : attempts >= 5 ? 'analysis_unavailable' : null;
+          this.ctx.storage.sql.exec("UPDATE jobs SET attempts=?,status=?,terminal=?,error=? WHERE id=? AND status='running' AND cursor=?", attempts, failure ? 'failed' : 'running', failure ? Date.now() : null, failure, job.id, job.cursor);
+          return;
+        }
       }
     } finally {
       this.busy = false;
-      const next = this.rows<{attempts: number}>("SELECT attempts FROM jobs WHERE status IN ('running','queued') ORDER BY CASE status WHEN 'running' THEN 0 ELSE 1 END,created,rowid LIMIT 1")[0];
+      const next = this.rows<{attempts: number}>("SELECT attempts FROM jobs WHERE status IN ('running','queued') AND day IS NOT NULL ORDER BY CASE status WHEN 'running' THEN 0 ELSE 1 END,created,rowid LIMIT 1")[0];
       const expiry = this.rows<{expiry: number}>('SELECT MIN(terminal) + ? AS expiry FROM jobs WHERE terminal IS NOT NULL', RETENTION_MS)[0]?.expiry;
-      const coachAlarm = this.coach.nextAlarm();
       if (next) await this.ctx.storage.setAlarm(Date.now() + (next.attempts ? Math.min(30_000, 1000 * 2 ** next.attempts) : 100));
       else if (expiry) await this.ctx.storage.setAlarm(Math.max(Date.now() + 100, expiry));
       else await this.ctx.storage.deleteAlarm();
-      if (coachAlarm !== null) {
-        const current = await this.ctx.storage.getAlarm();
-        if (current === null || current > coachAlarm) await this.ctx.storage.setAlarm(Math.max(Date.now() + 100, coachAlarm));
-      }
     }
   }
 }
@@ -411,24 +372,22 @@ export default {
         console.log(JSON.stringify({event: 'device_created'}));
         return json({token}, 201);
       }
-      if (!['/v1/jobs', '/v1/quota', '/v1/realtime', '/v1/coach', '/v1/entitlements', '/v1/invitations/redeem'].includes(url.pathname) && !/^\/v1\/(?:jobs|realtime|coach)\/[0-9a-f-]{36}$/.test(url.pathname)) throw new ApiError(404, 'not_found');
+      if (!['/v1/jobs', '/v1/quota', '/v1/realtime', '/v1/entitlements', '/v1/invitations/redeem'].includes(url.pathname) && !/^\/v1\/(?:jobs|realtime)\/[0-9a-f-]{36}$/.test(url.pathname)) throw new ApiError(404, 'not_found');
       const auth = /^Bearer ([0-9a-f]{64})$/.exec(request.headers.get('Authorization') ?? '');
       if (!auth) throw new ApiError(401, 'unauthorized');
       const hash = await sha256(auth[1]);
       await limit(env.API_LIMITER, hash, env.ENVIRONMENT);
       const family = url.pathname.split('/')[2];
       if (!['GET', 'DELETE'].includes(request.method)) await limit(env.WRITE_LIMITER, hash + ':' + family, env.ENVIRONMENT);
-      if (env.ANALYSIS_DRAIN === 'true' && ['jobs', 'realtime', 'coach'].includes(family) && ['POST', 'PUT'].includes(request.method)) throw new ApiError(503, 'analysis_unavailable');
+      if (env.ANALYSIS_DRAIN === 'true' && ['jobs', 'realtime'].includes(family) && ['POST', 'PUT'].includes(request.method)) throw new ApiError(503, 'analysis_unavailable');
       if (url.pathname === '/v1/invitations/redeem') {
         await limit(env.INVITE_LIMITER, 'device:' + hash, env.ENVIRONMENT);
         await limit(env.INVITE_LIMITER, 'ip:' + ip, env.ENVIRONMENT);
       }
       // 外部ヘッダーは必要なAPI指定だけ許可し、認証・内部設定・偽装した権利を転送しない。
       const headers = new Headers();
-      for (const name of ['Content-Type', 'Prefer']) {
-        const value = request.headers.get(name);
-        if (value !== null) headers.set(name, value);
-      }
+      const contentType = request.headers.get('Content-Type');
+      if (contentType !== null) headers.set('Content-Type', contentType);
       headers.set('X-Invite-IP', ip);
       // 権利判定の結果だけを渡す。secretの値・設定一式はDO自身のenvから読む。
       const paid = ['local', 'staging'].includes(env.ENVIRONMENT) && env.ALLOW_DEV_PAID === 'true'

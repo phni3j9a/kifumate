@@ -138,7 +138,7 @@ export async function setWinner(
     id,
   );
 }
-// 元に戻せない。games.id を参照する行（解析結果・分類・解説など）は ON DELETE CASCADE でいっしょに消える。
+// 元に戻せない。games.id を参照する行（解析結果・分類など）は ON DELETE CASCADE でいっしょに消える。
 export async function deleteGame(db: SQLiteDatabase, id: string) {
   await db.runAsync("DELETE FROM games WHERE id=?", id);
 }

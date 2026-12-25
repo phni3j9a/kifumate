@@ -4,7 +4,6 @@ function syncPlan() {
   document.querySelectorAll('.pg-ctl button[data-plan]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.plan === DB.plan)));
   if (!paid()) stopRt();
   show();
-  if (AI.open) renderAI();
 }
 /* the mock has two data states: a first launch (nothing saved, onboarding) and an app in use */
 function resetUI() {
@@ -26,13 +25,12 @@ function setOnline(on) {
   if (!on) { clearRtPosition(); S.rtWarm = false; }
   syncState();
   show();
-  if (AI.open) renderAI();
 }
 function startFirstRun(withOnboarding) {
   resetUI();
   clearData();
   DB.plan = 'free'; DB.online = true;
-  Object.assign(ONB, { on: withOnboarding, replay: false, step: 0, name: '', practice: [], goal: '', dir: 1 });
+  Object.assign(ONB, { on: withOnboarding, replay: false, step: 0, name: '', dir: 1 });
   syncState();
   syncPlan();
 }
@@ -87,7 +85,6 @@ const JUMPS = {
     if (anMode() === 'done') { S.sel = 0; A.playline(); }
   },
   turns: () => { JUMPS.game(); A.turns(); },
-  ai: () => { resetTo('list'); openRecord(GAME1); openAI(); },
   stats: () => resetTo('stats'),
   set: () => resetTo('set'),
   plan: () => { resetTo('set'); push({ t: 'plan' }); },
@@ -100,10 +97,10 @@ const JUMPS = {
     g.an = 'none';
     openRecord(g);
   },
-  /* less than a tenth of the coach's uses and of the real-time minutes is left: the only time these two limits are mentioned */
+  /* less than a tenth of the real-time minutes is left: the only time this limit is mentioned */
   low: () => {
     JUMPS.branch();
-    Object.assign(DB.usage, { ai: DB.usage.aiMax - 7, rt: DB.usage.rtMax - 24 });
+    Object.assign(DB.usage, { rt: DB.usage.rtMax - 24 });
     renderNow();
     toast(`リアルタイム解析は、今月あと${rtLeft()}分使えます`);
     S.told.rtlow = true;
@@ -154,7 +151,6 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (!R.dlg.hidden) A.dlgno();
     else if (!R.sheet.hidden) closeSheet();
-    else if (AI.open) closeAI();
     else if (inGame) clearPick();
     return;
   }
@@ -165,7 +161,6 @@ document.addEventListener('keydown', (e) => {
 });
 if (window.ResizeObserver) {
   new ResizeObserver(() => { if (!R.vgame.hidden) buildGraph(); }).observe(R.graph);
-  new ResizeObserver(() => layoutAI()).observe(SCR);
 }
 bindGraph();
 /* the link can open straight into the first launch: …#first-run */

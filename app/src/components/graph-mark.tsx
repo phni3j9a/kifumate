@@ -7,7 +7,7 @@ type Kind = Mark | "詰みあり";
 export function GraphMark({ kind, hollow }: { kind: Kind; hollow?: boolean }) {
   const ink = { stroke: colors.ink, strokeWidth: 1.5 };
   const color =
-    kind === "好手" || kind === "詰みあり"
+    kind === "詰みあり"
       ? colors.mint
       : kind === "悪手"
         ? colors.coral
@@ -50,11 +50,6 @@ export function GraphMark({ kind, hollow }: { kind: Kind; hollow?: boolean }) {
       <Circle r={6.3} fill={body} {...ink} />
       {kind === "悪手" ? (
         <Path d="M-2.6 -2.6 2.6 2.6 M2.6 -2.6 -2.6 2.6" {...glyph} />
-      ) : kind === "好手" ? (
-        <G>
-          <Circle r={3.12} {...glyph} />
-          <Circle r={1.09} fill={sign} />
-        </G>
       ) : (
         <Path
           d="M0 -3.25 3.12 2.21 H-3.12 Z"

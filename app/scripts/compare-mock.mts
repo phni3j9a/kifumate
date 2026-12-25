@@ -4,8 +4,11 @@ import { seedGames, type MockGame } from "../tests/helpers/seed-games";
 //   npm run compare -- 393x852 game     … 大きさと、名前に game を含む場面だけ
 // 出力は .local/compare/<幅x高さ>/NN-名前.png（左：モック、中：アプリ Web、右：あれば Android 実機）。
 // 実機の画面は `adb exec-out screencap -p > .local/compare/android/名前.png` で置くと、3列目に並ぶ。
-// 未実装の購入先や、実モデル用の待機・失敗表示の追加は差として残す。
+// 未実装の購入先は差として残す。
 import { fakeAnalysis, sampleResults } from "../tests/helpers/fake-analysis";
+import { seedSavedAnalysis } from "../tests/helpers/seed-saved-analysis";
+import { analysisInput } from "../src/analysis/display";
+import { readKif } from "../src/core/kif";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -57,7 +60,6 @@ async function run(width: number, height: number) {
   });
   const fake = await fakeAnalysis(a, { onboarding: true, firstReview: true });
   fake.paid = false;
-  fake.remaining = 10;
   await m.goto(MOCK);
   await m.setContent(
     readFileSync(new URL(MOCK), "utf8").replace(
@@ -238,7 +240,7 @@ async function run(width: number, height: number) {
     await m.evaluate(
       ({ paid, message }) =>
         (window as any).__compare(
-          `push({t:'names'}); R.vpage.querySelector('.ph h2').textContent='招待コード'; R.vpage.querySelector('.pgc').innerHTML=${JSON.stringify(`<div class="cd" style="padding:14px"><b style="display:block;font-size:16px;font-weight:900;line-height:1">${paid ? "有料プランを利用中" : "無料プラン"}</b>${paid ? '<p class="hint">期限なし</p>' : ""}<button class="bt sm" style="margin-top:10px">今の権利を確認</button></div><h3 class="st">コードを入力</h3><p class="hint" style="margin-top:0">招待コードで、精密解析・リアルタイム解析・AIコーチが使えます。この端末で有効になります。</p><input class="inp" placeholder="ABCD-EFGH-JKMN-PQRS" aria-label="招待コード"><p class="hint">大文字・小文字や全角・半角は、どちらでも入力できます。区切りは自動で入ります。</p><button class="bt pri wide">コードを使う</button>${message ? `<p style="font-size:13px;font-weight:700;line-height:1.6">${message}</p>` : ""}<p class="hint">機種変更やアプリの削除で、別の端末に権利を引き継ぐことはできません。コードには期限や使える端末数の上限があります。</p>`)};`,
+          `push({t:'names'}); R.vpage.querySelector('.ph h2').textContent='招待コード'; R.vpage.querySelector('.pgc').innerHTML=${JSON.stringify(`<div class="cd" style="padding:14px"><b style="display:block;font-size:16px;font-weight:900;line-height:1">${paid ? "有料プランを利用中" : "無料プラン"}</b>${paid ? '<p class="hint">期限なし</p>' : ""}<button class="bt sm" style="margin-top:10px">今の権利を確認</button></div><h3 class="st">コードを入力</h3><p class="hint" style="margin-top:0">招待コードで、精密解析・リアルタイム解析が使えます。この端末で有効になります。</p><input class="inp" placeholder="ABCD-EFGH-JKMN-PQRS" aria-label="招待コード"><p class="hint">大文字・小文字や全角・半角は、どちらでも入力できます。区切りは自動で入ります。</p><button class="bt pri wide">コードを使う</button>${message ? `<p style="font-size:13px;font-weight:700;line-height:1.6">${message}</p>` : ""}<p class="hint">機種変更やアプリの削除で、別の端末に権利を引き継ぐことはできません。コードには期限や使える端末数の上限があります。</p>`)};`,
         ),
       { paid, message },
     );
@@ -276,36 +278,14 @@ async function run(width: number, height: number) {
     .click();
   await m.evaluate(() =>
     (window as any).__compare(
-      `R.vpage.querySelector('.pwl').innerHTML=pic('onb-5','pwi')+'<div><b style="font-size:18px;font-weight:900">招待コードで使えます</b><p>精密解析、リアルタイム解析、AIコーチの解説と質問が使えます。</p></div>'; R.vpage.querySelector('.mockn').remove(); R.vpage.querySelector('.acts').innerHTML='<button class="bt pri wide">招待コードを入力</button><p class="hint">招待コードはこの端末だけで使えます。期限が切れたり、取り消されたりすると無料プランに戻ります。保存した解析結果と解説は、そのあとも読めます。</p>'; R.vpage.querySelector('.lnk').remove();`,
+      `R.vpage.querySelector('.pwl').innerHTML=pic('onb-5','pwi')+'<div><b style="font-size:18px;font-weight:900">招待コードで使えます</b><p>精密解析とリアルタイム解析が使えます。</p></div>'; R.vpage.querySelector('.mockn').remove(); R.vpage.querySelector('.acts').innerHTML='<button class="bt pri wide">招待コードを入力</button><p class="hint">招待コードはこの端末だけで使えます。期限が切れたり、取り消されたりすると無料プランに戻ります。保存した解析結果は、そのあとも読めます。</p>'; R.vpage.querySelector('.lnk').remove();`,
     ),
   );
   await shot("plan-invite");
   fake.paid = false;
   await act("back");
   await tap("戻る");
-  fake.remaining = 10;
   await a.reload();
-
-  await m.evaluate(() =>
-    (window as any).__compare(
-      "DB.profile={practice:[],goal:''}; DB.style={focus:'総合',detail:'ふつう'}; show()",
-    ),
-  );
-  await act("nav", "profile");
-  await a.getByRole("button", { name: /^学習プロフィール/ }).click();
-  await shot("coach-profile-free");
-  await act("pract", "四間飛車");
-  await tap("四間飛車");
-  await m.fill(
-    "#goal-in",
-    "アマ初段になりたい。終盤で詰みを逃さないようにしたい。",
-  );
-  await a
-    .getByRole("textbox", { name: "目標", exact: true })
-    .fill("アマ初段になりたい。終盤で詰みを逃さないようにしたい。");
-  await shot("coach-profile");
-  await act("back");
-  await tap("戻る");
 
   await act("nav", "names");
   await a.getByText("自分の対局者名", { exact: true }).click();
@@ -359,24 +339,6 @@ async function run(width: number, height: number) {
   await shot("sheet-evaluation-help");
   await closeSheet();
   await tap("閉じる");
-  await act("ai");
-  await tap("AIに聞く");
-  await shot("coach-lock");
-  await act("aiclose");
-  await tap("AIコーチを閉じる");
-  fake.paid = true;
-  await plan("paid");
-  await a.reload();
-  await tap("AIに聞く");
-  await act("ai");
-  await shot("coach-need-precise");
-  await act("aiclose");
-  await tap("AIコーチを閉じる");
-  fake.paid = false;
-  await plan("free");
-  await a.reload();
-  await button("AIに聞く").waitFor();
-
   for (let i = 0; i < 60; i++) {
     await m.keyboard.press("ArrowRight");
     await button("1手進む").click();
@@ -628,16 +590,8 @@ async function run(width: number, height: number) {
   await act("back");
   await tap("戻る");
   await plan("free");
-  await m.evaluate(
-    (left) =>
-      (window as any).__compare(
-        `DB.usage.free=DB.usage.freeMax-${left}; show()`,
-      ),
-    fake.remaining,
-  );
-  await a
-    .getByRole("button", { name: `今週の解析 あと${fake.remaining}局` })
-    .waitFor();
+  await m.evaluate(() => (window as any).__compare("DB.usage.free=0; show()"));
+  await a.getByText("1局", { exact: true }).waitFor();
   await shot("list");
   await act("filter");
   await tap("絞り込み");
@@ -669,11 +623,22 @@ async function run(width: number, height: number) {
   const sample = JSON.parse(
     readFileSync("../mock/data/sample-game-2.json", "utf8"),
   );
-  fake.results = sampleResults(sample);
+  const sampleData = sampleResults(sample);
   // 見本データは印を決めたあとで評価値に揺らぎを入れているので、境目の44〜46手目だけ印がモックと食い違う。
   // 勝負所の一覧を同じ行で比べるため、その2局面だけ揺らぎの分を戻す。
-  fake.results[44]!.score = { kind: "cp", value: 335 };
-  fake.results[46]!.score = { kind: "cp", value: 335 };
+  sampleData[44]!.score = { kind: "cp", value: 335 };
+  sampleData[46]!.score = { kind: "cp", value: 335 };
+  // 旧保存の精密解析に相当する3候補と、旧深読みの局面（印のない31手目を含む）をモックの決め方にそろえる。
+  const deepPlies = (await rtMock("deepOf(window.KIFU2)")) as number[];
+  const oldResults = sampleData.map((r) =>
+    deepPlies.includes(r.ply) ? { ...r, deep: { ...r } } : r,
+  );
+  // 新stdの結果は1候補・深読みなし。精密データを混ぜない。
+  const stdResults = sampleData.map((r) => ({
+    ...r,
+    candidates: r.candidates.slice(0, 1),
+  }));
+  fake.results = stdResults;
   // アプリ側の待機中にモックが完了しないよう、開始とタイマー停止を同じイベント内で行う。
   await m.evaluate(() => {
     (window as any).__compare(
@@ -725,7 +690,8 @@ async function run(width: number, height: number) {
   await m.evaluate(() => {
     (window as any).__compare("CUR.err=false; DB.usage.free=10; renderGame();");
   });
-  fake.remaining = 0;
+  fake.dailyRemaining = 0;
+  fake.ticketRemaining = 0;
   fake.createStatus = 429;
   await tap("もう一度");
   await pause(500);
@@ -736,7 +702,8 @@ async function run(width: number, height: number) {
     );
   });
   fake.online = true;
-  fake.remaining = 10;
+  fake.dailyRemaining = 1;
+  fake.ticketRemaining = 5;
   await a.goto(APP + "/settings");
   await pause(500);
   await a.goto(gameUrl);
@@ -758,9 +725,9 @@ async function run(width: number, height: number) {
     .waitFor({ timeout: 15000 });
   await shot("analysis-offline");
   fake.online = true;
-  fake.remaining = 99;
-  fake.precise = 19;
   fake.paid = true;
+  fake.dailyRemaining = 9;
+  fake.ticketRemaining = 5;
   fake.createStatus = 202;
   fake.status = "running";
   await m.evaluate(() => {
@@ -772,7 +739,6 @@ async function run(width: number, height: number) {
   await a.goto(APP + "/settings");
   await a.getByText("有料プラン", { exact: true }).waitFor();
   await a.goto(gameUrl);
-  await tap("精密解析");
   // 期限切れの応答不明は新しい解析を始めず、モックの共通ask部品と確認画面を比べる。
   fake.loseCreateResponse = true;
   await tap("解析する");
@@ -789,29 +755,14 @@ async function run(width: number, height: number) {
   await act("dlgno");
   await tap("やめる");
   fake.loseCreateResponse = false;
-  await tap("依頼を確認");
-  await tap("もう一度解析する");
-  fake.next = fake.results.length;
-  fake.deep = { total: 2, done: 1 };
-  await rtMock(
-    "RUN={id:CUR.id,kind:'pre',timer:0,done:N,total:N,deep:{total:2,done:1}}; renderGame()",
-  );
-  await a
-    .getByText("勝負所を深く読んでいます（1/2）", { exact: true })
-    .waitFor();
-  await shot("analysis-deep-running");
-  // 深読み済みの局面は、モックが決めたもの（30・31手目と悪手の前後）にそろえる
-  const deepPlies = (await rtMock("deepOf(window.KIFU2)")) as number[];
-  fake.results = fake.results.map((r) =>
-    deepPlies.includes(r.ply) ? { ...r, deep: { ...r } } : r,
-  );
-  fake.deep = { total: 2, done: 2 };
   fake.complete = true;
-  await a
-    .getByRole("button", { name: "中止", exact: true })
-    .waitFor({ state: "hidden" });
-  await a.getByRole("button", { name: "3位", exact: true }).waitFor();
-  await rtMock("DB.celebrated=false; finishRun()");
+  await tap("依頼を確認");
+  await a.clock.setSystemTime(new Date());
+  await tap("もう一度解析する");
+  // モックは旧精密解析のまま完了させ、新std（1候補・深読みなし）との見た目の差を残す。
+  await rtMock(
+    "RUN={id:CUR.id,kind:'pre',timer:0,done:N,total:N,deep:{total:6,done:6}}; DB.celebrated=false; finishRun()",
+  );
   await button("見てみる").waitFor();
   await shot("dialog-first-review");
   await act("dlgok");
@@ -821,7 +772,19 @@ async function run(width: number, height: number) {
   });
   await m.keyboard.press("Home");
   await tap("最初へ");
+  await a
+    .getByRole("button", { name: /^(最善|おすすめ|相手の最善)$/ })
+    .waitFor();
   await shot("analysis-completed");
+  // 旧保存の精密・深読み結果は、Webテストと同じく検証DBへ入れて複数候補と深読みを比較する。
+  const record = readKif(kif);
+  await seedSavedAnalysis(a, {
+    ...analysisInput(record),
+    mode: "precise",
+    results: oldResults,
+    jobId: "old-precise",
+  });
+  await a.reload();
   await rtMock("setPly(30)");
   await tap("棋譜を開く");
   await a.getByRole("button", { name: /^30 / }).click();
@@ -841,117 +804,6 @@ async function run(width: number, height: number) {
   await tap("閉じる");
   await m.keyboard.press("Home");
   await tap("最初へ");
-  // AIコーチ。非同期の偽APIだけを使い、実モデルへの費用は発生させない。
-  const aiMock = (code: string) =>
-    m.evaluate((code) => (window as any).__compare(code), code);
-  await act("ai");
-  await tap("AIに聞く");
-  await shot("coach-style");
-  await aiMock("AI.gen=true; renderAI()");
-  fake.coach.status = "pending";
-  await tap("解説をつくる");
-  await a.getByText("解説を作っています…", { exact: true }).waitFor();
-  await shot("coach-thinking");
-  await aiMock(
-    "AI.gen=false; CUR.ai={focus:AI.focus,detail:AI.detail,html:commentary(AI.focus,AI.detail),chat:[]}; renderAI()",
-  );
-  // 本文の内容をそろえて部品を比較。モック固有の「見本文」の注記だけを外す。
-  fake.coach.sections = (await m
-    .locator("#ai-main .blk, #scr .aim .blk")
-    .evaluateAll((els) =>
-      els.map((el) => ({
-        kind: el.classList.contains("adv") ? "advice" : "facts",
-        title: el.querySelector("h4")!.firstChild!.textContent!,
-        text: [...el.querySelectorAll("p")]
-          .map((p) => p.textContent)
-          .join("\n"),
-        references: [],
-      })),
-    )) as typeof fake.coach.sections;
-  if (!fake.coach.sections.length)
-    throw new Error("比較用のモック解説がありません");
-  await m
-    .locator("#scr .ain")
-    .evaluate(
-      (el) =>
-        (el.textContent =
-          "数字と指し手は、解析結果のままです。説明の文章はAIが書いています。"),
-    );
-  fake.coach.status = "completed";
-  await a.getByText("この対局のまとめ", { exact: true }).waitFor();
-  await shot("coach-commentary");
-  await act("aisize");
-  await tap("大きくする");
-  await aiMock(
-    "CUR.ai.chat.push({q:'次に何を練習するといい？',a:aiQuestions().find(q=>q.q==='次に何を練習するといい？').a(),face:'chat-explaining'}); renderAI(); R.aim.scrollTop=R.aim.scrollHeight",
-  );
-  fake.coach.sections = [
-    {
-      kind: "advice",
-      title: "答え",
-      text: "気になった局面を、分岐で指し直して確かめてみましょう。相手の手を自分で指してみると、ねらいが分かりやすくなります。",
-      references: [],
-    },
-  ];
-  await tap("次に何を練習するといい？");
-  await a.getByText("答え", { exact: true }).waitFor();
-  await a
-    .getByTestId("coach-sheet")
-    .getByText("答え", { exact: true })
-    .scrollIntoViewIfNeeded();
-  await shot("coach-question");
-  // AI固有の失敗はモックにないため、共通の文章部品で同じ理由を並べる。
-  fake.coach.status = "failed";
-  await a
-    .getByRole("textbox", { name: "AIコーチへの質問" })
-    .fill("もう少し教えて");
-  await tap("質問を送る");
-  const coachFailure =
-    "解説を終えられませんでした。今週の残りは減っていません。もう一度試せます";
-  const failure = a.getByText(coachFailure, { exact: true });
-  await failure.waitFor();
-  await aiMock(
-    `R.aim.innerHTML='<p class=hint>${coachFailure}</p><button class=tx-b>もう一度試す</button>'+R.aim.innerHTML; R.aim.scrollTop=0`,
-  );
-  await failure.scrollIntoViewIfNeeded();
-  await shot("coach-failed");
-  fake.coach.online = false;
-  await act("aiclose");
-  await tap("AIコーチを閉じる");
-  await act("ai");
-  await tap("AIに聞く");
-  await a.getByText(/通信できません。保存済みの解説/).waitFor();
-  await aiMock(
-    "R.aim.innerHTML='<p class=hint>通信できません。保存済みの解説は読めます。つながってから、もう一度試してください。</p><button class=tx-b>もう一度試す</button>'+R.aim.innerHTML",
-  );
-  await shot("coach-offline");
-  fake.coach.online = true;
-  fake.coach.remainingRatio = 0;
-  fake.coach.low = true;
-  await act("aiclose");
-  await tap("AIコーチを閉じる");
-  await aiMock("CUR.ai=null; DB.usage.ai=DB.usage.aiMax");
-  await a.evaluate(async () => {
-    const r = (globalThis as any).__r;
-    const mod = [...r.getModules().entries()].find(
-      ([, m]: any) =>
-        m.verboseName === "node_modules/expo-sqlite/build/index.js",
-    ) as any;
-    const db = await r(mod[0]).openDatabaseAsync("kifumate.db");
-    await db.runAsync("DELETE FROM coaches");
-  });
-  await a.reload();
-  await tap("最初へ");
-  await pause(2800);
-  await act("ai");
-  await tap("AIに聞く");
-  await shot("coach-limit");
-  await act("aiclose");
-  await tap("AIコーチを閉じる");
-  fake.coach.remainingRatio = 0.99;
-  fake.coach.low = false;
-  await aiMock("DB.usage.ai=37");
-
   await act("cand", "1");
   await tap("2位");
   await shot("analysis-candidate-2");
@@ -970,12 +822,14 @@ async function run(width: number, height: number) {
   await m.evaluate(() =>
     (window as any).__compare("DB.usage.precise=1; DB.usage.total=1; show();"),
   );
+  await a.getByLabel("今日の残り 9/10局", { exact: true }).waitFor();
   await shot("analysis-settings-paid");
   await plan("free");
   fake.paid = false;
-  fake.remaining = 9;
+  fake.dailyRemaining = 0;
+  fake.ticketRemaining = 5;
   await a.reload();
-  await pause(700);
+  await a.getByLabel("今日の残り 0/1局", { exact: true }).waitFor();
   await m.evaluate(() => (window as any).__compare("DB.usage.free=1; show();"));
   await shot("analysis-settings-free");
   // 戦績はモックの架空24局を検証DBへ同じタグ・勝敗で入れる。製品の判定精度とは独立した見た目の比較。
@@ -1067,7 +921,7 @@ async function run(width: number, height: number) {
   await shot("stats-edit-castle");
   await closeSheet();
   await tap("閉じる");
-  // 初回の7場面。製品に検証入口を設けず、検証用DBを空にして通常の初回起動へ。
+  // 初回の5場面。製品に検証入口を設けず、検証用DBを空にして通常の初回起動へ。
   await a.evaluate(async () => {
     const require = (globalThis as any).__r;
     const entry = [...require.getModules().entries()].find(
@@ -1076,15 +930,15 @@ async function run(width: number, height: number) {
     ) as any;
     const db = await require(entry[0]).openDatabaseAsync("kifumate.db");
     await db.execAsync(
-      "DELETE FROM games;DELETE FROM aliases;DELETE FROM settings;DELETE FROM coach_meta;DELETE FROM analysis_meta;",
+      "DELETE FROM games;DELETE FROM aliases;DELETE FROM settings;DELETE FROM analysis_meta;",
     );
   });
   await a.goto(APP);
   await a.getByText("kifumateへ ようこそ").waitFor();
   await ctl('.jump [data-jump="onb"]');
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 5; i++) {
     await shot(`onboarding-${i + 1}`);
-    if (i < 6) {
+    if (i < 4) {
       await act("onbnext");
       await tap(i === 0 ? "はじめる" : "次へ");
     }
@@ -1096,7 +950,7 @@ async function run(width: number, height: number) {
   await act("step", "first");
   await tap("最初へ");
   await shot("sample-game"); // モックの合成値ではなく、実探索の同梱値を表示する差を残す。
-  // 無料プラン・深読みのない解析：一覧の先頭に、有料プランの深読みの案内を1つだけ出す
+  // 無料プラン・深読みのない解析：モックに残る有料プランの深読み案内と、案内を撤去したアプリの差を残す
   await turns();
   await shot("turns-locked");
   await closeSheet();

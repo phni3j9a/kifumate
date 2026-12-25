@@ -1,7 +1,3 @@
-import { COACH_ENABLED } from "../../analysis/environment";
-import { CoachSheet } from "../../coach/sheet";
-import { useCoach } from "../../coach/provider";
-import type { Reference } from "../../coach/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BackHandler,
@@ -44,12 +40,13 @@ import {
 import { useGame } from "../../components/use-game";
 import { dateParts, moveText } from "../../core/format";
 import { Branch, gameOutcome, legalMoves, readStoredKif } from "../../core/kif";
-import { AnalysisPanel, redoPrecise } from "../../components/analysis-panel";
+import { AnalysisPanel } from "../../components/analysis-panel";
 import {
   TurningPointsButton,
   TurningPointsSheet,
 } from "../../components/turning-points";
 import { useAnalysis, useRealtime } from "../../analysis/provider";
+import { useEntitlements } from "../../entitlements/provider";
 import { positionKey } from "../../analysis/realtime-types";
 import {
   DeepReadButton,
@@ -61,7 +58,9 @@ import {
   comparisonPair,
   preferredResult,
   readingText,
+  resolveRealtimeSelection,
   type CandidateRow,
+  type RealtimeSelection,
   analysisInput,
   cp,
   percent,
@@ -76,8 +75,12 @@ import {
 import {
   needsRetryConfirmation,
   partialSaved,
-  type Mode,
 } from "../../analysis/types";
+import {
+  formatJst,
+  quotaExhausted,
+  usableQuota,
+} from "../../analysis/quota";
 import { deleteGame, toggleFavorite } from "../../storage/repository";
 
 /** 対局者名（.id）。手番の側はミント色になり「手番」と出る */
@@ -120,18 +123,11 @@ function PlayerName({
 }
 
 export default function GameScreen() {
-  const { id, coach } = useLocalSearchParams<{ id: string; coach?: string }>();
-  return (
-    <GameView key={id} id={id} openCoach={COACH_ENABLED && coach === "1"} />
-  );
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return <GameView key={id} id={id} />;
 }
-function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
-  const [coachOpen, setCoachOpen] = useState(openCoach);
-  const [coachFull, setCoachFull] = useState(false);
-  const [coachTop, setCoachTop] = useState(450);
-  const [coachFullTop, setCoachFullTop] = useState(46);
+function GameView({ id }: { id: string }) {
   const focused = useIsFocused();
-  const coach = useCoach();
   const { game, error, db } = useGame(id);
   const kif = game?.kif;
   const record = useMemo(
@@ -139,9 +135,7 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
     [kif],
   );
   const [ply, setPly] = useState(0),
-    [branch, setBranch] = useState<
-      (Branch & { reference?: Pick<Reference, "pv" | "score"> }) | null
-    >(null),
+    [branch, setBranch] = useState<Branch | null>(null),
     [, redraw] = useState(0);
   const [shallowCandidatesAt, setShallowCandidatesAt] = useState<number | null>(
     null,
@@ -157,6 +151,7 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
   const opened = useRef(false);
   const [initialized, setInitialized] = useState(false);
   const { records, offline, controller, ready, watchReview } = useAnalysis();
+  const access = useEntitlements();
   const undoBranch = useRef<(() => void) | null>(null);
   const clearBranchUndo = useCallback(() => {
     if (undoBranch.current) hideToast(undoBranch.current);
@@ -227,6 +222,9 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
       rt.status === "preparing" ||
       rt.status === "analyzing");
   const [candidateState, setCandidateState] = useState({ key: "", index: 0 });
+  const [realtimePick, setRealtimePick] = useState<RealtimeSelection | null>(
+    null,
+  );
   const candidateKey = `${ply}:${branch?.at}`;
   const candidate =
     candidateState.key === candidateKey ? candidateState.index : 0;
@@ -251,7 +249,7 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
     [record, results, game?.self_side],
   );
   const phases = useMemo(() => (record ? phaseRanges(record) : []), [record]);
-  // 勝負所の一覧は、解析がそろってから出す（解析中は好手の選び直しで行が入れかわる。復元した途中結果は全局の結果ではない）
+  // 勝負所の一覧は、解析がそろってから出す（解析中は候補の選び直しで行が入れかわる。復元した途中結果は全局の結果ではない）
   const turnsReady =
     !!analysis?.saved && !analysis.attempt && !partialSaved(analysis.saved);
   const turns = useMemo(
@@ -288,20 +286,16 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
   // 戻る操作は、まず分岐を抜ける（モックの back()）。
   useFocusEffect(
     useCallback(() => {
-      if (base === undefined && !coachOpen) return;
+      if (base === undefined) return;
       const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-        if (coachOpen) {
-          setCoachOpen(false);
-          return true;
-        }
-        setPly(base!);
+        setPly(base);
         setBranch(null);
         setSelected(null);
         setPromotion([]);
         return true;
       });
       return () => sub.remove();
-    }, [base, coachOpen]),
+    }, [base]),
   );
   if (!record || !game)
     return (
@@ -449,6 +443,8 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
   const point = evaluated[ply];
   const current = !branch ? results.find((r) => r.ply === ply) : undefined;
   const shown = preferredResult(current);
+  const nextMove = mainMoves[ply]?.move;
+  const next = !branch && nextMove instanceof Move ? nextMove : undefined;
   const rows = candidateRows(
     position,
     over || !current
@@ -456,9 +452,7 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
       : shallowCandidatesAt === ply
         ? { ...current, deep: undefined }
         : current,
-    mainMoves[ply]?.move instanceof Move
-      ? (mainMoves[ply]!.move as Move)
-      : undefined,
+    next,
     self,
     own,
   );
@@ -473,7 +467,6 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
         ? baseResult
         : preferredResult(baseResult);
     const lines = [
-      ...(branch.reference ? [branch.reference] : []),
       ...(atBase?.mate ? [{ pv: atBase.mate.pv, score: atBase.score }] : []),
       ...(atBase?.candidates || []),
     ];
@@ -494,8 +487,22 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
       };
     }
   }
-  const rtRow =
-    rtResult && candidateRows(position, rtResult, undefined, self, own)[0];
+  const rtRows = candidateRows(
+    position,
+    rtResult ?? undefined,
+    next,
+    self,
+    own,
+    "realtime",
+  );
+  const rtSelectionKey = `${branch ? "branch" : "main"}:${rtKey}`;
+  const { selection, index: rtSelected } = resolveRealtimeSelection(
+    realtimePick,
+    rtSelectionKey,
+    rtRows,
+  );
+  if (selection !== realtimePick) setRealtimePick(selection);
+  const rtRow = rtRows[rtSelected];
   if (rtRow) rtRow.reading = readingText(position, rtRow.pv);
   if (branch && rtResult) {
     branchRow = rtRow || {
@@ -536,7 +543,6 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
     !branch &&
     !over &&
     point?.mark &&
-    point.mark !== "好手" &&
     best &&
     last &&
     best !== last.usi
@@ -596,19 +602,19 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
       : Math.abs(value) < 150
         ? "ほぼ互角"
         : `${value > 0 === (self === Color.BLACK) ? (own ? "あなた" : "先手") : own ? "相手" : "後手"}が${Math.abs(value) < 450 ? "やや有利" : Math.abs(value) < 1000 ? "有利" : Math.abs(value) < 2000 ? "優勢" : "勝勢"}`;
-  function start(mode: Mode, confirmed = false) {
+  function start(confirmed = false) {
     const run = () => {
-      const { offline, quota } = controller.snapshot;
+      const { offline } = controller.snapshot;
       if (
         needsRetryConfirmation(controller.snapshot.records[id]?.attempt) &&
         !confirmed
       ) {
         ask({
           title: "前回の依頼の結果が分かりません",
-          text: "保存期間が過ぎている可能性があります。もう一度解析すると、今週の回数を新たに使うことがあります。",
+          text: "保存期間が過ぎている可能性があります。もう一度解析すると、今日の解析枠または解析チケットを新たに使うことがあります。",
           ok: "もう一度解析する",
           no: "やめる",
-          onOk: () => start(mode, true),
+          onOk: () => start(true),
         });
         return;
       }
@@ -619,33 +625,43 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
           text: "つながってから、もう一度お試しください。保存済みの棋譜と解析結果は見られます。",
           ok: "もう一度試す",
           onOk: () => {
-            void controller.sync().then(() => {
-              if (!controller.snapshot.offline) start(mode, confirmed);
-              else toast("通信できません。つながってからお試しください");
-            });
+            // 通信復帰時に解析APIだけでなく権利も照会し直す。sync内の不一致照会ともpendingで集約される。
+            void Promise.all([
+              controller.sync(),
+              access.controller.refresh().catch(() => {}),
+            ])
+              .then(() => {
+                if (!controller.snapshot.offline) start(confirmed);
+                else toast("通信できません。つながってからお試しください");
+              })
+              .catch(() =>
+                toast("通信できません。つながってからお試しください"),
+              );
           },
           no: "閉じる",
         });
         return;
       }
-      if (
-        quota &&
-        (quota.totalRemaining === 0 ||
-          (mode === "precise" && quota.preciseRemaining === 0))
-      ) {
+      // ダイアログを開いた時点のクロージャではなく、同期後・ポーリング後の最新状態を使う。
+      access.controller.expire();
+      const latest = access.controller.snapshot;
+      const quota =
+        latest.checked && !latest.offline
+          ? usableQuota(controller.snapshot.quota, latest.entitlement.paid)
+          : null;
+      if (quota && quotaExhausted(quota)) {
         ask({
-          title:
-            mode === "precise" && quota.totalRemaining > 0
-              ? "今週の精密解析は使い切りました"
-              : "今週の解析は使い切りました",
+          title: quota.paid
+            ? "今日の解析は使い切りました"
+            : "今日の解析枠と解析チケットを使い切りました",
           image: "sys-limit",
-          text: `月曜の午前0時（日本時間）に、また使えます。次の更新：${new Date(quota.resetsAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}。${quota.totalRemaining > 0 ? "ふつうの解析は使えます。" : "保存済みの結果は見られます。"}`,
-          ok: quota.totalRemaining > 0 ? "ふつうで解析する" : "閉じる",
-          single: quota.totalRemaining === 0,
-          onOk:
-            quota.totalRemaining > 0
-              ? () => start("std", confirmed)
-              : undefined,
+          text: quota.paid
+            ? `毎日0時（日本時間）に、また使えます。次のリセット：${formatJst(quota.dailyResetsAt)}（日本時間）。保存済みの結果は見られます。`
+            : `次のリセット：日次 ${formatJst(quota.dailyResetsAt)}・チケット ${formatJst(quota.ticketResetsAt)}（日本時間）。保存済みの結果は見られます。有料プランなら1日10局使えます。`,
+          ok: quota.paid ? "閉じる" : "有料プランを見る",
+          no: "閉じる",
+          single: quota.paid,
+          onOk: quota.paid ? undefined : () => router.push("/plan"),
         });
         return;
       }
@@ -653,7 +669,7 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
       setBranch(null);
       clear();
       void controller
-        .start(id, analysisInput(record!, mode), confirmed)
+        .start(id, analysisInput(record!), confirmed)
         .catch((e) =>
           toast(e instanceof Error ? e.message : "解析を依頼できませんでした"),
         );
@@ -662,9 +678,21 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
   }
   function tryRow(row: CandidateRow) {
     if (!row.move) return;
-    if (branch?.reference && branch.moves[branch.at]?.equals(row.move))
-      step(branch.at + 1);
-    else commit(row.move);
+    commit(row.move);
+  }
+  function deepReadAt(target: number) {
+    setSheet(null);
+    if (rt.paid === false) {
+      realtimeInfo();
+      return;
+    }
+    const input = realtimeInput(record!, target, null);
+    jumpMain(target);
+    if (!rt.hold) rtController.startReading(input, realtimeInfo);
+    else if (rt.positionKey !== positionKey(input)) rtController.showMain(input);
+    else if (rt.status === "paused") rtController.resumeReading();
+    else if (["offline", "failed", "off"].includes(rt.status))
+      rtController.retry();
   }
   const isFavorite = !!(favorite ?? game.favorite);
   async function fav() {
@@ -681,9 +709,7 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
     setSheet(null);
     ask({
       title: "この棋譜を削除しますか",
-      text: COACH_ENABLED
-        ? "解析結果と、AIコーチの解説・質問の履歴もいっしょに消えます。戦績からも外れます。元には戻せません。使った回数は戻りません。"
-        : "解析結果もいっしょに消えます。戦績からも外れます。元には戻せません。使った回数は戻りません。",
+      text: "解析結果もいっしょに消えます。戦績からも外れます。元には戻せません。使った回数は戻りません。",
       ok: "削除する",
       danger: true,
       onOk: async () => {
@@ -693,15 +719,6 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
             if (controller.snapshot.records[id]?.attempt) {
               toast(
                 "通信できないため中止を確認できません。つながってから削除してください",
-              );
-              return;
-            }
-          }
-          if (coach.controller.snapshot.records[id]?.attempt) {
-            await coach.controller.cancel(id);
-            if (coach.controller.snapshot.records[id]?.attempt) {
-              toast(
-                "通信できないためAIコーチの中止を確認できません。つながってから削除してください",
               );
               return;
             }
@@ -736,14 +753,7 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
   return (
     <Screen bottom>
       <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
-        <View
-          onLayout={(e) =>
-            setCoachFullTop(
-              e.nativeEvent.layout.y + e.nativeEvent.layout.height + 2,
-            )
-          }
-          style={[s.hd, { height: 42 + u * 0.4 }]}
-        >
+        <View style={[s.hd, { height: 42 + u * 0.4 }]}>
           <RoundButton
             icon="prev"
             label="戻る"
@@ -809,12 +819,7 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
           />
         </View>
         <View style={s.sp} />
-        <View
-          style={[
-            s.nmr,
-            { height: 21 + u * 0.2, opacity: coachOpen && coachFull ? 0 : 1 },
-          ]}
-        >
+        <View style={[s.nmr, { height: 21 + u * 0.2 }]}>
           <PlayerName
             name={nameOf(top)}
             color={top}
@@ -857,11 +862,6 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
           label={`${branch ? `分岐${at}手目` : plyLabel(ply)}の盤面`}
         />
         <View
-          onLayout={(e) =>
-            setCoachTop(
-              e.nativeEvent.layout.y + e.nativeEvent.layout.height + 3,
-            )
-          }
           style={[s.nmr, { height: 21 + u * 0.2, justifyContent: "flex-end" }]}
         >
           {branch ? (
@@ -961,22 +961,19 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
         </View>
         <View style={s.sp} />
         <AnalysisPanel
-          onCoach={
-            COACH_ENABLED
-              ? () => {
-                  clear();
-                  setCoachFull(false);
-                  setCoachOpen(true);
-                }
-              : undefined
-          }
           analysis={analysis}
           received={!!shown}
           branch={!!branch}
           branchRow={branchRow}
           realtime={branch || rt.hold ? rt : undefined}
           realtimeResult={rtResult}
-          realtimeRow={rtRow || undefined}
+          realtimeRows={rtRows}
+          realtimeSelected={rtSelected}
+          onSelectRealtime={(i) => {
+            const usi = rtRows[i]?.move?.usi;
+            if (usi) setRealtimePick({ key: rtSelectionKey, usi });
+            clear();
+          }}
           resumeRealtime={rtController.resumeReading}
           retryRealtime={rtController.retry}
           toggleRealtime={() => rtController.toggle()}
@@ -1078,9 +1075,7 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
                               ? "通信が戻ると、続きから再開します"
                               : "アプリを閉じても解析は続きます"
                         : "まだ解析していません"
-                      : point?.mark === "好手"
-                        ? "好手！"
-                        : deltaText}
+                      : deltaText}
                 </Text>
                 {recommendation && (
                   <Pressable
@@ -1117,38 +1112,6 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
         </View>
         <View style={s.spb} />
       </ScrollView>
-      {COACH_ENABLED && coachOpen && (
-        <CoachSheet
-          game={game}
-          onFullChange={setCoachFull}
-          halfTop={coachTop}
-          fullTop={coachFullTop}
-          onClose={() => setCoachOpen(false)}
-          ply={ply}
-          branch={!!branch}
-          start={() => start("precise")}
-          jump={jumpMain}
-          tryLine={({ ply: p, pv, score }) => {
-            clearBranchUndo();
-            setShallowCandidatesAt(null);
-            record.goto(p);
-            const next = new Branch(p, record.position);
-            for (const usi of pv) {
-              const m = next.position.createMoveByUSI(usi);
-              if (!m || !next.position.isValidMove(m)) break;
-              next.play(m);
-            }
-            next.step(Math.min(1, next.moves.length));
-            setPly(p);
-            setBranch(
-              Object.assign(next, {
-                reference: { pv: next.moves.map((m) => m.usi), score },
-              }),
-            );
-            clear();
-          }}
-        />
-      )}
       {sheet === "moves" && (
         <Sheet
           visible
@@ -1258,21 +1221,11 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
           own={own}
           you={own ? "あなた" : sideOf(self)}
           opponent={own ? "相手" : "後手"}
-          upgrade={
-            // 権利は照会済みの値で決める（解析回数の取得とは別。回数が未取得でも有料の人に有料プランを案内しない）
-            results.some((r) => r.deep) || rt.paid === null
-              ? null
-              : !rt.paid
-                ? "plan"
-                : analysis?.saved?.mode === "std"
-                  ? "redo"
-                  : null
-          }
-          onRedo={() => redoPrecise(start)}
           onJump={(to) => {
             setSheet(null);
             jumpMain(to);
           }}
+          onDeepRead={deepReadAt}
         />
       )}
       <Sheet

@@ -9,7 +9,7 @@ import {
   type Record as ShogiRecord,
 } from "tsshogi";
 import type { RealtimeInput } from "./realtime-types";
-import type { AnalysisResult, Input, Mode, Score } from "./types";
+import type { AnalysisResult, Input, Score } from "./types";
 export const preferredResult = (r?: AnalysisResult) => r?.deep ?? r;
 
 export const comparisonPair = (prev?: AnalysisResult, curr?: AnalysisResult) =>
@@ -30,13 +30,13 @@ export function scoreText(s: Score | null | undefined, self: Color) {
   const v = (self === Color.BLACK ? 1 : -1) * value;
   return Math.abs(v) >= 3000 ? `${v < 0 ? "−" : "+"}3000以上` : signed(v);
 }
-export function analysisInput(record: ShogiRecord, mode: Mode): Input {
+export function analysisInput(record: ShogiRecord): Input {
   return {
     initial: record.initialPosition.sfen,
     moves: record.moves
       .filter((n) => n.move instanceof Move)
       .map((n) => (n.move as Move).usi),
-    mode,
+    mode: "std",
   };
 }
 export function realtimeInput(
@@ -61,14 +61,14 @@ export function realtimeInput(
     ],
   };
 }
-export type Mark = "悪手" | "疑問手" | "好手" | "詰み逃し";
+export type Mark = "悪手" | "疑問手" | "詰み逃し";
 export interface Point {
   value: number | null;
   mark?: Mark;
   mate: boolean;
   self: boolean;
 }
-/** モックの勝率低下（20/10ポイント）と候補差による印。序盤30手は印を付けない。 */
+/** 勝率低下（20/10ポイント）と詰み逃しの印。序盤30手は印を付けない。 */
 export function pointsFor(
   record: ShogiRecord,
   results: AnalysisResult[],
@@ -81,8 +81,6 @@ export function pointsFor(
   const pos = new Position();
   pos.resetBySFEN(record.initialPosition.sfen);
   const points: Point[] = [];
-  let previousChecked = false;
-  const good: { i: number; gap: number; color: Color }[] = [];
   for (let i = 0; i <= moves.length; i++) {
     const current = by.get(i);
     const shown = preferredResult(current);
@@ -102,44 +100,12 @@ export function pointsFor(
       const drop = winRate(sign * before) - winRate(sign * after);
       if (!isBest && drop >= 20) point.mark = "悪手";
       else if (!isBest && drop >= 10) point.mark = "疑問手";
-      const second = cp(prev.candidates[1]?.score);
-      if (
-        isBest &&
-        second !== null &&
-        before * sign - second * sign >= 250 &&
-        before * sign >= -1000 &&
-        before * sign < 2000 &&
-        prev.score?.kind === "cp" &&
-        !moves[i - 1]!.capturedPieceType
-      ) {
-        if (
-          !previousChecked &&
-          !(i > 1 && moves[i - 2]!.to.equals(moves[i - 1]!.to))
-        )
-          good.push({ i, gap: before * sign - second * sign, color: mover });
-      }
       if (prev.mate && prev.mate.pv[0] !== moves[i - 1]!.usi)
         point.mark = "詰み逃し";
     }
     points.push(point);
-    if (i < moves.length) {
-      previousChecked = pos.checked;
-      pos.doMove(moves[i]!);
-    }
+    if (i < moves.length) pos.doMove(moves[i]!);
   }
-  good.sort((a, b) => b.gap - a.gap);
-  const chosen = new Set<number>();
-  for (const color of [Color.BLACK, Color.WHITE]) {
-    const g = good.find((g) => g.color === color);
-    if (g) chosen.add(g.i);
-  }
-  for (const g of good) {
-    if (chosen.size >= 3) break;
-    chosen.add(g.i);
-  }
-  chosen.forEach((i) => {
-    if (!points[i]!.mark) points[i]!.mark = "好手";
-  });
   return points;
 }
 export function startPly(points: Point[]) {
@@ -267,6 +233,7 @@ export function candidateRows(
   next: Move | undefined,
   self: Color,
   own: boolean,
+  source: "saved" | "realtime" = "saved",
 ): CandidateRow[] {
   const result = preferredResult(analysis);
   if (!result) return [];
@@ -312,6 +279,9 @@ export function candidateRows(
       game,
     });
   });
+  // リアルタイムには比較用の本譜行を足さない。詰みを先頭に加えた場合もPV数に収める。
+  if (source === "realtime")
+    return rows.slice(0, Math.min(3, result.candidates.length || 1));
   if (next && !rows.some((r) => r.game))
     rows.push({
       label: "本譜",
@@ -322,6 +292,23 @@ export function candidateRows(
       game: true,
     });
   return rows;
+}
+export interface RealtimeSelection {
+  key: string;
+  usi: string;
+}
+/** 順位が変わっても選んだ手を追い、候補から消えた手は再登場しても選び直さない。 */
+export function resolveRealtimeSelection(
+  selection: RealtimeSelection | null,
+  key: string,
+  rows: CandidateRow[],
+) {
+  if (selection?.key === key) {
+    const index = rows.findIndex((row) => row.move?.usi === selection.usi);
+    if (index >= 0) return { selection, index };
+  }
+  const usi = rows[0]?.move?.usi;
+  return { selection: usi ? { key, usi } : null, index: 0 };
 }
 export function readingText(position: ImmutablePosition, pv: string[]) {
   const p = new Position();

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import worker, { Device, type Env } from '../src/index';
 import { Invitations, limit } from '../src/invitations';
 import { generateInviteCode, normalizeInviteCode } from '../src/invite-code.mjs';
-import { sha256 } from '../src/model';
+import { sha256, dayStart, monthStart } from '../src/model';
 
 const bindings = env as unknown as Env;
 const registry = () => bindings.INVITATIONS.getByName(crypto.randomUUID());
@@ -79,18 +79,19 @@ describe('招待コードの永続権利', () => {
     await runInDurableObject(store, (_, state) => state.storage.sql.exec('UPDATE attempts SET started=?', Date.now() - 900_001));
     expect(await store.attempt('a', 'ip-a')).toBe(true);
   });
-  it('アプリAPIは入力後に有料になり、取消はquotaと精密APIへ次の呼び出しで反映する', async () => {
+  it('アプリAPIは入力後に有料になり、取消はquotaへ次の呼び出しで反映する', async () => {
     const token = await device(), store = bindings.INVITATIONS.getByName('registry');
     const {code, hash} = await issue(store);
     const request = (path: string, method = 'GET', data?: unknown) => SELF.fetch('https://api' + path, {
       method, headers: {...headers(token), 'X-Dev-Paid': '1'}, ...(data === undefined ? {} : {body: JSON.stringify(data)}),
     });
     expect(await (await request('/v1/entitlements')).json()).toEqual({paid: false, source: null, expiresAt: null});
+    expect(await (await request('/v1/quota')).json()).toMatchObject({paid: false, dailyLimit: 1});
     expect(await (await request('/v1/invitations/redeem', 'POST', {code})).json()).toEqual({paid: true, source: 'invite', expiresAt: null});
-    expect((await (await request('/v1/quota')).json() as any).paid).toBe(true);
+    expect(await (await request('/v1/quota')).json()).toMatchObject({paid: true, dailyLimit: 10});
     await store.revoke(hash);
-    expect((await (await request('/v1/quota')).json() as any).paid).toBe(false);
-    expect((await request('/v1/jobs', 'POST', {initial: 'startpos', moves: [], mode: 'precise'})).status).toBe(403);
+    expect(await (await request('/v1/quota')).json()).toMatchObject({paid: false, dailyLimit: 1});
+    expect((await request('/v1/jobs', 'POST', {initial: 'startpos', moves: [], mode: 'precise'})).status).toBe(400);
     expect((await request('/v1/invitations/redeem', 'POST', {code})).status).toBe(400);
   });
   it('APIでも全角・小文字・読み替えの入力を同じハッシュとして扱い、原文を保存しない', async () => {
@@ -109,19 +110,26 @@ describe('招待コードの永続権利', () => {
       expect(JSON.stringify(rows)).not.toContain(canonical);
     } finally { await store.revoke(hash); }
   });
-  it('本文受信中に取り消された精密解析を受理しない', async () => {
+  it('本文受信中に取り消された有料権利を次のジョブ受理で再確認し、無料枠を使う', async () => {
     const token = await device(), hash = await sha256(token), store = bindings.INVITATIONS.getByName('registry');
     const invitation = await issue(store);
-    await store.redeem(hash, invitation.hash);
     const stub = bindings.DEVICES.getByName(hash);
+    const now = Date.now();
+    await runInDurableObject(stub, (_instance, state) => {
+      state.storage.sql.exec("INSERT INTO quota_usage VALUES ('daily',?,1) ON CONFLICT(kind,period) DO UPDATE SET used=excluded.used", dayStart(now));
+      state.storage.sql.exec("INSERT INTO quota_usage VALUES ('ticket',?,5) ON CONFLICT(kind,period) DO UPDATE SET used=excluded.used", monthStart(now));
+    });
+    await store.redeem(hash, invitation.hash);
     await runInDurableObject(stub, async (instance: Device) => {
       let release!: () => void, entered!: () => void;
       const gate = new Promise<void>(resolve => {release = resolve;});
       const started = new Promise<void>(resolve => {entered = resolve;});
-      const body = new ReadableStream({async pull(controller) { entered(); await gate; controller.enqueue(new TextEncoder().encode(JSON.stringify({initial: 'startpos', moves: [], mode: 'precise'}))); controller.close(); }});
+      const body = new ReadableStream({async pull(controller) { entered(); await gate; controller.enqueue(new TextEncoder().encode(JSON.stringify({initial: 'startpos', moves: []}))); controller.close(); }});
       const pending = instance.fetch(new Request('https://device/v1/jobs', {method: 'POST', headers: {'Content-Type': 'application/json'}, body}));
       await started; await (instance as any).env.INVITATIONS.getByName('registry').revoke(invitation.hash); release();
-      expect((await pending).status).toBe(403);
+      const response = await pending;
+      expect(response.status).toBe(429);
+      expect(await response.json()).toMatchObject({error: 'daily_limit', quota: {paid: false, dailyRemaining: 0, ticketRemaining: 0}});
     });
   });
   it('不正形式も試行として数え、6回目はJSONを読む前に拒否する', async () => {
@@ -156,7 +164,7 @@ describe('入口のレート制限と管理認証', () => {
     const denied = {limit: async () => ({success: false})};
     const registration = await worker.fetch(new Request('https://api/v1/devices', {method: 'POST'}), {...config, REGISTRATION_LIMITER: denied});
     expect(registration.status).toBe(429); expect(registration.headers.get('Retry-After')).toBe('60');
-    for (const path of ['/v1/quota', '/v1/jobs', '/v1/realtime', '/v1/coach', '/v1/entitlements']) {
+    for (const path of ['/v1/quota', '/v1/jobs', '/v1/realtime', '/v1/entitlements']) {
       expect((await worker.fetch(new Request('https://api' + path, {headers: headers(token)}), {...config, API_LIMITER: denied})).status).toBe(429);
     }
     expect((await worker.fetch(new Request('https://api/v1/jobs', {method: 'POST', headers: headers(token), body: '{}'}), {...config, WRITE_LIMITER: denied})).status).toBe(429);

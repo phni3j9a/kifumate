@@ -188,9 +188,7 @@ SCR.addEventListener('input', (e) => {
     if (c) c.hidden = !t.value;
     t.classList.toggle('ng', impState() === 'bad');
   }
-  else if (t.id === 'goal-in') DB.profile.goal = t.value;
   else if (t.id === 'onb-name') ONB.name = t.value;
-  else if (t.id === 'onb-goal') ONB.goal = t.value;
 });
 
 /* ---------- import ---------- */
@@ -223,7 +221,7 @@ function impResultHTML() {
   /* on the paid plan the kind of analysis is chosen here, so a precise analysis is never spent unnoticed */
   const kind = paid() && preciseLeft() ? S.kind : 'std';
   const pick = paid() ? `<div class="sg" role="group" aria-label="解析の種類"><button type="button" data-a="impkind" data-v="pre" aria-pressed="${kind === 'pre'}"${preciseLeft() ? '' : ' disabled'}>精密解析（今週あと${preciseLeft()}局）</button><button type="button" data-a="impkind" data-v="std" aria-pressed="${kind === 'std'}">ふつうの解析</button></div>` : '';
-  const note = !DB.online ? '通信できないため、解析はつながってから始まります' : RUN ? 'いまの解析が終わったら、続けて解析します' : !paid() ? `今週の解析　あと${freeLeft()}局` : kind === 'pre' ? '精密解析を1局分使います（候補3手・深い読み・AIコーチ）' : '候補1手です。AIコーチは、精密解析した対局で使えます';
+  const note = !DB.online ? '通信できないため、解析はつながってから始まります' : RUN ? 'いまの解析が終わったら、続けて解析します' : !paid() ? `今週の解析　あと${freeLeft()}局` : kind === 'pre' ? '精密解析を1局分使います（候補3手・深い読み）' : '候補1手です';
   return h + `<div class="acts">${pick}<button type="button" class="bt pri wide" data-a="impsave" data-v="1"${off}>保存して解析する</button><small>${note}</small><button type="button" class="bt wide" data-a="impsave" data-v="0"${off}>保存だけする</button></div>`;
 }
 A.impkind = (v) => { S.kind = v; R.vpage.querySelector('[data-b2="impres"]').innerHTML = impResultHTML(); };
@@ -380,8 +378,8 @@ function settingsTab() {
     : `<div class="cd plc"><div class="pn"><b>無料プラン</b></div>${meter('今週の解析', u.free, u.freeMax, '局', '毎週 月曜の午前0時（日本時間）に 0 に戻ります')}<button type="button" class="bt sm wide" data-a="nav" data-v="plan">有料プランを見る</button><div class="lnk"><button type="button" class="tx-b" data-a="restorebuy">購入を復元</button></div></div>`;
   const row = (v, icon, title, sub) => `<button type="button" class="rw" data-a="nav" data-v="${v}"><span class="ri"><svg class="ic"><use href="#${icon}"/></svg></span><span class="rx"><b>${title}</b><span>${sub}</span></span><svg class="ic"><use href="#i-next"/></svg></button>`;
   return `<header class="ab"><h2>設定</h2></header><div class="pgc">${plan}
-    <h3 class="st">対局と解説</h3>
-    <div class="cd">${row('names', 'i-user', '自分の対局者名', esc(DB.names.join('、')) || '未登録')}${row('profile', 'i-flag', '学習プロフィール', `練習中の戦法：${DB.profile.practice.join('・') || 'なし'}`)}</div>
+    <h3 class="st">対局</h3>
+    <div class="cd">${row('names', 'i-user', '自分の対局者名', esc(DB.names.join('、')) || '未登録')}</div>
     <h3 class="st">データ</h3>
     <div class="cd">${row('backup', 'i-box', 'バックアップと復元', '機種変更のときはここから')}</div>
     <h3 class="st">このアプリ</h3>
@@ -394,27 +392,27 @@ function namesPage() {
     <p class="hint">どの名前にも当てはまらない棋譜や、先手と後手の両方に当てはまる棋譜は、取り込むときにどちらかを選べます。</p>
     <p class="hint">名前を外しても、取り込み済みの棋譜の勝ち負けは変わりません。これから取り込む棋譜で、自動では見分けなくなります。</p></div>` };
 }
+SCR.addEventListener('submit', (e) => {
+  if (e.target.dataset.f !== 'name') return;
+  e.preventDefault();
+  const inp = document.getElementById('name-in'), n = inp.value.trim();
+  if (!n) return;
+  if (DB.names.includes(n)) { toast('その名前は登録済みです'); return; }
+  DB.names.push(n);
+  show();
+  const hit = DB.games.filter((g) => !g.self && !g.sample && (g.sente === n || g.gote === n));
+  if (hit.length) ask(`保存済みの棋譜に「${esc(n)}」がいます`, `${hit.length}局で、対局者の名前が「${esc(n)}」です。自分の対局として戦績に数えますか？`, '数える', () => { hit.forEach((g) => { g.self = g.sente === n ? 's' : 'g'; g._v = null; }); show(); toast(`${hit.length}局を自分の対局にしました`); }, { no: 'そのまま' });
+  else toast(`「${n}」を登録しました`);
+});
 A.namedel = (i) => {
   const n = DB.names.splice(+i, 1)[0];
   show();
   toast(`「${n}」を外しました`, { label: '元に戻す', fn: () => { DB.names.splice(+i, 0, n); show(); } });
 };
-function profilePage() {
-  const pr = DB.profile, all = PRACTICE;
-  return { title: '学習プロフィール', html: `<div class="pgc">${paid() ? '' : '<p class="mockn" style="margin:0 0 10px">AIコーチ（有料プラン）の解説に使われる設定です。</p>'}
-    <h3 class="st">練習中の戦法（いくつでも）</h3><div class="opt">${all.map((s) => `<button type="button" class="ch mul" data-a="pract" data-v="${s}" aria-pressed="${pr.practice.includes(s)}">${s}</button>`).join('')}</div>
-    <h3 class="st">目標</h3><textarea id="goal-in" class="ta" style="height:92px" maxlength="200" aria-label="目標" placeholder="例：初段になりたい、終盤を強くしたい">${esc(pr.goal)}</textarea>
-    <h3 class="st">いつもの解説スタイル</h3>${fl('どこを中心に')}<div class="opt">${FOCUS.map((x) => `<button type="button" class="ch" data-a="dfocus" data-v="${x}" aria-pressed="${DB.style.focus === x}">${x}</button>`).join('')}</div>
-    ${fl('詳しさ')}<div class="sg" role="group" aria-label="詳しさ">${DETAIL.map((x) => `<button type="button" data-a="ddetail" data-v="${x}" aria-pressed="${DB.style.detail === x}">${x}</button>`).join('')}</div>
-    <p class="hint">変更はすぐに保存され、次に作る解説から反映されます。解説を作るときに、その対局だけ別のスタイルにもできます。</p></div>` };
-}
-A.pract = (v) => { const a = DB.profile.practice, i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v); show(); };
-A.dfocus = (v) => { DB.style.focus = v; show(); };
-A.ddetail = (v) => { DB.style.detail = v; show(); };
 function backupPage() {
   const n = DB.games.length;
   return { title: 'バックアップと復元', html: `<div class="pgc">
-    <div class="cd bkc"><b>バックアップを書き出す</b><p>棋譜 ${n}局、解析結果、戦法と囲いの修正、AIコーチの解説と質問の履歴、学習プロフィール、設定を、1つのファイルにまとめます。</p><button type="button" class="bt pri wide" data-a="bkout"><svg class="ic"><use href="#i-export"/></svg>書き出す</button><small class="bkd">${DB.first ? 'まだ書き出していません' : '最後に書き出した日：2026年11月2日'}</small></div>
+    <div class="cd bkc"><b>バックアップを書き出す</b><p>棋譜 ${n}局、解析結果、戦法と囲いの修正、設定を、1つのファイルにまとめます。</p><button type="button" class="bt pri wide" data-a="bkout"><svg class="ic"><use href="#i-export"/></svg>書き出す</button><small class="bkd">${DB.first ? 'まだ書き出していません' : '最後に書き出した日：2026年11月2日'}</small></div>
     <div class="cd bkc"><b>バックアップから復元する</b><p>書き出したファイルを選ぶと、中身を確かめてから、この端末のデータを置きかえます。iPhone と Android の間でも、棋譜や設定を移せます。</p><button type="button" class="bt wide" data-a="bkin"><svg class="ic"><use href="#i-file"/></svg>ファイルを選ぶ</button></div>
     <p class="hint">データはこの端末の中だけに保存されています。アカウント登録や自動の同期はありません。機種変更の前に、ここから書き出してください。</p>
     <p class="hint">有料プランの購入情報は、バックアップには入りません。同じ種類の端末どうし（iPhone から iPhone、Android から Android）なら、新しい端末の「有料プラン」画面の「購入を復元」で引き継げます。iPhone と Android の間では、有料プランは引き継げません。</p></div>` };
@@ -427,17 +425,16 @@ function planPage() {
   const ok = '<span class="ok"><svg class="ic"><use href="#i-check"/></svg></span>', no = '<span class="no">—</span>';
   const head = paid()
     ? `<div class="cd plc"><div class="pn"><b>有料プラン</b><i>利用中</i></div>${meter('精密解析（今週）', u.precise, u.preciseMax, '局')}${meter('解析の合計（今週）', u.total, u.totalMax, '局', '合計には精密解析も含みます。毎週 月曜の午前0時（日本時間）に 0 に戻ります')}</div>`
-    : `<div class="cd pwl">${pic('onb-5', 'pwi')}<div><div class="prc"><small>月額</small>780<small>円</small></div><p>精密解析、リアルタイム解析、AIコーチの解説と質問が使えます。</p></div></div>`;
+    : `<div class="cd pwl">${pic('onb-5', 'pwi')}<div><div class="prc"><small>月額</small>780<small>円</small></div><p>精密解析とリアルタイム解析が使えます。</p></div></div>`;
   return { title: '有料プラン', html: `<div class="pgc">${head}
     <table class="cmp"><thead><tr><th>できること</th><th>無料</th><th>有料</th></tr></thead><tbody>
       ${rowc('棋譜の保存・再生<br>戦績の集計', ok, ok)}
       ${rowc('対局の解析', `<b>ふつうの解析<br>週${u.freeMax}局</b><br>候補1手`, `<b>精密解析<br>週${u.preciseMax}局</b><br>候補3手・深い読み<br>合計 週${u.totalMax}局`)}
       ${rowc('分岐して手を試す', ok, ok)}
       ${rowc('リアルタイム解析', no, ok)}
-      ${rowc('AIコーチ', no, '<b>解説と質問</b>')}
     </tbody></table>
-    <p class="hint">リアルタイム解析は月${u.rtMax}分（解析が動いている間を数えます）、AIコーチは月${u.aiMax}回まで使えます。残りが少なくなったら、お知らせします。</p>
-    <p class="mockn"><b>モック</b>　価格は仮の数字です。週の区切り（月曜の午前0時）と、リアルタイム解析・AIコーチの上限の期間（月ごと）は、仮に置いています。</p>
+    <p class="hint">リアルタイム解析は月${u.rtMax}分（解析が動いている間を数えます）です。残りが少なくなったら、お知らせします。</p>
+    <p class="mockn"><b>モック</b>　価格は仮の数字です。週の区切り（月曜の午前0時）と、リアルタイム解析の上限の期間（月ごと）は、仮に置いています。</p>
     <div class="acts">${paid() ? '<button type="button" class="bt wide" data-a="toast" data-v="実際のアプリでは、ストアの定期購入の画面が開きます">プランを管理する</button>' : '<button type="button" class="bt pri wide" data-a="subscribe">月額780円で登録する</button><small>毎月自動で更新されます。解約はいつでも、ストアの設定からできます。</small>'}</div>
     <div class="lnk"><button type="button" class="tx-b" data-a="restorebuy">購入を復元</button><button type="button" class="tx-b" data-a="toast" data-v="利用規約のページを開きます（モック）">利用規約</button><button type="button" class="tx-b" data-a="toast" data-v="プライバシーポリシーのページを開きます（モック）">プライバシーポリシー</button></div></div>` };
 }
@@ -517,7 +514,7 @@ function renderRoot(restore) {
   const el = R.tabc.querySelector('.gl, .pgc');
   if (el) el.scrollTop = y;
 }
-const PAGES = { import: importPage, flist: flistPage, names: namesPage, profile: profilePage, backup: backupPage, plan: planPage, about: aboutPage, info: infoPage };
+const PAGES = { import: importPage, flist: flistPage, names: namesPage, backup: backupPage, plan: planPage, about: aboutPage, info: infoPage };
 function renderPage(t, restore) {
   const pg = PAGES[t.t](t), sel = '.pgc, .gl';
   const old = R.vpage.querySelector(sel), y = restore ? t.y || 0 : old && R.vpage.dataset.key === t.t ? old.scrollTop : 0;

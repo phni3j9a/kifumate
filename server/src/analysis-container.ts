@@ -55,7 +55,9 @@ export class StandardJob extends DurableObject<unknown> {
     }
   }
 }
-export class PreciseJob extends StandardJob { protected vcpu = 2; }
+// 新規の精密解析は廃止。既存のDurable Object bindingを破壊的に削除しないためクラスだけを残し、
+// 新しい全局解析と同じ 1 vCPU に揃える。
+export class PreciseJob extends StandardJob {}
 interface EngineRun { generation: number; account: string; session: string; lastAlive: number; ended?: number; stopping?: boolean }
 export class RealtimeEngine extends StandardJob {
   protected get idleMs() { return 310_000; }

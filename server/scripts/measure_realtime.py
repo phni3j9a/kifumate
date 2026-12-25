@@ -40,7 +40,7 @@ def main():
                 raise RuntimeError(f"解析未完了: {reply['status']} / {reply['error']}")
             time.sleep(0.25)
         raise RuntimeError('休止期限までに期待する結果を取得できませんでした')
-    weekly = call(args.url + '/v1/quota', token=token)
+    quota_before = call(args.url + '/v1/quota', token=token)
     try:
         before = request()
         assert before['paid'] and before['status'] == 'off', '新規の有料端末を使用してください'
@@ -104,7 +104,7 @@ def main():
         assert used - paused_used >= args.hold_seconds * 1000 - 1000
         time.sleep(1)
         assert request()['quota']['usedMs'] == used
-        assert call(args.url + '/v1/quota', token=token)['completed'] == weekly['completed']
+        assert call(args.url + '/v1/quota', token=token)['completed'] == quota_before['completed']
         print(json.dumps({'場面': '停止', 'hold使用ms': used - paused_used, '今回の合計使用ms': used - before['quota']['usedMs']}, ensure_ascii=False), flush=True)
     finally:
         if session:

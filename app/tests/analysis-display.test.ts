@@ -8,6 +8,7 @@ import {
   cp,
   pointsFor,
   readingText,
+  resolveRealtimeSelection,
   scoreText,
   startPly,
   turningPoints,
@@ -40,8 +41,9 @@ const result = (ply: number, value: number): AnalysisResult => ({
 test("API入力に名前を含めず、開始局面と本譜だけ（現在の手数を変えない）", () => {
   const r = readKif(readFileSync("tests/fixtures/standard.kif", "utf8"));
   r.goto(2);
-  const i = analysisInput(r, "precise");
+  const i = analysisInput(r);
   assert.deepEqual(Object.keys(i), ["initial", "moves", "mode"]);
+  assert.equal(i.mode, "std");
   assert.equal(i.moves.length, 5);
   assert.equal(r.current.ply, 2);
   assert.equal(i.initial, r.initialPosition.sfen);
@@ -159,7 +161,7 @@ test("悪手・疑問手は同じ深さの組で判定し、グラフは局面�
   );
 });
 
-test("深読みの証明済み詰みと好手も前後がそろったときだけ判定に使う", () => {
+test("深読みの証明済み詰みは前後がそろったときだけ判定に使い、好手は付けない", () => {
   const r = record();
   const ply = r.moves.findIndex(
     (n, i) =>
@@ -203,9 +205,22 @@ test("深読みの証明済み詰みと好手も前後がそろったときだ�
       },
     ],
   };
-  assert.equal(pts(good)?.mark, "好手");
+  assert.equal(pts(good)?.mark, undefined);
   assert.equal(
     pointsFor(r, [{ ...prev, deep: good }, current], Color.BLACK)[ply]?.mark,
+    undefined,
+  );
+  // 形勢が大きく良くなった自分の手にも好手の印を付けない
+  const sharp = {
+    ...prev,
+    candidates: [{ rank: 1, depth: 20, move, pv: [move], score: prev.score }],
+  };
+  assert.equal(
+    pointsFor(
+      r,
+      [sharp, { ...current, score: { kind: "cp" as const, value: 1200 } }],
+      Color.BLACK,
+    )[ply]?.mark,
     undefined,
   );
 });
@@ -381,6 +396,44 @@ test("候補と読み筋は深読みを優先し、深読みなしなら従来�
   assert.deepEqual(rows(shallow)[0]?.pv, ["7g7f", "3c3d"]);
 });
 
+test("リアルタイムは本譜を追加せずPV1→最大3件。順位変更後も先頭手を追い、候補外なら先頭へ戻す", () => {
+  const r = record();
+  r.goto(0);
+  const next = r.position.createMoveByUSI("7g7f")!;
+  const rows = (...moves: string[]) =>
+    candidateRows(
+      r.position,
+      {
+        ...result(0, 50),
+        candidates: moves.map((move, i) => ({
+          rank: i + 1,
+          move,
+          pv: [move],
+          score: null,
+          depth: 10,
+        })),
+      },
+      next,
+      Color.BLACK,
+      false,
+      "realtime",
+    );
+  assert.equal(rows().length, 0);
+  const initial = rows("2g2f");
+  assert.equal(initial.length, 1);
+  assert.equal(initial[0]?.game, false);
+  const { selection } = resolveRealtimeSelection(null, "a", initial);
+  const more = rows("7g7f", "5g5f", "2g2f", "6g6f");
+  assert.equal(more.length, 3);
+  assert.equal(more[0]?.game, true);
+  assert.equal(resolveRealtimeSelection(selection, "a", more).index, 2);
+  assert.equal(resolveRealtimeSelection(selection, "b", more).index, 0);
+  const removed = resolveRealtimeSelection(selection, "a", rows("5g5f"));
+  assert.equal(removed.index, 0);
+  assert.equal(resolveRealtimeSelection(removed.selection, "a", more).index, 1);
+  assert.equal(resolveRealtimeSelection(selection, "a", []).selection, null);
+});
+
 test("復元した途中結果は解析済み扱いにせず、結果のない局面は未解析と分かる", async () => {
   const { partialSaved } = await import("../src/analysis/types");
   const saved = {
@@ -388,7 +441,6 @@ test("復元した途中結果は解析済み扱いにせず、結果のない�
     moves: ["7g7f"],
     mode: "precise" as const,
     results: [result(0, 0)],
-    coachProof: null,
     jobId: "",
     partial: true,
   };

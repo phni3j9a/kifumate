@@ -520,11 +520,7 @@ export function Board({
               <Circle
                 r={21}
                 fill={
-                  mark === "悪手"
-                    ? colors.coral
-                    : mark === "好手"
-                      ? colors.mint
-                      : colors.orange
+                  mark === "悪手" ? colors.coral : colors.orange
                 }
                 stroke={colors.ink}
                 strokeWidth={4}
@@ -536,7 +532,7 @@ export function Board({
                 fontSize={28}
                 fill={colors.ink}
               >
-                {mark === "悪手" ? "×" : mark === "好手" ? "◎" : "△"}
+                {mark === "悪手" ? "×" : "△"}
               </SvgText>
             </G>
           )}

@@ -43,6 +43,7 @@ def test_info_and_normalization():
     {'initial': 'k9/9/9/9/9/9/9/9/8K b - 1'},
     {'initial': 'k8/9/9/9/9/9/9/9/+K8 b - 1'},
     {'ply': True}, {'moves': ['7g7f'] * 513}, {'sente': '個人情報'},
+    {'mode': 'precise'},
 ])
 def test_reject_invalid(kwargs):
     with pytest.raises(bridge.InvalidInput):
@@ -71,16 +72,54 @@ def test_fake_engine_usi_protocol(monkeypatch):
         assert result['mate'] is None
         assert 'INTERNAL_NAME' not in json.dumps(result)
         assert commands == ['setoption name Threads value 1', 'setoption name MultiPV value 1',
-                            'isready', 'usinewgame', 'position startpos', 'go movetime 250']
+                            'isready', 'usinewgame', 'position startpos', 'go movetime 150']
         assert 'terminal' not in result
+        commands.clear()
+        # cancelだけ渡す初回のリアルタイムはstdの150msではなく250msのまま。
+        assert engine.analyze(payload(), threading.Event())['score'] == {'kind': 'cp', 'value': 123}
+        assert commands == ['position startpos', 'go movetime 250']
         commands.clear()
         for ms in (500, 60_000):
             assert engine.analyze(payload(), movetime_ms=ms)['terminal'] is False
         assert commands == ['position startpos', 'go movetime 500', 'position startpos', 'go movetime 60000']
         commands.clear()
-        assert 'terminal' not in engine.analyze(payload(mode='precise'))
-        assert commands == ['setoption name Threads value 2', 'setoption name MultiPV value 3',
-                            'isready', 'usinewgame', 'position startpos', 'go movetime 1000']
+        with pytest.raises(bridge.InvalidInput):
+            engine.analyze(payload(mode='precise'))
+        assert commands == []
+        assert 'terminal' not in engine.analyze(payload())
+        assert commands == ['position startpos', 'go movetime 150']
+    finally:
+        engine.close()
+
+
+def test_realtime_options_are_independent_and_cached_by_threads_and_multipv(monkeypatch):
+    monkeypatch.setitem(bridge.MODES, 'std', (999, 2, 2))
+    engine = bridge.Engine([sys.executable, str(ROOT / 'tests/fake_engine.py'), '--multipv'])
+    monkeypatch.setattr(engine, 'send', Mock(wraps=engine.send))
+    try:
+        engine.analyze(payload())
+        initial = engine.analyze(payload(), threading.Event())
+        assert [c['rank'] for c in initial['candidates']] == [1]
+        # 同じmode='std'のまま、継続探索だけMultiPV 3へ変更する。
+        continuation = engine.analyze(payload(), movetime_ms=500, continuation=True)
+        assert [(c['rank'], c['move']) for c in continuation['candidates']] == [
+            (1, '7g7f'), (2, '2g2f'), (3, '6g6f')]
+        assert continuation['score'] == {'kind': 'cp', 'value': 123}
+        engine.analyze(payload(), movetime_ms=1000, continuation=True)
+        engine.analyze(payload(), movetime_ms=2000, continuation=True)
+        reset = engine.analyze(payload(), movetime_ms=250)
+        assert [c['rank'] for c in reset['candidates']] == [1]
+        assert [c.args[0] for c in engine.send.call_args_list] == [
+            'setoption name Threads value 2', 'setoption name MultiPV value 2', 'isready', 'usinewgame',
+            'position startpos', 'go movetime 999',
+            'setoption name Threads value 1', 'setoption name MultiPV value 1', 'isready', 'usinewgame',
+            'position startpos', 'go movetime 250',
+            'setoption name Threads value 1', 'setoption name MultiPV value 3', 'isready', 'usinewgame',
+            'position startpos', 'go movetime 500', 'position startpos', 'go movetime 1000',
+            'position startpos', 'go movetime 2000',
+            'setoption name Threads value 1', 'setoption name MultiPV value 1', 'isready', 'usinewgame',
+            'position startpos', 'go movetime 250',
+        ]
     finally:
         engine.close()
 
@@ -235,7 +274,7 @@ def test_realtime_fourfold_repetition_is_terminal(monkeypatch):
 
 def test_realtime_searches_after_breaking_repetition():
     moves = ['5i5h', '5a5b', '5h5i', '5b5a'] * 3 + ['7g7f', '3c3d']
-    engine = Mock(spec=bridge.Engine, mode='std')
+    engine = Mock(spec=bridge.Engine, options=(1, 1))
     engine.until.return_value = ['info depth 4 score cp 123 pv 2g2f', 'bestmove 2g2f']
 
     result = bridge.Engine.analyze(engine, payload(moves=moves, ply=len(moves)), movetime_ms=250)
@@ -261,7 +300,7 @@ def test_realtime_stop_drains_bestmove_and_reuses_process():
         thread.start()
         # readyok と探索の開始を待つ。遅い偽エンジンは stop まで bestmove を返さない。
         deadline = time.monotonic() + 2
-        while engine.mode is None and time.monotonic() < deadline:
+        while engine.options is None and time.monotonic() < deadline:
             time.sleep(0.005)
         time.sleep(0.02)
         began = time.monotonic()
@@ -281,8 +320,10 @@ def test_realtime_http_replaces_search_before_lock(monkeypatch):
     import time
     # 新しい要求はエンジンの直列ロックを待つ前に旧要求を止める。
     entered, cancelled = threading.Event(), threading.Event()
+    searches = []
     class FakeEngine:
-        def analyze(self, data, cancel, movetime_ms):
+        def analyze(self, data, cancel, movetime_ms, *, continuation):
+            searches.append((movetime_ms, continuation))
             if data['ply'] == 0:
                 entered.set()
                 assert cancel.wait(2)
@@ -327,7 +368,7 @@ def test_realtime_http_replaces_search_before_lock(monkeypatch):
         assert send(2, ['7g7f'], round_number=1)[0] == 409
         assert send(2, ['7g7f'], round_number=2)[0] == 409
         assert send(99, ['7g7f'], session_id='b' * 36)[0] == 409
-        for ms in (0, 249, 60_001, True, '500', 250.5):
+        for ms in (0, 150, 249, 60_001, True, '500', 250.5):
             assert send(3, ['7g7f'], movetime_ms=ms)[0] == 422
         for number in (-1, True, '3', 3.5):
             assert send(3, ['7g7f'], round_number=number)[0] == 422
@@ -337,31 +378,15 @@ def test_realtime_http_replaces_search_before_lock(monkeypatch):
         assert send(4, ['7g7f'], round_number=None) == (200, {
             'ply': 1, 'score': {'kind': 'cp', 'value': 10}, 'candidates': [], 'mate': None})
         assert send(4, ['7g7f'], round_number=None)[0] == 409
+        assert send(5, ['7g7f'], round_number=1, movetime_ms=500) == (200, {
+            'ply': 1, 'terminal': False, 'movetime': 500})
+        assert searches == [(250, False), (250, False), (60_000, True),
+                            (250, False), (None, False), (500, True)]
     finally:
         server.shutdown(); server.server_close(); serving.join(); first.join(timeout=1)
 
 
-def test_coach_facts_http_does_not_start_engine(monkeypatch):
-    def forbidden_start():
-        raise AssertionError('表記の生成にエンジン起動は不要')
-    monkeypatch.setattr(bridge, 'Engine', forbidden_start)
-    monkeypatch.setattr(bridge, 'engine', None)
-    server = bridge.ThreadingHTTPServer(('127.0.0.1', 0), bridge.Handler)
-    serving = threading.Thread(target=server.serve_forever, daemon=True)
-    serving.start()
-    try:
-        data = {'initial': 'startpos', 'moves': ['7g7f'], 'perspective': 'gote', 'results': [
-            {'ply': i, 'score': None, 'candidates': [], 'mate': None} for i in range(2)]}
-        with urlopen(Request(f'http://127.0.0.1:{server.server_port}/coach-facts', json.dumps(data).encode(), {'Content-Type': 'application/json'}), timeout=3) as response:
-            facts = json.load(response)
-        assert facts['視点'] == '相手が先手、あなたが後手'
-        assert facts['実戦手'][0][1] == '▲7六歩(77)'
-        assert bridge.engine is None
-    finally:
-        server.shutdown(); server.server_close(); serving.join()
-
-
-def test_deep_http_uses_fixed_precise_settings(monkeypatch):
+def test_precise_and_deep_new_execution_are_removed(monkeypatch):
     engine = bridge.Engine([sys.executable, str(ROOT / 'tests/fake_engine.py')])
     monkeypatch.setattr(bridge, 'engine', engine)
     monkeypatch.setattr(engine, 'send', Mock(wraps=engine.send))
@@ -369,23 +394,24 @@ def test_deep_http_uses_fixed_precise_settings(monkeypatch):
     worker = threading.Thread(target=server.serve_forever, daemon=True)
     worker.start()
 
-    def send(data, path='/analyze/deep'):
+    def send(data, path='/analyze'):
         req = Request(f'http://127.0.0.1:{server.server_port}{path}', json.dumps(data).encode())
         with urlopen(req, timeout=3) as response:
             return json.load(response)
 
     try:
-        for bad in (payload(), payload(mode='precise', movetimeMs=5000), payload(mode='precise', ply=True),
-                    payload(mode='precise', moves=['7g7e'])):
+        for path, data in [('/analyze/deep', payload()),
+                           ('/analyze/deep', payload(mode='precise')),
+                           ('/analyze', payload(mode='precise'))]:
             with pytest.raises(HTTPError) as error:
-                send(bad)
-            assert error.value.code == 422
+                send(data, path)
+            assert error.value.code == (404 if path == '/analyze/deep' else 422)
         engine.send.assert_not_called()
-        data = payload(mode='precise', moves=['7g7f'])  # 途中局面でも棋譜全体を検査する。
-        assert send(data) == send(data, '/analyze')
+        result = send(payload())
+        assert result['ply'] == 0 and result['score'] == {'kind': 'cp', 'value': 123}
         assert [c.args[0] for c in engine.send.call_args_list] == [
-            'setoption name Threads value 2', 'setoption name MultiPV value 3', 'isready', 'usinewgame',
-            'position startpos', 'go movetime 5000', 'position startpos', 'go movetime 1000',
+            'setoption name Threads value 1', 'setoption name MultiPV value 1', 'isready', 'usinewgame',
+            'position startpos', 'go movetime 150',
         ]
     finally:
         server.shutdown()

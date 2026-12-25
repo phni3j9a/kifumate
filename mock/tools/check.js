@@ -1,9 +1,9 @@
-// Behaviour checks for the app mock: node check.js <standalone.html>
-const { chromium } = require('playwright');
+// Behaviour checks for the app mock: node check.js [standalone.html]
 const path = require('path');
+const { chromium } = require(require.resolve('playwright', { paths: [__dirname, path.resolve(__dirname, '../../app')] }));
 const fs = require('fs');
 (async () => {
-  const file = process.argv[2];
+  const file = process.argv[2] || path.resolve(__dirname, '../dist/app-pop.standalone.html');
   const src = fs.readFileSync(file, 'utf8');
   const browser = await chromium.launch();
   const errors = [];
@@ -30,6 +30,7 @@ const fs = require('fs');
 
   // 0. names that must never appear in the app: the engine and its evaluation function, and other companies' services (README: 決まっていること)
   for (const w of ['やねうら', '水匠', 'YaneuraOu', 'Suisho', 'suisho', 'yaneura', 'NNUE', '将棋ウォーズ', '将棋クエスト', '81道場', 'ぴよ将棋', '将棋倶楽部24', 'lishogi']) ok(!src.includes(w), 'forbidden word in build: ' + w);
+  for (const w of ['AIコーチ', 'AIに聞く', '学習プロフィール', 'chat-default', 'onb-6', 'onbprac']) ok(!src.includes(w), 'removed coach feature in build: ' + w);
 
   // 1. analysed game: labels, end of game
   await jump('game');
@@ -84,30 +85,29 @@ const fs = require('fs');
   await act('back'); await has('あと6局', 'free count after one analysis');
   await jump('game'); await ctl('.pg-ctl [data-plan="free"]'); await has('2位', 'saved precise candidates readable on free');
   await act('turns'); ok(await tp('.tp .td').count() === 6 && await tp('.tpn').count() === 0, 'saved deep results stay readable on the free plan'); await act('closesheet');
-  await act('ai'); await has('AIコーチは有料プランの機能です'); await act('aiclose');
   await jump('limit'); await ctl('.pg-ctl [data-plan="free"]'); await has('今週の解析は残り0局'); await has('月曜の午前0時に、また10局使えます');
-  await act('nav', 'plan'); await has('月額');
+  await act('nav', 'plan'); await has('月額'); await has('精密解析とリアルタイム解析が使えます'); await hasNot('AIコーチ', 'the plan has no coach');
   await ctl('.pg-ctl [data-plan="paid"]');
 
-  // 4b. the coach works on a precise analysis only; an ordinary one can be done again as precise
-  await jump('fresh'); await act('kind', 'std'); await has('候補1手・AIコーチなし'); await act('analyze'); await wait(10500);
+  // 4b. an ordinary analysis can be done again as precise
+  await jump('fresh'); await act('kind', 'std'); await has('候補1手'); await act('analyze'); await wait(10500);
   await act('turns'); await has('精密解析では、勝負所を5秒ずつ深く読みます'); await act('deeplock'); await has('精密解析でやり直しますか'); await act('dlgno');
-  await act('ai'); await has('AIコーチは、精密解析した対局で使えます'); await has('精密解析でやり直す');
-  await act('aianalyze'); await has('精密解析でやり直しますか'); await click('#scr .dla [data-a="dlgok"]'); await has('解析しています');
-  await wait(10500); await has('どこを中心に説明しますか', 'coach available after the precise analysis'); await act('aiclose');
+  await act('gmenu'); await has('精密解析でやり直す'); await act('reanalyze'); await has('精密解析でやり直しますか');
+  await click('#scr .dla [data-a="dlgok"]'); await has('解析中');
+  await wait(10500); await has('3位', 'precise redo gives three candidates');
   await jump('limit'); await has('今週の精密解析は残り0局'); await has('ふつうの解析（候補1手）は使えます');
-  await jump('set'); await has('利用規約・ライセンス'); await act('nav', 'about'); await has('プライバシーポリシー'); await hasNot('サーバーに送るもの', 'the about page has no facts box'); await hasNot('バージョン'); await act('back');
-  await act('nav', 'names'); await has('サーバーには送りません'); await act('back');
-  await act('nav', 'backup'); await has('iPhone と Android の間では、有料プランは引き継げません'); await act('back');
-  await act('nav', 'plan'); await has('合計 週100局'); await has('AIコーチは月100回まで');
+  await jump('set'); await has('利用規約・ライセンス'); await hasNot('学習プロフィール', 'the settings have no learning profile'); await has('対局'); await act('nav', 'about'); await has('プライバシーポリシー'); await hasNot('サーバーに送るもの', 'the about page has no facts box'); await hasNot('バージョン'); await act('back');
+  await act('nav', 'names'); await has('サーバーには送りません');
+  await page.fill('#name-in', '登録テスト'); await page.press('#name-in', 'Enter');
+  ok(await page.locator('#scr .nmrow').filter({ hasText: '登録テスト' }).count() === 1, 'submitting a player name updates the list');
+  await act('back');
+  await act('nav', 'backup'); await has('iPhone と Android の間では、有料プランは引き継げません'); await has('戦法と囲いの修正、設定を、1つのファイルにまとめます'); await hasNot('AIコーチ', 'the backup description has no coach'); await hasNot('学習プロフィール', 'the backup description has no learning profile'); await act('back');
+  await act('nav', 'plan'); await has('合計 週100局'); await hasNot('AIコーチ', 'the plan table has no coach');
   await has('ふつうの解析 週10局'); await has('リアルタイム解析'); await hasNot('指すたびに評価値'); await hasNot('読み筋の評価値'); await hasNot('精密解析した対局', 'plan table');
 
-  // 4c. the coach's uses and the real-time minutes are only mentioned when less than a tenth is left
+  // 4c. the real-time minutes are only mentioned when less than a tenth is left
   await jump('branch'); await wait(900); await hasNot('残り', 'no remaining minutes while plenty is left');
   await jump('low'); await has('リアルタイム解析は、今月あと24分使えます'); await has('残り24分');
-  await act('ai'); await has('AIコーチは、今月あと7回使えます'); await act('aigen'); await wait(1800); await has('今月あと6回');
-  for (let i = 0; i < 6; i++) { await click('#scr .sq'); await wait(1000); }
-  await has('今月のAIコーチは上限に達しました', 'the coach stops at the limit, and the text stays readable'); await has('この対局のまとめ'); await act('aiclose');
 
   // 5. branch: play the recommended move, look at the line, return with the back button
   await jump('branch'); await wait(900); await has('分岐 1手目'); await has('本譜（48手目）に戻る');
@@ -154,9 +154,9 @@ const fs = require('fs');
   await act('back'); await key('End'); await has('85手で終局'); await hasNot('（詰み）', 'no mate note on a draw');
   await jump('stats'); await has('勝率に数えていません');
 
-  // 7. offline: the coach asks for a connection; an analysis pauses and resumes
-  await jump('game'); await ctl('.pg-ctl [data-net="off"]'); await act('ai'); await click('#scr .sq');
-  await has('通信できません'); await click('#scr .dla [data-a="dlgno"]'); await act('aiclose');
+  // 7. offline: starting an analysis asks for a connection; an analysis in progress pauses and resumes
+  await jump('fresh'); await ctl('.pg-ctl [data-net="off"]'); await act('analyze');
+  await has('通信できません'); await has('解析はサーバーで動くため、通信が必要です'); await click('#scr .dla [data-a="dlgno"]');
   await ctl('.pg-ctl [data-net="on"]');
   await jump('offline'); await wait(3300); await has('中断中'); await has('通信が戻ると、続きから再開します');
   await ctl('.pg-ctl [data-net="on"]'); await wait(900); await has('解析中', 'resumes when the connection is back');
@@ -180,6 +180,7 @@ const fs = require('fs');
 
   // 8. first launch: onboarding, empty library, sample record, import asks which side
   await ctl('.pg-ctl [data-state="first"]'); await has('kifumateへ ようこそ');
+  ok(await page.locator('#scr .ondots i').count() === 5, 'onboarding has five scenes');
   await act('onbskip'); await has('まだ棋譜がありません');
   await act('sample'); await wait(500); await has('先手'); await has('最善');
   await act('turns'); await has('先手の勝率'); await has('有料プランでは、勝負所を5秒ずつ深く読みます', 'the sample record has no deep reading'); await act('closesheet');

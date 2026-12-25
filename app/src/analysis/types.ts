@@ -28,12 +28,16 @@ export interface AnalysisResult extends PositionResult {
 }
 export interface Quota {
   paid: boolean;
-  weekStart: number;
-  resetsAt: number;
-  totalRemaining: number;
-  preciseRemaining: number;
-  completed: { total: number; precise: number };
-  reserved: { total: number; precise: number };
+  dayStart: number;
+  monthStart: number;
+  dailyResetsAt: number;
+  ticketResetsAt: number;
+  dailyLimit: number;
+  dailyRemaining: number;
+  ticketLimit: number;
+  ticketRemaining: number;
+  completed: { daily: number; ticket: number };
+  reserved: { daily: number; ticket: number };
 }
 export interface Input {
   initial: string;
@@ -51,7 +55,6 @@ export interface Job {
   expiresAt: number | null;
   error: string | null;
   results: AnalysisResult[];
-  coachProof: unknown;
   deep?: { total: number; done: number };
 }
 export const deepProgress = (job?: Job | null) =>
@@ -72,7 +75,6 @@ export interface Saved extends Input {
   /** 中断した解析から持ち出した、再送しない閲覧用の途中結果。 */
   partial?: boolean;
   results: AnalysisResult[];
-  coachProof: unknown;
   jobId: string;
 }
 export interface Analysis {

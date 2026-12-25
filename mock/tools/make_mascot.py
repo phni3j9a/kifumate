@@ -23,17 +23,8 @@ USE = {
     "onb-2": ("01-onboarding/02-import.png", 600),
     "onb-3": ("01-onboarding/03-read-evaluation.png", 600),
     "onb-4": ("01-onboarding/04-try-variation.png", 600),
-    "onb-5": ("01-onboarding/05-ask-coach.png", 600),
-    "onb-6": ("01-onboarding/06-set-goal.png", 600),
+    "onb-5": ("01-onboarding/05-ask-coach.png", 600),  # 有料プランの案内
     "onb-7": ("01-onboarding/07-ready.png", 600),
-    # AIコーチの丸枠アイコン（表情）
-    "chat-default": ("02-chat/512/01-default.png", 132),
-    "chat-listening": ("02-chat/512/02-listening.png", 132),
-    "chat-thinking": ("02-chat/512/03-thinking.png", 132),
-    "chat-explaining": ("02-chat/512/04-explaining.png", 132),
-    "chat-idea": ("02-chat/512/05-idea.png", 132),
-    "chat-cheer": ("02-chat/512/06-cheer.png", 132),
-    "chat-support": ("02-chat/512/07-support.png", 132),
     # 空の画面・状態表示
     "sys-empty": ("04-system/01-empty-library.png", 440),
     "sys-noresults": ("04-system/02-no-results.png", 360),
@@ -82,8 +73,9 @@ CREW = {
     "sys-offline": ("04-system/05-offline.png", 300, False),
     "sys-done": ("04-system/07-analysis-done.png", 360, True),
     "sys-backup": ("04-system/08-backup.png", 320, False),
-    # 知らせの横に出す丸い顔とアプリアイコンは、ポップ案と同じ
-    **{k: (*USE[k], False) for k in ("chat-cheer", "app-icon")},
+    # 知らせの横に出す丸い顔と、アプリアイコン（ポップ案と同じ大きさ）
+    "chat-cheer": ("02-chat/512/06-cheer.png", 132, False),
+    "app-icon": (*USE["app-icon"], False),
 }
 
 
