@@ -272,3 +272,72 @@ test("招待登録中に始まった古いGETを待ち、登録後に新しいGE
     assert.equal(access.snapshot.entitlement.paid, true);
   }
 });
+
+test("回数APIのpaidが確認済みの権利と違えば権利を再照会し、同時の照会を集約する", async () => {
+  let value: Entitlement = { paid: true, source: "invite", expiresAt: null };
+  let quotaPaid = true;
+  let gets = 0;
+  const client = new AnalysisClient(
+    PRODUCTION_URL,
+    { get: async () => "a".repeat(64), set: async () => {} },
+    async (url) => {
+      const path = new URL(String(url)).pathname;
+      if (path === "/v1/entitlements") {
+        gets++;
+        return Response.json(value);
+      }
+      if (path === "/v1/quota") return Response.json({ paid: quotaPaid });
+      return Response.json({ error: "not_found" }, { status: 404 });
+    },
+  );
+  await client.access.refresh();
+  assert.equal(gets, 1);
+  // 無期限招待の取消などで、回数APIだけが先に無料を返した。
+  value = { paid: false, source: null, expiresAt: null };
+  quotaPaid = false;
+  await Promise.all([client.quota(), client.quota()]);
+  assert.equal(gets, 2, "同時の回数取得でも権利GETは既存のpendingに集約する");
+  assert.equal(client.access.snapshot.entitlement.paid, false);
+});
+
+test("権利と回数APIの不一致が続いても1応答1回だけ照会し、通信復帰で権利を復旧する", async () => {
+  let value: Entitlement = { paid: true, source: "invite", expiresAt: null };
+  let quotaPaid = false;
+  let gets = 0;
+  let fail = false;
+  const client = new AnalysisClient(
+    PRODUCTION_URL,
+    { get: async () => "a".repeat(64), set: async () => {} },
+    async (url) => {
+      const path = new URL(String(url)).pathname;
+      if (path === "/v1/entitlements") {
+        gets++;
+        if (fail) throw new TypeError("offline");
+        return Response.json(value);
+      }
+      if (path === "/v1/quota") return Response.json({ paid: quotaPaid });
+      return Response.json({ error: "not_found" }, { status: 404 });
+    },
+  );
+  await client.access.refresh();
+  assert.equal(gets, 1);
+  // 権利APIは有料のまま、回数APIは無料を返し続ける永続不一致。
+  await client.quota();
+  assert.equal(gets, 2, "1回の回数応答で権利照会は1回だけ");
+  assert.equal(client.access.snapshot.entitlement.paid, true);
+  await client.quota();
+  assert.equal(gets, 3, "再照会の失敗を無限に繰り返さない");
+  assert.equal(client.access.snapshot.entitlement.paid, true);
+  // 権利照会が通信失敗でオフラインになっても、回数APIが取れれば再照会して復旧する。
+  fail = true;
+  await assert.rejects(client.access.refresh());
+  assert.equal(client.access.snapshot.offline, true);
+  value = { paid: false, source: null, expiresAt: null };
+  quotaPaid = false;
+  fail = false;
+  const before = gets;
+  await client.quota();
+  assert.equal(gets, before + 1);
+  assert.equal(client.access.snapshot.offline, false);
+  assert.equal(client.access.snapshot.entitlement.paid, false);
+});

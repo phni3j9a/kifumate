@@ -163,6 +163,38 @@ test("有料の残数を権利確認の遅延・失敗・不一致時に無料�
   await expect(paidSummary).toHaveCount(0);
 });
 
+test("前面で回数APIのプランが確認済みの権利と食い違ったら権利を再照会し、正しい残数へ戻す", async ({
+  page,
+}) => {
+  const fake = await fakeAnalysis(page);
+  let gets = 0;
+  page.on("request", (request) => {
+    if (
+      request.method() === "GET" &&
+      request.url().endsWith("/v1/entitlements")
+    )
+      gets++;
+  });
+  await page.goto("/settings");
+  await expect(page.getByText("有料プラン", { exact: true })).toBeVisible();
+  await expect(
+    page.getByLabel("今日の残り 10/10局", { exact: true }),
+  ).toBeVisible();
+  // 無期限招待の取消などで、回数APIだけが先に無料を返した。
+  fake.paid = false;
+  const before = gets;
+  await page.getByRole("tab", { name: /棋譜/ }).click();
+  await page.getByRole("tab", { name: /設定/ }).click();
+  await expect(page.getByText("無料プラン", { exact: true })).toBeVisible();
+  await expect(
+    page.getByLabel("今日の残り 1/1局", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByLabel("解析チケット 残り5/5枚", { exact: true }),
+  ).toBeVisible();
+  await expect.poll(() => gets).toBe(before + 1);
+});
+
 test("日次リセットを過ぎたオフラインでは古い残数0とリセット日時を出さず、不当にブロックしない", async ({
   page,
 }) => {

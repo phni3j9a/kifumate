@@ -128,7 +128,20 @@ export class AnalysisClient {
       throw e;
     }));
   }
-  quota = (): Promise<Quota> => this.request("/v1/quota");
+  quota = async (): Promise<Quota> => {
+    const reply = (await this.request("/v1/quota")) as Quota;
+    const access = this.access.snapshot;
+    // 前面で無期限招待の取消などがあり、回数APIのプランが確認済みの権利と食い違うときは
+    // 権利を照会し直す。未確認の間は起動時の照会に任せ、同時照会は既存のpendingで集約する。
+    // 照会に失敗しても回数APIの応答自体は捨てず、画面側で不一致として残数を隠す。
+    if (
+      access.checked &&
+      (access.offline || reply.paid !== access.entitlement.paid)
+    ) {
+      await this.access.refresh().catch(() => {});
+    }
+    return reply;
+  };
   // 新規解析は全局 std だけを受け付ける。旧 precise は送信せず、応答不明の回収も std だけ。
   create = async (input: Input): Promise<Reply> => {
     if (input.mode !== "std") throw new ApiError(400, "invalid_mode");

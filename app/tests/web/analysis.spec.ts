@@ -4,10 +4,28 @@ import { analysisInput, readingText } from "../../src/analysis/display";
 import { Record as ShogiRecord } from "tsshogi";
 import { readKif, writeKif } from "../../src/core/kif";
 import { fakeAnalysis, makeResults } from "../helpers/fake-analysis";
-import { seedSavedAnalysis } from "../helpers/seed-saved-analysis";
+import {
+  seedAnalysisDocument,
+  seedSavedAnalysis,
+} from "../helpers/seed-saved-analysis";
 const kif = readFileSync("tests/fixtures/standard.kif", "utf8");
 const button = (p: Page, name: string) =>
   p.getByRole("button", { name, exact: true });
+async function storedQuotaPaid(p: Page) {
+  return p.evaluate(async () => {
+    const require = (globalThis as any).__r;
+    const entry = [...require.getModules().entries()].find(
+      ([, m]: any) =>
+        m.verboseName === "node_modules/expo-sqlite/build/index.js",
+    ) as any;
+    if (!entry) throw new Error("検証にはMetroの開発バンドルが必要です");
+    const db = await require(entry[0]).openDatabaseAsync("kifumate.db");
+    const row = await db.getFirstAsync(
+      "SELECT value FROM analysis_meta WHERE key='quota'",
+    );
+    return row ? JSON.parse(row.value).paid : null;
+  });
+}
 async function importOne(p: Page, source = kif) {
   await p.goto("/");
   await button(p, "棋譜を取り込む").click();
@@ -286,6 +304,107 @@ test("通信復帰後のダイアログから再試行すると古いoffline状�
     page.getByRole("heading", { name: "通信できません" }),
   ).toHaveCount(0);
 });
+test("通信復帰後のオフライン再試行は同期後の残数と最新の権利で上限を判定し、POSTしない", async ({
+  page,
+}) => {
+  const fake = await fakeAnalysis(page);
+  await importOne(page);
+  await expect(page.getByText(/今日の残り 10\/10局/)).toBeVisible();
+  // 通信断の間に招待が取り消され、無料の日次枠もチケットも尽きた。
+  fake.paid = false;
+  fake.dailyRemaining = 0;
+  fake.ticketRemaining = 0;
+  fake.online = false;
+  await page.reload();
+  await expect(
+    page.getByText("通信できません。つながると解析できます", { exact: true }),
+  ).toBeVisible();
+  await button(page, "解析する").click();
+  await expect(
+    page.getByRole("heading", { name: "通信できません" }),
+  ).toBeVisible();
+  fake.online = true;
+  await button(page, "もう一度試す").click();
+  const dialog = page.getByRole("alert");
+  await expect(
+    dialog.getByRole("heading", {
+      name: "今日の解析枠と解析チケットを使い切りました",
+    }),
+  ).toBeVisible();
+  await expect(dialog.getByText(/次のリセット：日次/)).toBeVisible();
+  await expect(dialog.getByText(/有料プランなら1日10局使えます/)).toBeVisible();
+  expect(fake.requests).toHaveLength(0);
+  await dialog.getByRole("button", { name: "有料プランを見る" }).click();
+  await expect(page).toHaveURL(/\/plan$/);
+});
+
+test("確認ダイアログ中の更新後は古い回数クロージャでPOSTせず、最新の上限案内を出す", async ({
+  page,
+}) => {
+  const fake = await fakeAnalysis(page);
+  await importOne(page);
+  await expect(page.getByText(/今日の残り 10\/10局/)).toBeVisible();
+  await seedAnalysisDocument(page, null, {
+    ...analysisInput(readKif(kif)),
+    firstSentAt: Date.now() - 8 * 86400000,
+    job: null,
+    results: [],
+    cancel: false,
+  });
+  await page.reload();
+  await expect(button(page, "依頼を確認")).toBeVisible();
+  await button(page, "依頼を確認").click();
+  const confirm = page.getByRole("heading", {
+    name: "前回の依頼の結果が分かりません",
+  });
+  await expect(confirm).toBeVisible();
+  // ダイアログを開いたまま、招待取消と上限到達を前面復帰の同期で反映する。
+  fake.paid = false;
+  fake.dailyRemaining = 0;
+  fake.ticketRemaining = 0;
+  const quota = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/v1/quota") &&
+      response.request().method() === "GET" &&
+      response.ok(),
+  );
+  const checked = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/v1/entitlements") &&
+      response.request().method() === "GET" &&
+      response.ok(),
+  );
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: "hidden",
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: "visible",
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await Promise.all([quota, checked]);
+  await expect.poll(() => storedQuotaPaid(page)).toBe(false);
+  await expect(confirm).toBeVisible();
+  await button(page, "もう一度解析する").click();
+  const dialog = page.getByRole("alert");
+  await expect(
+    dialog.getByRole("heading", {
+      name: "今日の解析枠と解析チケットを使い切りました",
+    }),
+  ).toBeVisible();
+  await expect(dialog.getByText(/次のリセット：日次/)).toBeVisible();
+  await expect(dialog.getByText(/有料プランなら1日10局使えます/)).toBeVisible();
+  expect(fake.requests).toHaveLength(0);
+  await dialog.getByRole("button", { name: "有料プランを見る" }).click();
+  await expect(page).toHaveURL(/\/plan$/);
+});
+
 test("観戦棋譜の反転でも先後と勝率・グラフ・候補の基準は変わらず矢印だけ盤に追従する", async ({
   page,
 }) => {

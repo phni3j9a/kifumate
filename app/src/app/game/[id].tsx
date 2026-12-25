@@ -46,6 +46,7 @@ import {
   TurningPointsSheet,
 } from "../../components/turning-points";
 import { useAnalysis, useRealtime } from "../../analysis/provider";
+import { useEntitlements } from "../../entitlements/provider";
 import { positionKey } from "../../analysis/realtime-types";
 import {
   DeepReadButton,
@@ -76,7 +77,7 @@ import {
 import {
   formatJst,
   quotaExhausted,
-  quotaFresh,
+  usableQuota,
 } from "../../analysis/quota";
 import { deleteGame, toggleFavorite } from "../../storage/repository";
 
@@ -147,8 +148,8 @@ function GameView({ id }: { id: string }) {
   const told = useRef(false);
   const opened = useRef(false);
   const [initialized, setInitialized] = useState(false);
-  const { records, offline, quota, controller, ready, watchReview } =
-    useAnalysis();
+  const { records, offline, controller, ready, watchReview } = useAnalysis();
+  const access = useEntitlements();
   const undoBranch = useRef<(() => void) | null>(null);
   const clearBranchUndo = useCallback(() => {
     if (undoBranch.current) hideToast(undoBranch.current);
@@ -605,16 +606,31 @@ function GameView({ id }: { id: string }) {
           text: "つながってから、もう一度お試しください。保存済みの棋譜と解析結果は見られます。",
           ok: "もう一度試す",
           onOk: () => {
-            void controller.sync().then(() => {
-              if (!controller.snapshot.offline) start(confirmed);
-              else toast("通信できません。つながってからお試しください");
-            });
+            // 通信復帰時に解析APIだけでなく権利も照会し直す。sync内の不一致照会ともpendingで集約される。
+            void Promise.all([
+              controller.sync(),
+              access.controller.refresh().catch(() => {}),
+            ])
+              .then(() => {
+                if (!controller.snapshot.offline) start(confirmed);
+                else toast("通信できません。つながってからお試しください");
+              })
+              .catch(() =>
+                toast("通信できません。つながってからお試しください"),
+              );
           },
           no: "閉じる",
         });
         return;
       }
-      if (quota && quotaFresh(quota) && quotaExhausted(quota)) {
+      // ダイアログを開いた時点のクロージャではなく、同期後・ポーリング後の最新状態を使う。
+      access.controller.expire();
+      const latest = access.controller.snapshot;
+      const quota =
+        latest.checked && !latest.offline
+          ? usableQuota(controller.snapshot.quota, latest.entitlement.paid)
+          : null;
+      if (quota && quotaExhausted(quota)) {
         ask({
           title: quota.paid
             ? "今日の解析は使い切りました"
