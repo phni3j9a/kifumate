@@ -688,14 +688,11 @@ function GameView({ id }: { id: string }) {
     }
     const input = realtimeInput(record!, target, null);
     jumpMain(target);
-    if (rt.hold) {
-      // すでに本譜を保持しているときは、同じ局面でも再開・別局面ならPUTで移す。
-      rtController.showMain(input);
-      if (rt.status === "paused" && rt.positionKey === positionKey(input))
-        rtController.resumeReading();
-    } else {
-      rtController.startReading(input, realtimeInfo);
-    }
+    if (!rt.hold) rtController.startReading(input, realtimeInfo);
+    else if (rt.positionKey !== positionKey(input)) rtController.showMain(input);
+    else if (rt.status === "paused") rtController.resumeReading();
+    else if (["offline", "failed", "off"].includes(rt.status))
+      rtController.retry();
   }
   const isFavorite = !!(favorite ?? game.favorite);
   async function fav() {

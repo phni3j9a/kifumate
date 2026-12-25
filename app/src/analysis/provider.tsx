@@ -172,7 +172,12 @@ export function AnalysisProvider({ children }: PropsWithChildren) {
         clearTimeout(timer);
         timer = setTimeout(
           tick,
-          inForeground() ? pollDelay(controller.snapshot.records) : POLL_MS,
+          inForeground()
+            ? pollDelay(
+                controller.snapshot.records,
+                !!controller.snapshot.problem || client.access.snapshot.offline,
+              )
+            : POLL_MS,
         );
       }
     };
@@ -194,7 +199,7 @@ export function AnalysisProvider({ children }: PropsWithChildren) {
       clearTimeout(timer);
       sub.remove();
     };
-  }, [controller, revision]);
+  }, [client, controller, revision]);
   return (
     <Context.Provider value={context}>
       <RealtimeContext.Provider value={realtime}>

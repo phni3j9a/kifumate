@@ -287,8 +287,6 @@ test("回数APIのpaidが確認済みの権利と違えば権利を再照会し�
         return Response.json(value);
       }
       if (path === "/v1/quota") return Response.json({ paid: quotaPaid });
-      if (path === "/v1/jobs/job")
-        return Response.json({ quota: { paid: quotaPaid } });
       return Response.json({ error: "not_found" }, { status: 404 });
     },
   );
@@ -300,13 +298,6 @@ test("回数APIのpaidが確認済みの権利と違えば権利を再照会し�
   await Promise.all([client.quota(), client.quota()]);
   assert.equal(gets, 2, "同時の回数取得でも権利GETは既存のpendingに集約する");
   assert.equal(client.access.snapshot.entitlement.paid, false);
-  await client.get("job", 0);
-  assert.equal(gets, 2, "プランが同じなら差分取得のたびに照会しない");
-  value = { paid: true, source: "invite", expiresAt: null };
-  quotaPaid = true;
-  await client.get("job", 1);
-  assert.equal(gets, 3, "ジョブ差分の回数でも権利の変更を検知する");
-  assert.equal(client.access.snapshot.entitlement.paid, true);
 });
 
 test("権利と回数APIの不一致が続いても1応答1回だけ照会し、通信復帰で権利を復旧する", async () => {

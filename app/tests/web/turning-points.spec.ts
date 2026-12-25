@@ -323,6 +323,18 @@ test("勝負所の各手から深く読む：有料は同じ局面へ移り、�
   });
   expect(fake.rt.requests[2]!.input.moves).toHaveLength(44);
   await expect(page.getByText("休止中", { exact: true })).toHaveCount(0);
+
+  // 通信失敗で局面を保持したままでも、同じ行から再試行できる。
+  fake.online = false;
+  await entry(page).click();
+  await deep(54).click();
+  await expect(button(page, "もう一度試す")).toBeVisible();
+  fake.online = true;
+  await entry(page).click();
+  await deep(54).click();
+  await expect(page.getByText("深く読んだ結果（深さ10）")).toBeVisible();
+  expect(fake.rt.requests.at(-1)?.input.moves).toHaveLength(54);
+  expect(fake.rt.requests.at(-1)?.input.hold).toBe(true);
   expect(fake.errors).toEqual([]);
 });
 

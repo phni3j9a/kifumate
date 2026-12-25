@@ -232,8 +232,10 @@ export class AnalysisController {
             } else throw e;
           }
         }
-        // 同じ同期のジョブ差分がquotaを返していれば重複GETを省き、無ければ従来どおり取得する。
-        if (!quotaFresh) await this.quota(await this.api.quota());
+        // 権利の再照会はジョブごとではなく、最後の回数情報で同期ごとに一度だけ。
+        if (quotaFresh && this.snapshot.quota)
+          await this.api.checkQuotaPlan(this.snapshot.quota);
+        else await this.quota(await this.api.quota());
         this.snapshot.offline = false;
       } catch (e) {
         this.snapshot.offline = !(
