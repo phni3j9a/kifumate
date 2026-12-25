@@ -8,6 +8,7 @@ import {
 } from "../../src/analysis/display";
 import { writeKif } from "../../src/core/kif";
 import { fakeAnalysis, sampleResults } from "../helpers/fake-analysis";
+import { seedSavedAnalysis } from "../helpers/seed-saved-analysis";
 
 const sample = JSON.parse(
   readFileSync("../mock/data/sample-game-2.json", "utf8"),
@@ -27,28 +28,6 @@ async function importOne(p: Page, side: string | RegExp) {
   await p.getByRole("radio", { name: side }).click();
   await button(p, "保存だけする").click();
   await expect(p.getByText("開始局面", { exact: true })).toBeVisible();
-}
-async function seedSaved(p: Page, saved: unknown) {
-  await p.evaluate(async (saved) => {
-    const require = (globalThis as any).__r;
-    const entry = [...require.getModules().entries()].find(
-      ([, m]: any) =>
-        m.verboseName === "node_modules/expo-sqlite/build/index.js",
-    ) as any;
-    const db = await require(entry[0]).openDatabaseAsync("kifumate.db");
-    const existing = await db.getFirstAsync(
-      "SELECT game_id FROM analyses LIMIT 1",
-    );
-    const gameId =
-      existing?.game_id ??
-      (await db.getFirstAsync("SELECT id FROM games ORDER BY created_at DESC LIMIT 1"))
-        ?.id;
-    await db.runAsync(
-      "INSERT INTO analyses(game_id,document) VALUES (?,?) ON CONFLICT(game_id) DO UPDATE SET document=excluded.document",
-      gameId,
-      JSON.stringify({ gameId, saved, attempt: null, error: null }),
-    );
-  }, saved);
 }
 
 test("勝負所の一覧：未解析・解析中の案内、解析後は印の付いた手だけを出し、好手や旧案内を出さない", async ({
@@ -143,7 +122,7 @@ test("勝負所の一覧：保存済みの深読みがある手には結果を�
         }
       : r,
   );
-  await seedSaved(page, {
+  await seedSavedAnalysis(page, {
     ...analysisInput(record),
     mode: "precise",
     results,

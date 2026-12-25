@@ -4,6 +4,7 @@ import { analysisInput, readingText } from "../../src/analysis/display";
 import { Record as ShogiRecord } from "tsshogi";
 import { readKif, writeKif } from "../../src/core/kif";
 import { fakeAnalysis, makeResults } from "../helpers/fake-analysis";
+import { seedSavedAnalysis } from "../helpers/seed-saved-analysis";
 const kif = readFileSync("tests/fixtures/standard.kif", "utf8");
 const button = (p: Page, name: string) =>
   p.getByRole("button", { name, exact: true });
@@ -14,34 +15,6 @@ async function importOne(p: Page, source = kif) {
   await p.getByRole("radio", { name: "自分ではない" }).click();
   await button(p, "保存だけする").click();
   await expect(p.getByText("開始局面", { exact: true })).toBeVisible();
-}
-async function seedSavedAnalysis(p: Page, saved: any) {
-  await p.evaluate(async (saved) => {
-    const require = (globalThis as any).__r;
-    const entry = [...require.getModules().entries()].find(
-      ([, m]: any) =>
-        m.verboseName === "node_modules/expo-sqlite/build/index.js",
-    ) as any;
-    const db = await require(entry[0]).openDatabaseAsync("kifumate.db");
-    const existing = await db.getFirstAsync(
-      "SELECT game_id FROM analyses LIMIT 1",
-    );
-    const gameId =
-      existing?.game_id ??
-      (await db.getFirstAsync("SELECT id FROM games ORDER BY created_at DESC LIMIT 1"))
-        ?.id;
-    const document = JSON.stringify({
-      gameId,
-      saved,
-      attempt: null,
-      error: null,
-    });
-    await db.runAsync(
-      "INSERT INTO analyses(game_id,document) VALUES (?,?) ON CONFLICT(game_id) DO UPDATE SET document=excluded.document",
-      gameId,
-      document,
-    );
-  }, saved);
 }
 test("解析依頼・進行・通信断・再起動・別画面の完了通知・オフライン保存済みstd結果", async ({
   page,
