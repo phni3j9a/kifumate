@@ -75,9 +75,10 @@ export class AnalysisController {
   }
   private async quota(q: unknown) {
     const parsed = parseQuota(q);
-    if (!parsed) return;
+    if (!parsed) return false;
     await this.storage.saveQuota(parsed);
     this.snapshot.quota = parsed;
+    return true;
   }
   private async receive(a: Analysis, reply: Reply) {
     const attempt = a.attempt!;
@@ -86,6 +87,7 @@ export class AnalysisController {
     reply.results.forEach((r) => merged.set(r.ply, r));
     const results = [...merged.values()].sort((a, b) => a.ply - b.ply);
     const ended = ["completed", "failed", "cancelled"].includes(reply.status);
+    const quotaUpdated = await this.quota(reply.quota);
     // nextと結果を同じ文書で保存。完了しても局面が欠けていれば0から取り直す。
     if (
       reply.status === "completed" &&
@@ -99,7 +101,7 @@ export class AnalysisController {
           results: [],
         },
       });
-      return;
+      return quotaUpdated;
     }
     const saved =
       reply.status === "completed"
@@ -111,7 +113,6 @@ export class AnalysisController {
             jobId: reply.id,
           }
         : a.saved;
-    await this.quota(reply.quota);
     await this.save({
       ...a,
       saved,
@@ -127,6 +128,7 @@ export class AnalysisController {
     });
     if (reply.status === "completed" || reply.status === "failed")
       this.notify(a.gameId, reply.status === "failed");
+    return quotaUpdated;
   }
   start(id: string, input: Input, confirmed = false) {
     return this.serial(async () => {
@@ -185,6 +187,7 @@ export class AnalysisController {
             existing.has(id),
           ),
         );
+        let quotaFresh = false;
         for (let a of Object.values(this.snapshot.records)) {
           if (!a.attempt) continue;
           // 旧 precise は応答喪失時も再POSTできない。IDがあれば従来どおりGETする。
@@ -211,24 +214,26 @@ export class AnalysisController {
               : t.cancel
                 ? await this.api.cancel(t.job.id)
                 : await this.api.get(t.job.id, t.job.next);
-            await this.receive(a, reply);
+            quotaFresh = await this.receive(a, reply);
             const next = this.snapshot.records[a.gameId]!;
-            if (t.cancel && !t.job && next.attempt?.job)
-              await this.receive(
+            if (t.cancel && !t.job && next.attempt?.job) {
+              quotaFresh = await this.receive(
                 next,
                 await this.api.cancel(next.attempt.job.id),
               );
+            }
           } catch (e) {
             if (
               e instanceof AnalysisConfigurationError ||
               (e instanceof ApiError && e.status >= 400 && e.status < 500)
             ) {
-              if (e instanceof ApiError) await this.quota(e.quota);
+              quotaFresh = e instanceof ApiError && (await this.quota(e.quota));
               await this.save({ ...a, attempt: null, error: errorText(e) });
             } else throw e;
           }
         }
-        await this.quota(await this.api.quota());
+        // 同じ同期のジョブ差分がquotaを返していれば重複GETを省き、無ければ従来どおり取得する。
+        if (!quotaFresh) await this.quota(await this.api.quota());
         this.snapshot.offline = false;
       } catch (e) {
         this.snapshot.offline = !(

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { AnalysisClient, ApiError } from "../src/analysis/client";
 import { AnalysisController } from "../src/analysis/controller";
+import { pollDelay } from "../src/analysis/polling";
 import { analysisStorage } from "../src/analysis/storage";
 import { database } from "./helpers/database";
 import { migrate, migrations } from "../src/storage/schema";
@@ -675,6 +676,54 @@ test("旧版の解析文書に残る署名は読み込みで除外し、書き�
       "SELECT document FROM analyses WHERE game_id='a'",
     ))!.document;
     assert(!raw.includes("coachProof"));
+  } finally {
+    sql.close();
+  }
+});
+
+test("残り10局面から500ms間隔にし、複数ジョブと回数取得の分は余裕を残す", () => {
+  const record = (job: Reply | null) => ({
+    gameId: "a",
+    attempt: { ...input, job, cancel: false, results: [], firstSentAt: 0 },
+    saved: null,
+    error: null,
+  });
+  const near = record({ ...reply(), total: 11 });
+  assert.equal(pollDelay({}), 2000);
+  assert.equal(pollDelay({ a: record(null) }), 2000);
+  assert.equal(pollDelay({ a: record({ ...reply(), total: 12 }) }), 2000);
+  assert.equal(pollDelay({ a: near }), 500);
+  assert.equal(pollDelay({ a: record(reply("completed")) }), 2000);
+  assert.equal(pollDelay({ a: near, b: near }), 2000);
+  const many = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [i, near]));
+  assert.ok((11 * 60_000) / pollDelay(many) <= 240);
+});
+
+test("ジョブ差分のquotaを反映し、有効なquotaがない同期だけ回数を別途取得する", async () => {
+  let quotaGets = 0;
+  let jobQuota: Quota | undefined = { ...quota, dailyRemaining: 6 };
+  const { controller, sql } = await setup({
+    quota: async () => {
+      quotaGets++;
+      return { ...quota, dailyRemaining: 4 };
+    },
+    create: async () => reply(),
+    get: async () => ({ ...reply(), quota: jobQuota! }),
+  });
+  try {
+    await controller.sync();
+    assert.equal(quotaGets, 1, "進行中のジョブなし");
+    await controller.start("a", input);
+    await controller.sync();
+    assert.equal(quotaGets, 1, "作成・差分ともquotaあり");
+    assert.equal(controller.snapshot.quota?.dailyRemaining, 6);
+    jobQuota = undefined;
+    await controller.sync();
+    assert.equal(quotaGets, 2, "quotaなし");
+    assert.equal(controller.snapshot.quota?.dailyRemaining, 4);
+    jobQuota = { ...quota, dailyLimit: 0 };
+    await controller.sync();
+    assert.equal(quotaGets, 3, "不正なquota");
   } finally {
     sql.close();
   }

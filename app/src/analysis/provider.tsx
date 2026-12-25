@@ -23,6 +23,7 @@ import { ask, toast, whenDialogIdle } from "../components/overlay";
 import { AnalysisClient } from "./client";
 import { AnalysisController } from "./controller";
 import { analysisStorage } from "./storage";
+import { POLL_MS, pollDelay } from "./polling";
 import { usableQuota } from "./quota";
 import { active } from "./types";
 import { tokenStore } from "./token";
@@ -154,11 +155,13 @@ export function AnalysisProvider({ children }: PropsWithChildren) {
     let alive = true,
       lastSync = 0,
       timer: ReturnType<typeof setTimeout>;
+    const inForeground = () =>
+      AppState.currentState !== "background" &&
+      AppState.currentState !== "inactive";
     const tick = async () => {
       if (!alive) return;
       if (
-        AppState.currentState !== "background" &&
-        AppState.currentState !== "inactive" &&
+        inForeground() &&
         (Object.values(controller.snapshot.records).some(active) ||
           Date.now() - lastSync > 30000)
       ) {
@@ -167,7 +170,10 @@ export function AnalysisProvider({ children }: PropsWithChildren) {
       }
       if (alive) {
         clearTimeout(timer);
-        timer = setTimeout(tick, 2000);
+        timer = setTimeout(
+          tick,
+          inForeground() ? pollDelay(controller.snapshot.records) : POLL_MS,
+        );
       }
     };
     controller
