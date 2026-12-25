@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { analysisInput } from "../../src/analysis/display";
+import { analysisInput, readingText } from "../../src/analysis/display";
 import { readKif } from "../../src/core/kif";
 import { fakeAnalysis, makeResults } from "../helpers/fake-analysis";
 import { seedSavedAnalysis } from "../helpers/seed-saved-analysis";
@@ -599,18 +599,27 @@ test("リアルタイム候補の選択は保存済みの候補選択と混ざ�
   await open(page);
   const record = readKif(kif);
   const savedInput = { ...analysisInput(record), mode: "precise" as const };
+  const results = makeResults(savedInput);
+  const savedMove = (rank: number) =>
+    page.getByText(
+      readingText(
+        record.initialPosition,
+        results[0]!.candidates[rank - 1]!.pv,
+      )[0]!,
+      { exact: true },
+    );
   await seedSavedAnalysis(page, {
     ...savedInput,
-    results: makeResults(savedInput),
+    results,
     jobId: "old-precise",
   });
   await page.reload();
   await expect(
     page.getByRole("img", { name: "開始局面の盤面", exact: true }),
   ).toBeVisible();
-  await expect(button(page, "3位")).toHaveAttribute("aria-selected", "false");
+  await expect(savedMove(3)).toHaveCount(0);
   await button(page, "3位").click();
-  await expect(button(page, "3位")).toHaveAttribute("aria-selected", "true");
+  await expect(savedMove(3)).toBeVisible();
   const tab = realtimeTabs(page);
   fake.rt.result = rtResult(0, 14, [
     { move: "2g2f", score: 70, pv: ["2g2f", "3c3d"] },
@@ -621,10 +630,10 @@ test("リアルタイム候補の選択は保存済みの候補選択と混ざ�
   await expect(tab("最善")).toHaveAttribute("aria-selected", "true");
   await tab("2位").click();
   await expect(tab("2位")).toHaveAttribute("aria-selected", "true");
-  await expect(button(page, "3位")).toHaveAttribute("aria-selected", "true");
-  await expect(button(page, "2位")).toHaveAttribute("aria-selected", "false");
+  await expect(savedMove(3)).toBeVisible();
+  await expect(savedMove(2)).toHaveCount(0);
   await button(page, "2位").click();
-  await expect(button(page, "2位")).toHaveAttribute("aria-selected", "true");
+  await expect(savedMove(2)).toBeVisible();
   await expect(tab("2位")).toHaveAttribute("aria-selected", "true");
   await tab("3位").click();
   fake.rt.result = undefined;

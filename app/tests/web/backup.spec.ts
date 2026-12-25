@@ -120,6 +120,7 @@ test("見本の対局→ファイル保存→空の別端末へ復元、統合�
     await target.getByText("サンプル", { exact: true }).click();
     await expect(target.getByRole("img", { name: /先手の勝率/ })).toBeVisible();
     await b(target, "戻る").click();
+    await expect(target).toHaveURL(/\/$/);
     await target.reload();
     await expect(target.getByText("サンプル", { exact: true })).toBeVisible();
     await target.getByRole("tab", { name: "設定" }).click();

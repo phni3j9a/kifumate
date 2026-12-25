@@ -161,7 +161,7 @@ export function AnalysisPanel({
         key={label}
         accessibilityRole={live ? "tab" : onPress ? "button" : undefined}
         accessibilityLabel={live ? `リアルタイム ${label}` : undefined}
-        aria-selected={onPress && !locked ? on : undefined}
+        aria-selected={live ? on : undefined}
         hitSlop={live ? { top: 6, left: 2, right: 2 } : undefined}
         onPress={onPress}
         style={[
