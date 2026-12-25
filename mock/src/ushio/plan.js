@@ -63,7 +63,7 @@ const offAsk = (f) => ask('通信できません', '登録と復元には、通�
 /* the last look before paying: what, how long, how much, when it renews, how to stop */
 A.buy = () => {
   if (!DB.online) { offAsk(A.buy); return; }
-  sheet('登録する内容', `<dl class="cf"><dt>プラン</dt><dd>kifumate 有料プラン</dd><dt>期間</dt><dd>1か月（自動更新）</dd><dt>料金</dt><dd>${PRICE}（仮・税込）</dd><dt>次の更新日</dt><dd>${dYear(DB.renew)}</dd><dt>解約</dt><dd>ストアの設定から、いつでも。更新日の前日までに解約すると、次の料金はかかりません。</dd></dl><p class="nt">製品版では、このあとにストアの確認画面が出ます。モックなので、料金はかかりません。</p>`, '', `<div class="two"><button type="button" class="bt" data-a="closesheet">やめる</button><button type="button" class="bt ink" data-a="buyok">登録する</button></div>`);
+  sheet('登録する内容', `<dl class="cf"><dt>プラン</dt><dd>kifumate 有料プラン</dd><dt>期間</dt><dd>1か月（自動更新）</dd><dt>料金</dt><dd>${PRICE}（仮・税込）</dd><dt>支払い</dt><dd>ストアのアカウントに請求。登録したときと、毎月の更新日です。</dd><dt>次の更新日</dt><dd>${dYear(DB.renew)}</dd><dt>解約</dt><dd>ストアの設定から、いつでも。更新日の前日までに解約すると、次の料金はかかりません。</dd></dl><p class="nt">製品版では、このあとにストアの確認画面が出ます。モックなので、料金はかかりません。</p>`, '', `<div class="two"><button type="button" class="bt" data-a="closesheet">やめる</button><button type="button" class="bt ink" data-a="buyok">登録する</button></div>`);
 };
 A.buyok = () => { DB.plan = UI.plan = 'paid'; DB.cancel = false; A.closesheet(); const p = pageTop(); planChanged(); if (p && p.dataset.pg === 'plan') { STACK.pop(); p.remove(); } push('welcome', GM.g && !$('#game').hidden ? GM.g.id : ''); };
 /* right after registering: say it worked, then go back to what was wanted when the lock was pressed */
