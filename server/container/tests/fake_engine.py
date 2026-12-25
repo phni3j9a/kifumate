@@ -21,6 +21,9 @@ for command in sys.stdin:
             print('bestmove resign', flush=True)
         else:
             print('info depth 4 multipv 1 score cp 123 nodes 50 pv 7g7f 3c3d')
+            if '--multipv' in sys.argv:
+                print('info depth 3 multipv 2 score cp 80 nodes 40 pv 2g2f 8c8d')
+                print('info depth 2 multipv 3 score cp 50 nodes 30 pv 6g6f 8c8d')
             print('bestmove 7g7f', flush=True)
     elif command == 'quit':
         break

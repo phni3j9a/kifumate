@@ -94,24 +94,29 @@ def test_fake_engine_usi_protocol(monkeypatch):
 
 def test_realtime_options_are_independent_and_cached_by_threads_and_multipv(monkeypatch):
     monkeypatch.setitem(bridge.MODES, 'std', (999, 2, 2))
-    engine = bridge.Engine([sys.executable, str(ROOT / 'tests/fake_engine.py')])
+    engine = bridge.Engine([sys.executable, str(ROOT / 'tests/fake_engine.py'), '--multipv'])
     monkeypatch.setattr(engine, 'send', Mock(wraps=engine.send))
     try:
         engine.analyze(payload())
-        engine.analyze(payload(), threading.Event())
-        engine.analyze(payload(), movetime_ms=500, continuation=True)
-        # 同じmode='std'のまま、継続探索だけMultiPVを変更した場合。
-        monkeypatch.setitem(bridge.REALTIME_OPTIONS, 'continuation', (1, 3))
+        initial = engine.analyze(payload(), threading.Event())
+        assert [c['rank'] for c in initial['candidates']] == [1]
+        # 同じmode='std'のまま、継続探索だけMultiPV 3へ変更する。
+        continuation = engine.analyze(payload(), movetime_ms=500, continuation=True)
+        assert [(c['rank'], c['move']) for c in continuation['candidates']] == [
+            (1, '7g7f'), (2, '2g2f'), (3, '6g6f')]
+        assert continuation['score'] == {'kind': 'cp', 'value': 123}
         engine.analyze(payload(), movetime_ms=1000, continuation=True)
         engine.analyze(payload(), movetime_ms=2000, continuation=True)
-        engine.analyze(payload(), movetime_ms=250)
+        reset = engine.analyze(payload(), movetime_ms=250)
+        assert [c['rank'] for c in reset['candidates']] == [1]
         assert [c.args[0] for c in engine.send.call_args_list] == [
             'setoption name Threads value 2', 'setoption name MultiPV value 2', 'isready', 'usinewgame',
             'position startpos', 'go movetime 999',
             'setoption name Threads value 1', 'setoption name MultiPV value 1', 'isready', 'usinewgame',
-            'position startpos', 'go movetime 250', 'position startpos', 'go movetime 500',
+            'position startpos', 'go movetime 250',
             'setoption name Threads value 1', 'setoption name MultiPV value 3', 'isready', 'usinewgame',
-            'position startpos', 'go movetime 1000', 'position startpos', 'go movetime 2000',
+            'position startpos', 'go movetime 500', 'position startpos', 'go movetime 1000',
+            'position startpos', 'go movetime 2000',
             'setoption name Threads value 1', 'setoption name MultiPV value 1', 'isready', 'usinewgame',
             'position startpos', 'go movetime 250',
         ]
@@ -373,8 +378,10 @@ def test_realtime_http_replaces_search_before_lock(monkeypatch):
         assert send(4, ['7g7f'], round_number=None) == (200, {
             'ply': 1, 'score': {'kind': 'cp', 'value': 10}, 'candidates': [], 'mate': None})
         assert send(4, ['7g7f'], round_number=None)[0] == 409
+        assert send(5, ['7g7f'], round_number=1, movetime_ms=500) == (200, {
+            'ply': 1, 'terminal': False, 'movetime': 500})
         assert searches == [(250, False), (250, False), (60_000, True),
-                            (250, False), (None, False)]
+                            (250, False), (None, False), (500, True)]
     finally:
         server.shutdown(); server.server_close(); serving.join(); first.join(timeout=1)
 

@@ -129,7 +129,7 @@ describe('リアルタイム解析', () => {
     expect(nextMonth(Date.parse('2026-12-31T15:00:00Z'))).toBe(Date.parse('2027-01-31T15:00:00Z'));
     expect(nextMonth(Date.parse('2028-02-28T15:00:00Z'))).toBe(Date.parse('2028-02-29T15:00:00Z'));
   });
-  it('同じsequenceで結果を更新し、時間を倍増して60秒を繰り返す。終局で探索だけ終了する', async () => fixture(async f => {
+  it('同じsequenceで初回PV1から継続PV3へ更新し、時間を倍増して60秒を繰り返す。終局で探索だけ終了する', async () => fixture(async f => {
     const pending: ((response: Response) => void)[] = [];
     f.backend.analyze = async (_input: unknown, session: string, sequence: number, round: number, ms: number) => {
       f.calls.push({session, sequence, round, ms});
@@ -144,11 +144,15 @@ describe('リアルタイム解析', () => {
       expect(f.calls[round]).toEqual({session: first.sessionId, sequence: 0, round, ms});
       f.advance(250);
       const terminal = round === times.length - 1;
-      pending[round](Response.json({ply: 0, candidates: [{rank: 1, depth: round + 5}], terminal}));
+      const candidates = ['7g7f', '2g2f', '6g6f'].slice(0, round === 0 ? 1 : 3).map((move, i) => ({
+        rank: i + 1, depth: round + 5 - i, move, pv: [move], score: {kind: 'cp', value: 100 - i},
+      }));
+      pending[round](Response.json({ply: 0, candidates, terminal}));
       await expect.poll(async () => (await f.request()).result?.depth).toBe(round + 5);
       const latest = await f.request();
       expect(latest.status).toBe('ready'); expect(latest.sequence).toBe(0);
       expect(latest.searching).toBe(!terminal);
+      expect(latest.result.candidates).toEqual(candidates);
       expect(latest.result).not.toHaveProperty('terminal');
       expect(f.due()).toBe(origin + 30_000);
       expect(latest.quota.usedMs).toBe((round + 1) * 250);

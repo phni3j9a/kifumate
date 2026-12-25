@@ -20,7 +20,7 @@ MODES = {"std": (150, 1, 1)}
 REALTIME_INITIAL_MS = 250
 MAX_REALTIME_SEARCH_MS = 60_000
 # (Threads, MultiPV)。全局解析や初回表示を変えずに継続探索だけ調整できる。
-REALTIME_OPTIONS = {"initial": (1, 1), "continuation": (1, 1)}
+REALTIME_OPTIONS = {"initial": (1, 1), "continuation": (1, 3)}
 
 
 class Superseded(Exception):

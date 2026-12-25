@@ -210,7 +210,9 @@ export class RealtimeSessions {
           throw error;
         });
         if (signal.aborted) return;
-        const {terminal, ...result} = response.ok ? await response.json() as {terminal?: boolean; ply?: number; score?: {kind: string} | null} : {};
+        const {terminal, ...result} = response.ok ? await response.json() as {
+          terminal?: boolean; ply?: number; score?: {kind: string} | null; candidates?: unknown[];
+        } : {};
         if (signal.aborted) return;
         // 結果の読み取り後にも期限を確認する。再探索は休止期限を延ばさない。
         await this.expire(false);
