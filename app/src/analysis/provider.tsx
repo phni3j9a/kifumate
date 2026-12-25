@@ -12,6 +12,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
   type PropsWithChildren,
 } from "react";
@@ -22,6 +23,7 @@ import { ask, toast, whenDialogIdle } from "../components/overlay";
 import { AnalysisClient } from "./client";
 import { AnalysisController } from "./controller";
 import { analysisStorage } from "./storage";
+import { usableQuota } from "./quota";
 import { active } from "./types";
 import { tokenStore } from "./token";
 import { RealtimeController } from "./realtime-controller";
@@ -214,13 +216,24 @@ export function useAnalysis() {
     () => controller.snapshot,
     () => controller.snapshot,
   );
-  const { entitlement } = useEntitlements();
+  const { entitlement, checked } = useEntitlements();
+  const [now, setNow] = useState(Date.now);
+  const server = state.quota;
+  useEffect(() => {
+    if (!server) return;
+    const deadline = Math.min(server.dailyResetsAt, server.ticketResetsAt);
+    const delay = deadline - Date.now();
+    const timer = setTimeout(
+      () => setNow(Date.now()),
+      delay <= 0 ? 0 : Math.min(delay + 50, 2147483647),
+    );
+    return () => clearTimeout(timer);
+  }, [server]);
   return {
     ...state,
-    // 残数を算出したプランを照会結果と照合する画面には、書き換える前の値も渡す。
-    serverQuota: state.quota,
+    // 残数を算出したプラン・日付の枠と照会結果が違う画面には使わせない。
+    quota: checked ? usableQuota(server, entitlement.paid, now) : null,
     watchReview,
-    quota: state.quota ? { ...state.quota, paid: entitlement.paid } : null,
     controller,
   };
 }

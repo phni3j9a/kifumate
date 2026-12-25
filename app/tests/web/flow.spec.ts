@@ -6,7 +6,6 @@ import { fakeAnalysis } from "../helpers/fake-analysis";
 test.beforeEach(async ({ page }) => {
   const fake = await fakeAnalysis(page);
   fake.paid = false;
-  fake.remaining = 10;
 });
 const kif = readFileSync("tests/fixtures/standard.kif", "utf8");
 const button = (page: Page, name: string | RegExp) =>

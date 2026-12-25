@@ -116,6 +116,18 @@ for (const screen of ["info", "game/[id]"] as const) {
             controller: {},
           }),
         },
+        [`${prefix}/entitlements/provider`]: {
+          useEntitlements: () => ({
+            controller: {
+              expire: () => {},
+              snapshot: {
+                checked: true,
+                offline: false,
+                entitlement: { paid: false },
+              },
+            },
+          }),
+        },
         [`${prefix}/storage/repository`]: {},
         [`${prefix}/core/kif`]: {
           ...kif,

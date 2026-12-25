@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 import type { Analysis, Quota } from "./types";
+import { parseQuota } from "./quota";
 
 // v6以前の解析文書はDBに残す。読み込み時と保存・持ち出し時には旧署名を除く。
 export function sanitizeAnalysis(a: Analysis): Analysis {
@@ -36,12 +37,24 @@ export function analysisStorage(db: SQLiteDatabase) {
       const r = await db.getFirstAsync<{ value: string }>(
         "SELECT value FROM analysis_meta WHERE key='quota'",
       );
-      return r ? JSON.parse(r.value) : null;
+      if (!r) return null;
+      let stored: unknown;
+      try {
+        stored = JSON.parse(r.value);
+      } catch {
+        stored = null;
+      }
+      const q = parseQuota(stored);
+      if (!q)
+        await db.runAsync("DELETE FROM analysis_meta WHERE key='quota'");
+      return q;
     },
     async saveQuota(q: Quota) {
+      const parsed = parseQuota(q);
+      if (!parsed) return;
       await db.runAsync(
         "INSERT INTO analysis_meta VALUES ('quota',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-        JSON.stringify(q),
+        JSON.stringify(parsed),
       );
     },
   };

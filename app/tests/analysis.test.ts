@@ -9,28 +9,37 @@ import { migrate, migrations } from "../src/storage/schema";
 import {
   deepProgress,
   type Input,
+  type Mode,
   type Reply,
   type Quota,
 } from "../src/analysis/types";
 const quota: Quota = {
   paid: true,
-  weekStart: 0,
-  resetsAt: 604800000,
-  totalRemaining: 99,
-  preciseRemaining: 19,
-  completed: { total: 0, precise: 0 },
-  reserved: { total: 1, precise: 1 },
+  dayStart: 1794754800000,
+  monthStart: 1793458800000,
+  dailyResetsAt: 1794841200000,
+  ticketResetsAt: 1796050800000,
+  dailyLimit: 10,
+  dailyRemaining: 9,
+  ticketLimit: 5,
+  ticketRemaining: 5,
+  completed: { daily: 1, ticket: 0 },
+  reserved: { daily: 0, ticket: 0 },
 };
-const input: Input = { initial: "startpos", moves: ["7g7f"], mode: "precise" };
+const input: Input = { initial: "startpos", moves: ["7g7f"], mode: "std" };
 const result = (ply: number) => ({
   ply,
   score: { kind: "cp" as const, value: 20 },
   candidates: [],
   mate: null,
 });
-const reply = (status: Reply["status"] = "running", next = 1): Reply => ({
+const reply = (
+  status: Reply["status"] = "running",
+  next = 1,
+  mode: Mode = "std",
+): Reply => ({
   id: "job-1",
-  mode: "precise",
+  mode,
   status,
   next,
   total: 2,
@@ -93,7 +102,7 @@ test("偽HTTPサーバー: 登録一度・安全な保存後に認証・本文�
       return;
     }
     res.statusCode = req.method === "DELETE" ? 401 : 429;
-    res.end(JSON.stringify({ error: "weekly_limit", quota }));
+    res.end(JSON.stringify({ error: "daily_limit", quota }));
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const address = server.address() as { port: number };
@@ -111,7 +120,9 @@ test("偽HTTPサーバー: 登録一度・安全な保存後に認証・本文�
       (e: unknown) =>
         e instanceof ApiError &&
         e.status === 429 &&
-        e.quota?.resetsAt === quota.resetsAt,
+        !!e.quota &&
+        "dailyResetsAt" in e.quota &&
+        e.quota.dailyResetsAt === quota.dailyResetsAt,
     );
     await assert.rejects(
       api.cancel("a"),
@@ -123,7 +134,7 @@ test("偽HTTPサーバー: 登録一度・安全な保存後に認証・本文�
     await new Promise<void>((r) => server.close(() => r()));
   }
 });
-test("精密の完了応答が止まれば中断し、転送が続けば15秒を超えても全件を保存する", async (t) => {
+test("完了応答が止まれば中断し、転送が続けば15秒を超えても全件を保存する", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let body!: ReadableStreamDefaultController<Uint8Array>;
   let signal!: AbortSignal;
@@ -187,7 +198,7 @@ test("精密の完了応答が止まれば中断し、転送が続けば15秒を
     sql.close();
   }
 });
-test("本文を逐次読めないfetchでも、精密の完了応答は15秒を超えて受信できる", async (t) => {
+test("本文を逐次読めないfetchでも、完了応答は15秒を超えて受信できる", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const results = [{ ...result(0), deep: result(0) }, result(1)];
   let signal!: AbortSignal;
@@ -262,13 +273,17 @@ test("送信応答喪失→再起動→重複再送→差分を重複排除し�
   assert.equal(reopened.snapshot.records.a?.attempt, null);
   sql.close();
 });
-test("勝負所の進捗を保存し、完了時の全件で受信済みの局面も上書きする", async () => {
+test("旧精密ジョブの進捗と完了応答の全件・深読みを保持する", async () => {
   const total = 34;
-  const precise = { ...input, moves: Array(total - 1).fill("7g7f") };
+  const legacy = {
+    ...input,
+    mode: "precise" as const,
+    moves: Array(total - 1).fill("7g7f"),
+  };
   const shallow = Array.from({ length: total }, (_, i) => result(i));
   const progress = { total: 2, done: 1 };
   const running = {
-    ...reply("running", total),
+    ...reply("running", total, "precise"),
     total,
     deep: progress,
     results: shallow,
@@ -278,10 +293,10 @@ test("勝負所の進捗を保存し、完了時の全件で受信済みの局�
       ? { ...r, deep: { ...r, score: { kind: "cp" as const, value: 300 } } }
       : r,
   );
+  let from = -1;
   const { controller, storage, sql } = await setup({
-    create: async () => running,
-    get: async (_, from) => {
-      assert.equal(from, total);
+    get: async (_id, cursor) => {
+      from = cursor;
       return {
         ...running,
         status: "completed",
@@ -290,25 +305,43 @@ test("勝負所の進捗を保存し、完了時の全件で受信済みの局�
       };
     },
   });
-  await controller.start("a", precise);
-  assert.equal(deepProgress(reply()), undefined);
-  assert.equal(
-    deepProgress({ ...running, deep: { total: 0, done: 0 } }),
-    undefined,
-  );
-  assert.equal(deepProgress({ ...running, status: "completed" }), undefined);
-  assert.deepEqual(
-    deepProgress((await storage.load())[0]?.attempt?.job),
-    progress,
-  );
-  assert.deepEqual((await storage.load())[0]?.attempt?.results, shallow);
-  await controller.sync();
-  const saved = (await storage.load())[0];
-  assert.equal(saved?.attempt, null);
-  assert.deepEqual(saved?.saved?.results, results);
-  sql.close();
+  try {
+    assert.equal(deepProgress(reply()), undefined);
+    assert.equal(
+      deepProgress({ ...running, deep: { total: 0, done: 0 } }),
+      undefined,
+    );
+    assert.equal(deepProgress({ ...running, status: "completed" }), undefined);
+    assert.deepEqual(deepProgress(running), progress);
+    await storage.save({
+      gameId: "a",
+      saved: null,
+      error: null,
+      attempt: {
+        ...legacy,
+        firstSentAt: null,
+        job: { ...running, results: [] },
+        results: shallow,
+        cancel: false,
+      },
+    });
+    await controller.init();
+    assert.deepEqual(
+      deepProgress((await storage.load())[0]?.attempt?.job),
+      progress,
+    );
+    assert.deepEqual((await storage.load())[0]?.attempt?.results, shallow);
+    await controller.sync();
+    assert.equal(from, total);
+    const saved = (await storage.load())[0];
+    assert.equal(saved?.attempt, null);
+    assert.equal(saved?.saved?.mode, "precise");
+    assert.deepEqual(saved?.saved?.results, results);
+  } finally {
+    sql.close();
+  }
 });
-test("待ち・取り消し・通信断中の中止意思を永続化し再開・失敗は前回の精密結果を残す", async () => {
+test("待ち・取り消し・通信断中の中止意思を永続化し再開・失敗は前回の結果を残す", async () => {
   let online = true,
     cancelled = 0;
   const api = {
@@ -365,16 +398,16 @@ test("完了応答に欠けた局面があれば0から取得し直す・上限�
   await controller.sync();
   assert(controller.snapshot.records.a?.saved);
   const second = await setup({
-    quota: async () => ({ ...quota, totalRemaining: 0 }),
+    quota: async () => ({ ...quota, dailyRemaining: 0 }),
     create: async () => {
       calls++;
-      throw new ApiError(429, "weekly_limit", { ...quota, totalRemaining: 0 });
+      throw new ApiError(429, "daily_limit", { ...quota, dailyRemaining: 0 });
     },
   });
   await second.controller.start("a", input);
   await second.controller.sync();
   assert.equal(calls, 1);
-  assert.equal(second.controller.snapshot.quota?.totalRemaining, 0);
+  assert.equal(second.controller.snapshot.quota?.dailyRemaining, 0);
   sql.close();
   second.sql.close();
 });
@@ -496,14 +529,12 @@ test("旧版の送信時刻不明の依頼も自動再送せず、中止でも�
   }
 });
 
-test("精密POSTの応答喪失後に権利が失効しても、再起動で受理済みジョブを回収・中止できる", async (t) => {
+test("std POSTの応答喪失後も、再起動で受理済みジョブを回収・中止できる", async (t) => {
   for (const cancel of [false, true]) {
     await t.test(
       cancel ? "回収したジョブを中止" : "回収したジョブを完了まで保存",
       async () => {
-        let paid = true,
-          posts = 0,
-          entitlementGets = 0,
+        let posts = 0,
           cancels = 0;
         const api = new AnalysisClient(
           "https://example.test",
@@ -513,35 +544,21 @@ test("精密POSTの応答喪失後に権利が失効しても、再起動で受�
           },
           async (url, init) => {
             const path = new URL(String(url)).pathname;
-            if (path === "/v1/entitlements") {
-              entitlementGets++;
-              return Response.json({
-                paid,
-                source: paid ? "invite" : null,
-                expiresAt: null,
-              });
-            }
-            if (path === "/v1/quota") return Response.json({ ...quota, paid });
+            if (path === "/v1/quota") return Response.json(quota);
             if (init?.method === "POST") {
               assert.deepEqual(JSON.parse(String(init.body)), input);
               posts++;
-              if (posts === 1) {
-                paid = false;
-                throw new TypeError("受理後に応答だけを喪失");
-              }
-              return Response.json({ ...reply(), quota: { ...quota, paid } });
+              if (posts === 1) throw new TypeError("受理後に応答だけを喪失");
+              return Response.json({ ...reply(), quota });
             }
             if (init?.method === "DELETE") {
               cancels++;
-              return Response.json({
-                ...reply("cancelled"),
-                quota: { ...quota, paid },
-              });
+              return Response.json({ ...reply("cancelled"), quota });
             }
             return Response.json({
               ...reply("completed", 2),
               results: [result(0), result(1)],
-              quota: { ...quota, paid },
+              quota,
             });
           },
         );
@@ -555,8 +572,7 @@ test("精密POSTの応答喪失後に権利が失効しても、再起動で受�
           await reopened.init();
           if (cancel) await reopened.cancel("a");
           else await reopened.sync();
-          assert.equal(posts, 2, "失効後も重複POSTで受理済みジョブを回収する");
-          assert.equal(entitlementGets, 1, "回収前の照会で403にしてはいけない");
+          assert.equal(posts, 2, "応答喪失後も重複POSTで受理済みジョブを回収する");
           if (!cancel) {
             assert.equal(
               reopened.snapshot.records.a?.attempt?.job?.id,
@@ -573,6 +589,49 @@ test("精密POSTの応答喪失後に権利が失効しても、再起動で受�
         }
       },
     );
+  }
+});
+
+test("未送信の旧preciseは再送せず、保存済みの旧結果を残す", async () => {
+  let creates = 0;
+  const { controller, storage, sql } = await setup({
+    create: async () => {
+      creates++;
+      return reply();
+    },
+  });
+  try {
+    const saved = {
+      initial: input.initial,
+      moves: input.moves,
+      mode: "precise" as const,
+      results: [result(0)],
+      jobId: "old",
+    };
+    for (const firstSentAt of [null, undefined, 1]) {
+      await storage.save({
+        gameId: "a",
+        saved,
+        error: null,
+        attempt: {
+          ...input,
+          mode: "precise",
+          firstSentAt,
+          job: null,
+          results: [],
+          cancel: false,
+        },
+      });
+      await controller.init();
+      await controller.sync();
+      assert.equal(creates, 0);
+      const a = controller.snapshot.records.a;
+      assert.equal(a?.attempt, null);
+      assert.deepEqual(a?.saved, saved);
+      assert.match(a?.error ?? "", /旧精密解析/);
+    }
+  } finally {
+    sql.close();
   }
 });
 

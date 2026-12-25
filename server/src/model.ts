@@ -1,14 +1,16 @@
 export const MAX_MOVES = 512;
 export const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
-export type Mode = 'std' | 'precise';
+export const DAY_MS = 24 * 60 * 60 * 1000;
+export type Mode = 'std';
 export interface Input { initial: string; moves: string[]; mode: Mode }
+export type Score = {kind: 'cp'; value: number; bound?: string} | {kind: 'mate' | 'declaration'; winner: 'sente' | 'gote'; value?: number | null};
+export interface PositionResult {ply: number; score: Score | null; mate: unknown; deep?: PositionResult}
 export class ApiError extends Error {
   constructor(public status: number, public code: string) { super(code); }
 }
-export function weekStart(now: number): number {
-  const jst = new Date(now + 9 * 3600_000);
-  const midnight = Date.UTC(jst.getUTCFullYear(), jst.getUTCMonth(), jst.getUTCDate());
-  return midnight - ((jst.getUTCDay() + 6) % 7) * 86400_000 - 9 * 3600_000;
+export function dayStart(now: number): number {
+  const jst = now + 9 * 3600_000;
+  return Math.floor(jst / DAY_MS) * DAY_MS - 9 * 3600_000;
 }
 export function monthStart(now: number): number {
   const jst = new Date(now + 9 * 3600_000);
@@ -22,12 +24,12 @@ export function parseInput(value: unknown): Input {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new ApiError(400, 'invalid_input');
   const x = value as Record<string, unknown>;
   if (Object.keys(x).some(k => !['initial', 'moves', 'mode'].includes(k))) throw new ApiError(400, 'invalid_input');
-  if (x.mode !== 'std' && x.mode !== 'precise') throw new ApiError(400, 'invalid_mode');
+  if ('mode' in x && x.mode !== 'std') throw new ApiError(400, 'invalid_mode');
   if (typeof x.initial !== 'string') throw new ApiError(400, 'invalid_position');
   const initial = x.initial.trim().replace(/\s+/g, ' ');
   if (initial !== 'startpos' && !/^[plnsgbrkPLNSGBRK1-9+/]+ [bw] (?:-|[0-9PLNSGBRplnsgbr]+) [1-9][0-9]{0,5}$/.test(initial)) throw new ApiError(400, 'invalid_position');
   if (!Array.isArray(x.moves) || x.moves.length > MAX_MOVES || x.moves.some(m => typeof m !== 'string' || !/^(?:[1-9][a-i][1-9][a-i]\+?|[PLNSGBR]\*[1-9][a-i])$/.test(m))) throw new ApiError(400, 'invalid_moves');
-  return { initial, moves: x.moves, mode: x.mode };
+  return { initial, moves: x.moves, mode: 'std' };
 }
 export async function sha256(text: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));

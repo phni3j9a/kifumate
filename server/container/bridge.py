@@ -16,8 +16,7 @@ import cshogi
 from shogi_input import InvalidInput, MOVE, validate_sfen
 
 MAX_MOVES = 512
-MODES = {"std": (150, 1, 1), "precise": (1000, 2, 3)}
-DEEP_SEARCH_MS = 5000
+MODES = {"std": (150, 1, 1)}
 REALTIME_INITIAL_MS = 250
 MAX_REALTIME_SEARCH_MS = 60_000
 # (Threads, MultiPV)。全局解析や初回表示を変えずに継続探索だけ調整できる。
@@ -222,7 +221,7 @@ class Engine:
             if len(lines) > 10000 or time.monotonic() >= deadline:
                 raise RuntimeError("analysis_timeout")
 
-    def analyze(self, data, cancel=None, movetime_ms=None, *, deep=False, continuation=False):
+    def analyze(self, data, cancel=None, movetime_ms=None, *, continuation=False):
         realtime = cancel is not None or movetime_ms is not None
         board, initial, moves, mode, ply, repetition = prepare(data, realtime=realtime)
         if repetition:
@@ -237,8 +236,6 @@ class Engine:
             threads, multipv = REALTIME_OPTIONS["continuation" if continuation else "initial"]
         else:
             ms, threads, multipv = MODES[mode]
-            if deep:
-                ms = DEEP_SEARCH_MS
         if self.options != (threads, multipv):
             self.send(f"setoption name Threads value {threads}")
             self.send(f"setoption name MultiPV value {multipv}")
@@ -332,10 +329,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         global engine
-        deep = self.path == '/analyze/deep'
         deepening = self.path == '/realtime/deepen'
         realtime = deepening or self.path == '/realtime'
-        if not (realtime or deep) and self.path != "/analyze":
+        if not (realtime or self.path == "/analyze"):
             return self.respond(404, {"error": "not_found"})
         try:
             length = int(self.headers.get("Content-Length", "0"))
@@ -358,8 +354,6 @@ class Handler(BaseHTTPRequestHandler):
                 if data['mode'] != 'std' or data['ply'] != len(data['moves']):
                     raise InvalidInput()
             prepare(data)
-            if deep and data['mode'] != 'precise':
-                raise InvalidInput()
             if realtime:
                 cancel = replace_search(session, sequence, round_number)
             with lock:
@@ -368,7 +362,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise Superseded()
                     if engine is None:
                         engine = Engine()
-                    result = engine.analyze(data, cancel, movetime_ms, deep=deep, continuation=round_number > 0)
+                    result = engine.analyze(data, cancel, movetime_ms, continuation=round_number > 0)
                 except Superseded:
                     raise
                 except Exception:

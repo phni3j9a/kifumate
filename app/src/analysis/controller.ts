@@ -6,6 +6,7 @@ import {
   errorText,
 } from "./client";
 import type { AnalysisStorage } from "./storage";
+import { parseQuota } from "./quota";
 import {
   active,
   needsRetryConfirmation,
@@ -72,14 +73,16 @@ export class AnalysisController {
     this.snapshot.records = { ...this.snapshot.records, [a.gameId]: a };
     this.emit();
   }
-  private async quota(q: Quota) {
-    await this.storage.saveQuota(q);
-    this.snapshot.quota = q;
+  private async quota(q: unknown) {
+    const parsed = parseQuota(q);
+    if (!parsed) return;
+    await this.storage.saveQuota(parsed);
+    this.snapshot.quota = parsed;
   }
   private async receive(a: Analysis, reply: Reply) {
     const attempt = a.attempt!;
     const merged = new Map(attempt.results.map((r) => [r.ply, r]));
-    // 精密の完了時は全件が届く。受信済み局面も deep を含むオブジェクトで上書きする。
+    // 旧精密の完了時は全件が届く。受信済み局面も deep を含むオブジェクトで上書きする。
     reply.results.forEach((r) => merged.set(r.ply, r));
     const results = [...merged.values()].sort((a, b) => a.ply - b.ply);
     const ended = ["completed", "failed", "cancelled"].includes(reply.status);
@@ -135,6 +138,8 @@ export class AnalysisController {
           "前回の依頼の結果が分かりません。もう一度解析するには確認が必要です",
         );
       if (active(this.snapshot.records[id])) return;
+      if (input.mode !== "std")
+        throw new Error("旧精密解析は送信できません。もう一度解析してください");
       if (input.moves.length > 512)
         throw new Error("解析できる棋譜は512手までです");
       await this.save({
@@ -181,17 +186,28 @@ export class AnalysisController {
           ),
         );
         for (let a of Object.values(this.snapshot.records)) {
-          if (!a.attempt || needsRetryConfirmation(a.attempt)) continue;
+          if (!a.attempt) continue;
+          // 旧 precise は応答喪失時も再POSTできない。IDがあれば従来どおりGETする。
+          if (!a.attempt.job && a.attempt.mode !== "std") {
+            await this.save({
+              ...a,
+              attempt: null,
+              error:
+                a.error ||
+                "依頼番号のない旧精密解析は引き継げません。もう一度解析してください",
+            });
+            continue;
+          }
+          if (needsRetryConfirmation(a.attempt)) continue;
           try {
             let t = a.attempt;
-            const recovering = !t.job && t.firstSentAt !== null;
             if (!t.job && t.firstSentAt === null) {
               t = { ...t, firstSentAt: Date.now() };
               a = { ...a, attempt: t };
               await this.save(a);
             }
             const reply = !t.job
-              ? await this.api.create(t, recovering)
+              ? await this.api.create(t)
               : t.cancel
                 ? await this.api.cancel(t.job.id)
                 : await this.api.get(t.job.id, t.job.next);
@@ -207,8 +223,7 @@ export class AnalysisController {
               e instanceof AnalysisConfigurationError ||
               (e instanceof ApiError && e.status >= 400 && e.status < 500)
             ) {
-              if (e instanceof ApiError && e.quota && "paid" in e.quota)
-                await this.quota(e.quota);
+              if (e instanceof ApiError) await this.quota(e.quota);
               await this.save({ ...a, attempt: null, error: errorText(e) });
             } else throw e;
           }

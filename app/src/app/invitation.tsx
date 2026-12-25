@@ -63,7 +63,7 @@ export default function Invitation() {
         </Card>
         <SectionTitle>コードを入力</SectionTitle>
         <Hint style={{ marginTop: 0 }}>
-          招待コードで、精密解析・リアルタイム解析が使えます。この端末で有効になります。
+          招待コードで、有料プランの機能（1日10局の全局解析とリアルタイム解析）が使えます。この端末で有効になります。
         </Hint>
         <Input
           accessibilityLabel="招待コード"

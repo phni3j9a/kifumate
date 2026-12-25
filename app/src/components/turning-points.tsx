@@ -1,23 +1,13 @@
-import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { TurningPoint } from "../analysis/display";
 import { GraphMarkIcon } from "./graph-mark";
 import { Icon } from "./icons";
-import { ask, Sheet } from "./overlay";
+import { Sheet } from "./overlay";
 import { colors, font, line, radius } from "./theme";
 import { EmptyNote } from "./ui";
 
 // モックの「勝負所」（game.js の turnsHTML、app.css の .tp*）と同じ形。
-function deepInfo() {
-  ask({
-    title: "深読みは、有料プランで使えます",
-    text: "精密解析（有料プラン）では、形勢が大きく動いた局面を5秒ずつ深く読み直し、おすすめの手・評価値・読み筋をこの一覧に出します。週20局まで使えます。",
-    ok: "有料プランを見る",
-    no: "閉じる",
-    onOk: () => router.push("/plan"),
-  });
-}
 
 /** 盤の左下の入口（.brl）。解析済みのときだけ件数を出す */
 export function TurningPointsButton({
@@ -52,8 +42,6 @@ export function TurningPointsSheet({
   own,
   you,
   opponent,
-  upgrade,
-  onRedo,
   onJump,
 }: {
   onClose: () => void;
@@ -64,14 +52,10 @@ export function TurningPointsSheet({
   own: boolean;
   you: string;
   opponent: string;
-  /** 深読みのない解析に出す案内。plan は有料プランの案内、redo は精密解析でのやり直し */
-  upgrade: "plan" | "redo" | null;
-  onRedo: () => void;
   onJump: (ply: number) => void;
 }) {
   const [row, setRow] = useState<{ y: number; height: number } | null>(null);
   const done = state === "done";
-  const note = `${upgrade === "redo" ? "精密解析" : "有料プラン"}では、勝負所を5秒ずつ深く読みます`;
   return (
     <Sheet
       visible
@@ -85,7 +69,7 @@ export function TurningPointsSheet({
             ? "解析が終わると、印の付いた手がここに並びます。"
             : state === "partial"
               ? "途中までの結果だけを復元しています。\n解析し直すと、印の付いた手がここに並びます。"
-              : "解析すると、悪手・疑問手・好手など\n印の付いた手がここに並びます。"}
+              : "解析すると、悪手・疑問手・詰み逃しなど\n印の付いた手がここに並びます。"}
         </EmptyNote>
       ) : !list.length ? (
         <EmptyNote>
@@ -95,40 +79,6 @@ export function TurningPointsSheet({
         </EmptyNote>
       ) : (
         <>
-          {upgrade && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={note}
-              accessibilityHint={
-                upgrade === "redo"
-                  ? "精密解析でやり直すか確認します"
-                  : "有料プランの案内を開きます"
-              }
-              onPress={() => {
-                // ダイアログは別ウィンドウなので、シートを閉じてから出す（削除の確認と同じ）
-                onClose();
-                if (upgrade === "redo") onRedo();
-                else deepInfo();
-              }}
-              style={s.note}
-            >
-              <Icon
-                name={upgrade === "redo" ? "refresh" : "lock"}
-                size={13}
-                strokeWidth={2.2}
-                color={colors.ink2}
-              />
-              <Text style={[font(700, 11.5, 1.4, colors.ink2), { flex: 1 }]}>
-                {note}
-              </Text>
-              <Icon
-                name="next"
-                size={13}
-                strokeWidth={2.2}
-                color={colors.ink2}
-              />
-            </Pressable>
-          )}
           <Text style={s.caption}>{you}の勝率</Text>
           {list.map((t) => {
             const best = t.best
@@ -247,20 +197,6 @@ const s = StyleSheet.create({
     borderWidth: line.thin,
     borderColor: colors.dash,
     borderRadius: radius.pill,
-  },
-  note: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    minHeight: 44,
-    marginHorizontal: 2,
-    marginBottom: 8,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    borderWidth: line.thin,
-    borderStyle: "dashed",
-    borderColor: colors.dash,
-    borderRadius: 12,
   },
   caption: {
     ...font(700, 10.5, 1.3, colors.ink2),

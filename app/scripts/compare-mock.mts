@@ -6,6 +6,9 @@ import { seedGames, type MockGame } from "../tests/helpers/seed-games";
 // 実機の画面は `adb exec-out screencap -p > .local/compare/android/名前.png` で置くと、3列目に並ぶ。
 // 未実装の購入先は差として残す。
 import { fakeAnalysis, sampleResults } from "../tests/helpers/fake-analysis";
+import { seedSavedAnalysis } from "../tests/helpers/seed-saved-analysis";
+import { analysisInput } from "../src/analysis/display";
+import { readKif } from "../src/core/kif";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -57,7 +60,6 @@ async function run(width: number, height: number) {
   });
   const fake = await fakeAnalysis(a, { onboarding: true, firstReview: true });
   fake.paid = false;
-  fake.remaining = 10;
   await m.goto(MOCK);
   await m.setContent(
     readFileSync(new URL(MOCK), "utf8").replace(
@@ -283,7 +285,6 @@ async function run(width: number, height: number) {
   fake.paid = false;
   await act("back");
   await tap("戻る");
-  fake.remaining = 10;
   await a.reload();
 
   await act("nav", "names");
@@ -589,16 +590,8 @@ async function run(width: number, height: number) {
   await act("back");
   await tap("戻る");
   await plan("free");
-  await m.evaluate(
-    (left) =>
-      (window as any).__compare(
-        `DB.usage.free=DB.usage.freeMax-${left}; show()`,
-      ),
-    fake.remaining,
-  );
-  await a
-    .getByRole("button", { name: `今週の解析 あと${fake.remaining}局` })
-    .waitFor();
+  await m.evaluate(() => (window as any).__compare("DB.usage.free=0; show()"));
+  await a.getByText("1局", { exact: true }).waitFor();
   await shot("list");
   await act("filter");
   await tap("絞り込み");
@@ -630,11 +623,22 @@ async function run(width: number, height: number) {
   const sample = JSON.parse(
     readFileSync("../mock/data/sample-game-2.json", "utf8"),
   );
-  fake.results = sampleResults(sample);
+  const sampleData = sampleResults(sample);
   // 見本データは印を決めたあとで評価値に揺らぎを入れているので、境目の44〜46手目だけ印がモックと食い違う。
   // 勝負所の一覧を同じ行で比べるため、その2局面だけ揺らぎの分を戻す。
-  fake.results[44]!.score = { kind: "cp", value: 335 };
-  fake.results[46]!.score = { kind: "cp", value: 335 };
+  sampleData[44]!.score = { kind: "cp", value: 335 };
+  sampleData[46]!.score = { kind: "cp", value: 335 };
+  // 旧保存の精密解析に相当する3候補と、旧深読みの局面（印のない31手目を含む）をモックの決め方にそろえる。
+  const deepPlies = (await rtMock("deepOf(window.KIFU2)")) as number[];
+  const oldResults = sampleData.map((r) =>
+    deepPlies.includes(r.ply) ? { ...r, deep: { ...r } } : r,
+  );
+  // 新stdの結果は1候補・深読みなし。精密データを混ぜない。
+  const stdResults = sampleData.map((r) => ({
+    ...r,
+    candidates: r.candidates.slice(0, 1),
+  }));
+  fake.results = stdResults;
   // アプリ側の待機中にモックが完了しないよう、開始とタイマー停止を同じイベント内で行う。
   await m.evaluate(() => {
     (window as any).__compare(
@@ -686,7 +690,8 @@ async function run(width: number, height: number) {
   await m.evaluate(() => {
     (window as any).__compare("CUR.err=false; DB.usage.free=10; renderGame();");
   });
-  fake.remaining = 0;
+  fake.dailyRemaining = 0;
+  fake.ticketRemaining = 0;
   fake.createStatus = 429;
   await tap("もう一度");
   await pause(500);
@@ -697,7 +702,8 @@ async function run(width: number, height: number) {
     );
   });
   fake.online = true;
-  fake.remaining = 10;
+  fake.dailyRemaining = 1;
+  fake.ticketRemaining = 5;
   await a.goto(APP + "/settings");
   await pause(500);
   await a.goto(gameUrl);
@@ -719,9 +725,9 @@ async function run(width: number, height: number) {
     .waitFor({ timeout: 15000 });
   await shot("analysis-offline");
   fake.online = true;
-  fake.remaining = 99;
-  fake.precise = 19;
   fake.paid = true;
+  fake.dailyRemaining = 9;
+  fake.ticketRemaining = 5;
   fake.createStatus = 202;
   fake.status = "running";
   await m.evaluate(() => {
@@ -733,7 +739,6 @@ async function run(width: number, height: number) {
   await a.goto(APP + "/settings");
   await a.getByText("有料プラン", { exact: true }).waitFor();
   await a.goto(gameUrl);
-  await tap("精密解析");
   // 期限切れの応答不明は新しい解析を始めず、モックの共通ask部品と確認画面を比べる。
   fake.loseCreateResponse = true;
   await tap("解析する");
@@ -750,29 +755,14 @@ async function run(width: number, height: number) {
   await act("dlgno");
   await tap("やめる");
   fake.loseCreateResponse = false;
-  await tap("依頼を確認");
-  await tap("もう一度解析する");
-  fake.next = fake.results.length;
-  fake.deep = { total: 2, done: 1 };
-  await rtMock(
-    "RUN={id:CUR.id,kind:'pre',timer:0,done:N,total:N,deep:{total:2,done:1}}; renderGame()",
-  );
-  await a
-    .getByText("勝負所を深く読んでいます（1/2）", { exact: true })
-    .waitFor();
-  await shot("analysis-deep-running");
-  // 深読み済みの局面は、モックが決めたもの（30・31手目と悪手の前後）にそろえる
-  const deepPlies = (await rtMock("deepOf(window.KIFU2)")) as number[];
-  fake.results = fake.results.map((r) =>
-    deepPlies.includes(r.ply) ? { ...r, deep: { ...r } } : r,
-  );
-  fake.deep = { total: 2, done: 2 };
   fake.complete = true;
-  await a
-    .getByRole("button", { name: "中止", exact: true })
-    .waitFor({ state: "hidden" });
-  await a.getByRole("button", { name: "3位", exact: true }).waitFor();
-  await rtMock("DB.celebrated=false; finishRun()");
+  await tap("依頼を確認");
+  await a.clock.setSystemTime(new Date());
+  await tap("もう一度解析する");
+  // モックは旧精密解析のまま完了させ、新std（1候補・深読みなし）との見た目の差を残す。
+  await rtMock(
+    "RUN={id:CUR.id,kind:'pre',timer:0,done:N,total:N,deep:{total:6,done:6}}; DB.celebrated=false; finishRun()",
+  );
   await button("見てみる").waitFor();
   await shot("dialog-first-review");
   await act("dlgok");
@@ -782,7 +772,19 @@ async function run(width: number, height: number) {
   });
   await m.keyboard.press("Home");
   await tap("最初へ");
+  await a
+    .getByRole("button", { name: /^(最善|おすすめ|相手の最善)$/ })
+    .waitFor();
   await shot("analysis-completed");
+  // 旧保存の精密・深読み結果は、Webテストと同じく検証DBへ入れて複数候補と深読みを比較する。
+  const record = readKif(kif);
+  await seedSavedAnalysis(a, {
+    ...analysisInput(record),
+    mode: "precise",
+    results: oldResults,
+    jobId: "old-precise",
+  });
+  await a.reload();
   await rtMock("setPly(30)");
   await tap("棋譜を開く");
   await a.getByRole("button", { name: /^30 / }).click();
@@ -820,12 +822,14 @@ async function run(width: number, height: number) {
   await m.evaluate(() =>
     (window as any).__compare("DB.usage.precise=1; DB.usage.total=1; show();"),
   );
+  await a.getByLabel("今日の残り 9/10局", { exact: true }).waitFor();
   await shot("analysis-settings-paid");
   await plan("free");
   fake.paid = false;
-  fake.remaining = 9;
+  fake.dailyRemaining = 0;
+  fake.ticketRemaining = 5;
   await a.reload();
-  await pause(700);
+  await a.getByLabel("今日の残り 0/1局", { exact: true }).waitFor();
   await m.evaluate(() => (window as any).__compare("DB.usage.free=1; show();"));
   await shot("analysis-settings-free");
   // 戦績はモックの架空24局を検証DBへ同じタグ・勝敗で入れる。製品の判定精度とは独立した見た目の比較。
@@ -946,7 +950,7 @@ async function run(width: number, height: number) {
   await act("step", "first");
   await tap("最初へ");
   await shot("sample-game"); // モックの合成値ではなく、実探索の同梱値を表示する差を残す。
-  // 無料プラン・深読みのない解析：一覧の先頭に、有料プランの深読みの案内を1つだけ出す
+  // 無料プラン・深読みのない解析：モックに残る有料プランの深読み案内と、案内を撤去したアプリの差を残す
   await turns();
   await shot("turns-locked");
   await closeSheet();

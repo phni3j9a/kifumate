@@ -15,6 +15,7 @@ it('productionは専用Worker・ドメイン・DO・専用解析Containerを持�
   }
   expect(production.vars).not.toHaveProperty('DEV_PAID_HASHES');
   expect(production.durable_objects.bindings).toEqual(config.env.staging.durable_objects.bindings);
+  expect(production.durable_objects.bindings).toContainEqual({name: 'PRECISE_JOB', class_name: 'PreciseJob'});
   expect(production.containers).toEqual(config.env.staging.containers);
   expect((production.migrations ?? config.migrations).at(-1).tag).toBe('v5');
   expect((config.env.staging.migrations ?? config.migrations).at(-1).tag).toBe('v5');

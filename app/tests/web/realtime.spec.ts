@@ -191,7 +191,7 @@ test("本譜では深く読むまで送信せず、結果・矢印だけを更�
   await open(page);
   fake.complete = true;
   await button(page, "解析する").click();
-  await expect(button(page, "3位")).toBeVisible();
+  await expect(button(page, "最善")).toBeVisible();
   await button(page, "1手進む").click();
   await button(page, "1手戻る").click();
   expect(fake.rt.requests).toHaveLength(0);
@@ -232,7 +232,7 @@ test("本譜では深く読むまで送信せず、結果・矢印だけを更�
   await expect(page.getByText("深く読んだ結果（深さ14）")).toBeVisible();
   await expect(page.getByText(/2六歩.+77/)).toBeVisible();
   expect(await graph.innerHTML()).toBe(deepGraph);
-  await expect(button(page, "3位")).toBeVisible();
+  await expect(button(page, "最善")).toBeVisible();
   expect(fake.requests).toHaveLength(1);
   expect(fake.rt.requests).toHaveLength(1);
 
@@ -260,7 +260,7 @@ test("本譜では深く読むまで送信せず、結果・矢印だけを更�
   await expect(arrow).toHaveAttribute("x2", savedArrow!);
   expect(await graph.innerHTML()).toBe(savedGraph);
   await page.reload();
-  await expect(button(page, "3位")).toBeVisible();
+  await expect(button(page, "最善")).toBeVisible();
   expect(await graph.innerHTML()).toBe(savedGraph);
   expect(fake.rt.requests).toHaveLength(4);
   expect(fake.errors).toEqual([]);

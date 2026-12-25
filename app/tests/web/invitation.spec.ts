@@ -5,7 +5,6 @@ test("設定から招待入力・正規化・有料化・再起動・取消で�
 }) => {
   const fake = await fakeAnalysis(page);
   fake.paid = false;
-  fake.remaining = 10;
   await page.goto("/settings");
   await page.getByRole("button", { name: /招待コードを入力/ }).click();
   const code = page.getByRole("textbox", { name: "招待コード", exact: true });

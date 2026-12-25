@@ -10,7 +10,7 @@ from urllib.request import Request, urlopen
 
 
 def call(url, method='GET', data=None, token=None):
-    headers = {'Content-Type': 'application/json', 'User-Agent': 'kifumate-measurement/1.0'}
+    headers = {'Content-Type': 'application/json', 'User-Agent': 'kifumate-measurement/2.0'}
     if token:
         headers['Authorization'] = 'Bearer ' + token
     request = Request(url, data=None if data is None else json.dumps(data).encode(), headers=headers, method=method)
@@ -23,13 +23,9 @@ def main():
     parser.add_argument('--url', required=True)
     parser.add_argument('--direct', action='store_true', help='ローカル中継を直接計測')
     parser.add_argument('--plies', type=int, default=85)
-    parser.add_argument('--modes', nargs='+', choices=['std', 'precise'], default=['std', 'precise'])
     parser.add_argument('--token-file', type=Path, default=Path('.local/staging-device.json'))
-    parser.add_argument('--expect-deep', action='store_true', help='精密の深読み・完了全件再送を検証')
     parser.add_argument('--register', action='store_true', help='トークンを保存し、許可リスト用ハッシュだけ表示して終了')
     args = parser.parse_args()
-    if args.expect_deep and (args.direct or 'precise' not in args.modes):
-        parser.error('深読みの検証はWorkerのpreciseで実行してください')
     sample = json.loads((Path(__file__).resolve().parents[2] / 'mock/data/sample-game.json').read_text())
     if not 0 <= args.plies <= len(sample['positions']) - 1:
         parser.error('plies はサンプルの手数以内で指定してください')
@@ -47,67 +43,49 @@ def main():
         if args.register:
             print(hashlib.sha256(token.encode()).hexdigest())
             return
-    for mode in args.modes:
-        started = time.monotonic()
-        payload = {'initial': 'startpos', 'moves': moves, 'mode': mode}
-        results = []
-        server_seconds = None
-        deep_started = None
-        deep_total = deep_done = 0
-        final_batch = None
-        if args.direct:
-            for ply in range(len(moves) + 1):
-                results.append(call(args.url + '/analyze', 'POST', {**payload, 'ply': ply}))
-            duplicate = False
-            job_id = None
-        else:
-            job = call(args.url + '/v1/jobs', 'POST', payload, token)
-            job_id, duplicate = job['id'], job['duplicate']
-            if duplicate:
-                raise RuntimeError('重複ジョブです。計測には新規端末または異なる手数を使ってください')
-            cursor = 0
-            deadline = time.monotonic() + 1800
-            while True:
-                progress = call(args.url + f'/v1/jobs/{job_id}?from={cursor}', token=token)
-                deep = progress.get('deep', {})
-                deep_total, deep_done = deep.get('total', 0), deep.get('done', 0)
-                if deep_total and deep_started is None:
-                    deep_started = time.monotonic()
-                if progress['status'] == 'completed':
-                    final_batch = len(progress['results'])
-                    if args.expect_deep and mode == 'precise':
-                        assert cursor == progress['total'] == final_batch and deep_done == deep_total > 0
-                    by_ply = {r['ply']: r for r in results + progress['results']}
-                    results = [by_ply[i] for i in sorted(by_ply)]
-                    server_seconds = (progress['finishedAt'] - progress['createdAt']) / 1000
-                    break
-                results.extend(progress['results'])
-                cursor = progress['next']
-                if progress['status'] in ('failed', 'cancelled') or time.monotonic() >= deadline:
-                    raise RuntimeError(f"解析未完了: {progress['status']}, {progress['error']}")
-                time.sleep(2)
-        assert [r['ply'] for r in results] == list(range(len(moves) + 1))
-        assert all(r['score'] is not None for r in results)
-        assert all(len(r['candidates']) <= (1 if mode == 'std' else 3) for r in results)
-        assert any(len(r['candidates']) == (1 if mode == 'std' else 3) for r in results)
-        deep_plies = [r['ply'] for r in results if 'deep' in r]
-        if args.expect_deep and mode == 'precise':
-            assert deep_done == len(deep_plies) <= len(results) // 10
-            assert all(r['deep']['ply'] == r['ply'] and len(r['deep']['candidates']) <= 3 for r in results if 'deep' in r)
-            assert progress['quota']['completed']['precise'] == job['quota']['completed']['precise'] + 1
-        ended = time.monotonic()
-        encoded = json.dumps(results, separators=(',', ':'))
-        assert not any(name.lower() in encoded.lower() for name in ('yaneura', 'suisho', '水匠', 'やねうら'))
-        print(json.dumps({'mode': mode, 'plies': len(moves), 'positions': len(results),
-                          'seconds': round(ended - started, 3), 'serverSeconds': server_seconds,
-                          'firstStageSeconds': round(deep_started - started, 3) if deep_started else None,
-                          'secondStageSeconds': round(ended - deep_started, 3) if deep_started else None,
-                          'deep': {'total': deep_total, 'done': deep_done, 'plies': deep_plies},
-                          'finalBatch': final_batch,
-                          'resultBytes': len(encoded.encode()),
-                          'matePositions': [r['ply'] for r in results if r['mate']],
-                          'duplicate': duplicate, 'jobId': job_id}, ensure_ascii=False), flush=True)
-
+    started = time.monotonic()
+    payload = {'initial': 'startpos', 'moves': moves}
+    results = []
+    server_seconds = None
+    final_batch = None
+    duplicate = False
+    job_id = None
+    if args.direct:
+        for ply in range(len(moves) + 1):
+            results.append(call(args.url + '/analyze', 'POST', {**payload, 'mode': 'std', 'ply': ply}))
+    else:
+        job = call(args.url + '/v1/jobs', 'POST', payload, token)
+        job_id, duplicate = job['id'], job['duplicate']
+        if duplicate:
+            raise RuntimeError('重複ジョブです。計測には新規端末または異なる手数を使ってください')
+        cursor = 0
+        deadline = time.monotonic() + 1800
+        while True:
+            progress = call(args.url + f'/v1/jobs/{job_id}?from={cursor}', token=token)
+            if progress['status'] == 'completed':
+                final_batch = len(progress['results'])
+                by_ply = {r['ply']: r for r in results + progress['results']}
+                results = [by_ply[i] for i in sorted(by_ply)]
+                server_seconds = (progress['finishedAt'] - progress['createdAt']) / 1000
+                break
+            results.extend(progress['results'])
+            cursor = progress['next']
+            if progress['status'] in ('failed', 'cancelled') or time.monotonic() >= deadline:
+                raise RuntimeError(f"解析未完了: {progress['status']}, {progress['error']}")
+            time.sleep(2)
+    assert [r['ply'] for r in results] == list(range(len(moves) + 1))
+    assert all(r['score'] is not None for r in results)
+    assert all(len(r['candidates']) <= 1 for r in results)
+    assert any(len(r['candidates']) == 1 for r in results)
+    ended = time.monotonic()
+    encoded = json.dumps(results, separators=(',', ':'))
+    assert not any(name.lower() in encoded.lower() for name in ('yaneura', 'suisho', '水匠', 'やねうら'))
+    print(json.dumps({'mode': 'std', 'plies': len(moves), 'positions': len(results),
+                      'seconds': round(ended - started, 3), 'serverSeconds': server_seconds,
+                      'finalBatch': final_batch,
+                      'resultBytes': len(encoded.encode()),
+                      'matePositions': [r['ply'] for r in results if r['mate']],
+                      'duplicate': duplicate, 'jobId': job_id}, ensure_ascii=False), flush=True)
 
 
 if __name__ == '__main__':

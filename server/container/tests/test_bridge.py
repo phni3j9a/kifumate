@@ -43,6 +43,7 @@ def test_info_and_normalization():
     {'initial': 'k9/9/9/9/9/9/9/9/8K b - 1'},
     {'initial': 'k8/9/9/9/9/9/9/9/+K8 b - 1'},
     {'ply': True}, {'moves': ['7g7f'] * 513}, {'sente': '個人情報'},
+    {'mode': 'precise'},
 ])
 def test_reject_invalid(kwargs):
     with pytest.raises(bridge.InvalidInput):
@@ -82,13 +83,11 @@ def test_fake_engine_usi_protocol(monkeypatch):
             assert engine.analyze(payload(), movetime_ms=ms)['terminal'] is False
         assert commands == ['position startpos', 'go movetime 500', 'position startpos', 'go movetime 60000']
         commands.clear()
-        assert 'terminal' not in engine.analyze(payload(mode='precise'))
-        assert commands == ['setoption name Threads value 2', 'setoption name MultiPV value 3',
-                            'isready', 'usinewgame', 'position startpos', 'go movetime 1000']
-        commands.clear()
+        with pytest.raises(bridge.InvalidInput):
+            engine.analyze(payload(mode='precise'))
+        assert commands == []
         assert 'terminal' not in engine.analyze(payload())
-        assert commands == ['setoption name Threads value 1', 'setoption name MultiPV value 1',
-                            'isready', 'usinewgame', 'position startpos', 'go movetime 150']
+        assert commands == ['position startpos', 'go movetime 150']
     finally:
         engine.close()
 
@@ -318,8 +317,8 @@ def test_realtime_http_replaces_search_before_lock(monkeypatch):
     entered, cancelled = threading.Event(), threading.Event()
     searches = []
     class FakeEngine:
-        def analyze(self, data, cancel, movetime_ms, *, deep, continuation):
-            searches.append((movetime_ms, deep, continuation))
+        def analyze(self, data, cancel, movetime_ms, *, continuation):
+            searches.append((movetime_ms, continuation))
             if data['ply'] == 0:
                 entered.set()
                 assert cancel.wait(2)
@@ -374,13 +373,13 @@ def test_realtime_http_replaces_search_before_lock(monkeypatch):
         assert send(4, ['7g7f'], round_number=None) == (200, {
             'ply': 1, 'score': {'kind': 'cp', 'value': 10}, 'candidates': [], 'mate': None})
         assert send(4, ['7g7f'], round_number=None)[0] == 409
-        assert searches == [(250, False, False), (250, False, False), (60_000, False, True),
-                            (250, False, False), (None, False, False)]
+        assert searches == [(250, False), (250, False), (60_000, True),
+                            (250, False), (None, False)]
     finally:
         server.shutdown(); server.server_close(); serving.join(); first.join(timeout=1)
 
 
-def test_deep_http_uses_fixed_precise_settings(monkeypatch):
+def test_precise_and_deep_new_execution_are_removed(monkeypatch):
     engine = bridge.Engine([sys.executable, str(ROOT / 'tests/fake_engine.py')])
     monkeypatch.setattr(bridge, 'engine', engine)
     monkeypatch.setattr(engine, 'send', Mock(wraps=engine.send))
@@ -388,23 +387,24 @@ def test_deep_http_uses_fixed_precise_settings(monkeypatch):
     worker = threading.Thread(target=server.serve_forever, daemon=True)
     worker.start()
 
-    def send(data, path='/analyze/deep'):
+    def send(data, path='/analyze'):
         req = Request(f'http://127.0.0.1:{server.server_port}{path}', json.dumps(data).encode())
         with urlopen(req, timeout=3) as response:
             return json.load(response)
 
     try:
-        for bad in (payload(), payload(mode='precise', movetimeMs=5000), payload(mode='precise', ply=True),
-                    payload(mode='precise', moves=['7g7e'])):
+        for path, data in [('/analyze/deep', payload()),
+                           ('/analyze/deep', payload(mode='precise')),
+                           ('/analyze', payload(mode='precise'))]:
             with pytest.raises(HTTPError) as error:
-                send(bad)
-            assert error.value.code == 422
+                send(data, path)
+            assert error.value.code == (404 if path == '/analyze/deep' else 422)
         engine.send.assert_not_called()
-        data = payload(mode='precise', moves=['7g7f'])  # 途中局面でも棋譜全体を検査する。
-        assert send(data) == send(data, '/analyze')
+        result = send(payload())
+        assert result['ply'] == 0 and result['score'] == {'kind': 'cp', 'value': 123}
         assert [c.args[0] for c in engine.send.call_args_list] == [
-            'setoption name Threads value 2', 'setoption name MultiPV value 3', 'isready', 'usinewgame',
-            'position startpos', 'go movetime 5000', 'position startpos', 'go movetime 1000',
+            'setoption name Threads value 1', 'setoption name MultiPV value 1', 'isready', 'usinewgame',
+            'position startpos', 'go movetime 150',
         ]
     finally:
         server.shutdown()
