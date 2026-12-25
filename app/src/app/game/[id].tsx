@@ -1,7 +1,3 @@
-import { COACH_ENABLED } from "../../analysis/environment";
-import { CoachSheet } from "../../coach/sheet";
-import { useCoach } from "../../coach/provider";
-import type { Reference } from "../../coach/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BackHandler,
@@ -120,18 +116,11 @@ function PlayerName({
 }
 
 export default function GameScreen() {
-  const { id, coach } = useLocalSearchParams<{ id: string; coach?: string }>();
-  return (
-    <GameView key={id} id={id} openCoach={COACH_ENABLED && coach === "1"} />
-  );
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return <GameView key={id} id={id} />;
 }
-function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
-  const [coachOpen, setCoachOpen] = useState(openCoach);
-  const [coachFull, setCoachFull] = useState(false);
-  const [coachTop, setCoachTop] = useState(450);
-  const [coachFullTop, setCoachFullTop] = useState(46);
+function GameView({ id }: { id: string }) {
   const focused = useIsFocused();
-  const coach = useCoach();
   const { game, error, db } = useGame(id);
   const kif = game?.kif;
   const record = useMemo(
@@ -139,9 +128,7 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
     [kif],
   );
   const [ply, setPly] = useState(0),
-    [branch, setBranch] = useState<
-      (Branch & { reference?: Pick<Reference, "pv" | "score"> }) | null
-    >(null),
+    [branch, setBranch] = useState<Branch | null>(null),
     [, redraw] = useState(0);
   const [shallowCandidatesAt, setShallowCandidatesAt] = useState<number | null>(
     null,
@@ -288,20 +275,16 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
   // 戻る操作は、まず分岐を抜ける（モックの back()）。
   useFocusEffect(
     useCallback(() => {
-      if (base === undefined && !coachOpen) return;
+      if (base === undefined) return;
       const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-        if (coachOpen) {
-          setCoachOpen(false);
-          return true;
-        }
-        setPly(base!);
+        setPly(base);
         setBranch(null);
         setSelected(null);
         setPromotion([]);
         return true;
       });
       return () => sub.remove();
-    }, [base, coachOpen]),
+    }, [base]),
   );
   if (!record || !game)
     return (
@@ -473,7 +456,6 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
         ? baseResult
         : preferredResult(baseResult);
     const lines = [
-      ...(branch.reference ? [branch.reference] : []),
       ...(atBase?.mate ? [{ pv: atBase.mate.pv, score: atBase.score }] : []),
       ...(atBase?.candidates || []),
     ];
@@ -662,9 +644,7 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
   }
   function tryRow(row: CandidateRow) {
     if (!row.move) return;
-    if (branch?.reference && branch.moves[branch.at]?.equals(row.move))
-      step(branch.at + 1);
-    else commit(row.move);
+    commit(row.move);
   }
   const isFavorite = !!(favorite ?? game.favorite);
   async function fav() {
@@ -681,9 +661,7 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
     setSheet(null);
     ask({
       title: "この棋譜を削除しますか",
-      text: COACH_ENABLED
-        ? "解析結果と、AIコーチの解説・質問の履歴もいっしょに消えます。戦績からも外れます。元には戻せません。使った回数は戻りません。"
-        : "解析結果もいっしょに消えます。戦績からも外れます。元には戻せません。使った回数は戻りません。",
+      text: "解析結果もいっしょに消えます。戦績からも外れます。元には戻せません。使った回数は戻りません。",
       ok: "削除する",
       danger: true,
       onOk: async () => {
@@ -693,15 +671,6 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
             if (controller.snapshot.records[id]?.attempt) {
               toast(
                 "通信できないため中止を確認できません。つながってから削除してください",
-              );
-              return;
-            }
-          }
-          if (coach.controller.snapshot.records[id]?.attempt) {
-            await coach.controller.cancel(id);
-            if (coach.controller.snapshot.records[id]?.attempt) {
-              toast(
-                "通信できないためAIコーチの中止を確認できません。つながってから削除してください",
               );
               return;
             }
@@ -736,14 +705,7 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
   return (
     <Screen bottom>
       <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
-        <View
-          onLayout={(e) =>
-            setCoachFullTop(
-              e.nativeEvent.layout.y + e.nativeEvent.layout.height + 2,
-            )
-          }
-          style={[s.hd, { height: 42 + u * 0.4 }]}
-        >
+        <View style={[s.hd, { height: 42 + u * 0.4 }]}>
           <RoundButton
             icon="prev"
             label="戻る"
@@ -809,12 +771,7 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
           />
         </View>
         <View style={s.sp} />
-        <View
-          style={[
-            s.nmr,
-            { height: 21 + u * 0.2, opacity: coachOpen && coachFull ? 0 : 1 },
-          ]}
-        >
+        <View style={[s.nmr, { height: 21 + u * 0.2 }]}>
           <PlayerName
             name={nameOf(top)}
             color={top}
@@ -857,11 +814,6 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
           label={`${branch ? `分岐${at}手目` : plyLabel(ply)}の盤面`}
         />
         <View
-          onLayout={(e) =>
-            setCoachTop(
-              e.nativeEvent.layout.y + e.nativeEvent.layout.height + 3,
-            )
-          }
           style={[s.nmr, { height: 21 + u * 0.2, justifyContent: "flex-end" }]}
         >
           {branch ? (
@@ -961,15 +913,6 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
         </View>
         <View style={s.sp} />
         <AnalysisPanel
-          onCoach={
-            COACH_ENABLED
-              ? () => {
-                  clear();
-                  setCoachFull(false);
-                  setCoachOpen(true);
-                }
-              : undefined
-          }
           analysis={analysis}
           received={!!shown}
           branch={!!branch}
@@ -1117,38 +1060,6 @@ function GameView({ id, openCoach }: { id: string; openCoach: boolean }) {
         </View>
         <View style={s.spb} />
       </ScrollView>
-      {COACH_ENABLED && coachOpen && (
-        <CoachSheet
-          game={game}
-          onFullChange={setCoachFull}
-          halfTop={coachTop}
-          fullTop={coachFullTop}
-          onClose={() => setCoachOpen(false)}
-          ply={ply}
-          branch={!!branch}
-          start={() => start("precise")}
-          jump={jumpMain}
-          tryLine={({ ply: p, pv, score }) => {
-            clearBranchUndo();
-            setShallowCandidatesAt(null);
-            record.goto(p);
-            const next = new Branch(p, record.position);
-            for (const usi of pv) {
-              const m = next.position.createMoveByUSI(usi);
-              if (!m || !next.position.isValidMove(m)) break;
-              next.play(m);
-            }
-            next.step(Math.min(1, next.moves.length));
-            setPly(p);
-            setBranch(
-              Object.assign(next, {
-                reference: { pv: next.moves.map((m) => m.usi), score },
-              }),
-            );
-            clear();
-          }}
-        />
-      )}
       {sheet === "moves" && (
         <Sheet
           visible

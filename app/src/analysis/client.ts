@@ -2,12 +2,6 @@ import {
   EntitlementController,
   type Entitlement,
 } from "../entitlements/controller";
-import type {
-  CoachInput,
-  CoachReply,
-  CoachOverview,
-  CoachQuota,
-} from "../coach/types";
 import type { Input, Quota, Reply } from "./types";
 import type {
   RealtimeInput,
@@ -22,14 +16,14 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     public code: string,
-    public quota?: Quota | RealtimeQuota | CoachQuota,
+    public quota?: Quota | RealtimeQuota,
     public retryAfter?: number,
   ) {
     super(code);
   }
 }
 export class AnalysisConfigurationError extends Error {}
-/** 端末登録は同時に一度だけ。401でも証明とひも付くトークンを勝手に作り直さない。 */
+/** 端末登録は同時に一度だけ。401でも権利とひも付くトークンを勝手に作り直さない。 */
 export class AnalysisClient {
   private token: Promise<string> | undefined;
   readonly access: EntitlementController;
@@ -53,7 +47,6 @@ export class AnalysisClient {
     method = "GET",
     body?: object,
     auth = true,
-    headers: Record<string, string> = {},
   ): Promise<any> {
     if (!this.base)
       throw new AnalysisConfigurationError("解析サーバーの接続先が未設定です");
@@ -71,7 +64,6 @@ export class AnalysisClient {
         method,
         signal: controller.signal,
         headers: {
-          ...headers,
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
           ...(body ? { "Content-Type": "application/json" } : {}),
         },
@@ -136,26 +128,6 @@ export class AnalysisClient {
       throw e;
     }));
   }
-  coach = async (): Promise<CoachOverview> => {
-    const [reply, entitlement] = await Promise.all([
-      this.request("/v1/coach"),
-      this.access.refresh(),
-    ]);
-    return { ...reply, paid: entitlement.paid };
-  };
-  createCoach = (input: CoachInput): Promise<CoachReply> =>
-    this.requirePaid().then(() =>
-      this.request("/v1/coach", "POST", input, true, {
-        Prefer: "respond-async",
-      }),
-    );
-  getCoach = (id: string): Promise<CoachReply> =>
-    this.request(`/v1/coach/${encodeURIComponent(id)}`);
-  cancelCoach = async (id: string): Promise<CoachReply> => {
-    await this.request(`/v1/coach/${encodeURIComponent(id)}`, "DELETE");
-    // 中止の応答はstatus/quotaだけの場合がある。成功との競合もGETで確定する。
-    return this.getCoach(id);
-  };
   quota = (): Promise<Quota> => this.request("/v1/quota");
   // 応答不明の回収は事前照会をせず、サーバーの重複判定を権利検査より先に行う。
   create = (input: Input, recovering = false): Promise<Reply> =>

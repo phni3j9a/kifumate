@@ -105,7 +105,6 @@ export class AnalysisController {
             moves: attempt.moves,
             mode: attempt.mode,
             results,
-            coachProof: reply.coachProof,
             jobId: reply.id,
           }
         : a.saved;

@@ -1,4 +1,3 @@
-import { fakeCoach } from "./fake-coach";
 import type { Page } from "@playwright/test";
 import type {
   RealtimeInput,
@@ -248,7 +247,6 @@ export async function fakeAnalysis(
         expiresAt: null,
         error: null,
         results: [],
-        coachProof: null,
         quota: quota(),
       };
     }
@@ -272,23 +270,13 @@ export async function fakeAnalysis(
     );
     job.quota = quota();
     job.error = state.status === "failed" ? "container_failed" : null;
-    job.coachProof =
-      job.status === "completed" && job.mode === "precise"
-        ? {
-            version: 1,
-            signature: "opaque-proof-kept",
-            expiresAt: Date.now() + 365 * 86400000,
-          }
-        : null;
     if (req.method() === "POST" && state.loseCreateResponse) {
       await route.abort("internetdisconnected");
       return;
     }
     await send(job, req.method() === "POST" ? 202 : 200);
   });
-  return Object.assign(state, {
-    coach: await fakeCoach(page, () => state.paid),
-  });
+  return state;
 }
 /** モックの見本データ（mock/data/sample-game*.json）を、解析結果の形にする。 */
 export function sampleResults(sample: any): AnalysisResult[] {

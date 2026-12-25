@@ -38,7 +38,6 @@ const reply = (status: Reply["status"] = "running", next = 1): Reply => ({
   finishedAt: null,
   expiresAt: null,
   error: null,
-  coachProof: null,
   results: [result(0)],
   quota,
 });
@@ -124,7 +123,7 @@ test("偽HTTPサーバー: 登録一度・安全な保存後に認証・本文�
     await new Promise<void>((r) => server.close(() => r()));
   }
 });
-test("精密の完了応答が止まれば中断し、転送が続けば15秒を超えても全件と署名を保存する", async (t) => {
+test("精密の完了応答が止まれば中断し、転送が続けば15秒を超えても全件を保存する", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let body!: ReadableStreamDefaultController<Uint8Array>;
   let signal!: AbortSignal;
@@ -157,12 +156,10 @@ test("精密の完了応答が止まれば中断し、転送が続けば15秒を
     await controller.start("a", input);
     const deep = { ...result(0), score: { kind: "cp" as const, value: 500 } };
     const results = [{ ...result(0), deep }, result(1)];
-    const coachProof = { signature: "opaque-署名", expiresAt: 99 };
     const bytes = new TextEncoder().encode(
       JSON.stringify({
         ...reply("completed", 2),
         results,
-        coachProof,
       }),
     );
     const stalled = controller.sync();
@@ -186,7 +183,6 @@ test("精密の完了応答が止まれば中断し、転送が続けば15秒を
     const saved = (await storage.load())[0];
     assert.equal(saved?.attempt, null);
     assert.deepEqual(saved?.saved?.results, results);
-    assert.deepEqual(saved?.saved?.coachProof, coachProof);
   } finally {
     sql.close();
   }
@@ -205,7 +201,7 @@ test("本文を逐次読めないfetchでも、精密の完了応答は15秒を�
         return Response.json({ paid: true, source: "invite", expiresAt: null });
       if (init?.method === "POST") return Response.json(reply());
       signal = init!.signal!;
-      const data = { ...reply("completed", 2), results, coachProof: null };
+      const data = { ...reply("completed", 2), results };
       return {
         ok: true,
         status: 200,
@@ -228,7 +224,7 @@ test("本文を逐次読めないfetchでも、精密の完了応答は15秒を�
     sql.close();
   }
 });
-test("送信応答喪失→再起動→重複再送→差分を重複排除して完成・署名をそのまま保存", async () => {
+test("送信応答喪失→再起動→重複再送→差分を重複排除して完成", async () => {
   let lost = true,
     from = -1;
   const api = {
@@ -241,7 +237,6 @@ test("送信応答喪失→再起動→重複再送→差分を重複排除し�
       return {
         ...reply("completed", 2),
         results: [result(0), result(1)],
-        coachProof: { signature: "opaque", expiresAt: 99 },
       };
     },
   };
@@ -259,10 +254,6 @@ test("送信応答喪失→再起動→重複再送→差分を重複排除し�
   await reopened.sync();
   await reopened.sync();
   assert.equal(from, 1);
-  assert.deepEqual(reopened.snapshot.records.a?.saved?.coachProof, {
-    signature: "opaque",
-    expiresAt: 99,
-  });
   assert.deepEqual(
     reopened.snapshot.records.a?.saved?.results.map((r) => r.ply),
     [0, 1],
@@ -287,7 +278,6 @@ test("勝負所の進捗を保存し、完了時の全件で受信済みの局�
       ? { ...r, deep: { ...r, score: { kind: "cp" as const, value: 300 } } }
       : r,
   );
-  const coachProof = { signature: "deep込み" };
   const { controller, storage, sql } = await setup({
     create: async () => running,
     get: async (_, from) => {
@@ -297,7 +287,6 @@ test("勝負所の進捗を保存し、完了時の全件で受信済みの局�
         status: "completed",
         deep: { total: 2, done: 2 },
         results,
-        coachProof,
       };
     },
   });
@@ -317,7 +306,6 @@ test("勝負所の進捗を保存し、完了時の全件で受信済みの局�
   const saved = (await storage.load())[0];
   assert.equal(saved?.attempt, null);
   assert.deepEqual(saved?.saved?.results, results);
-  assert.deepEqual(saved?.saved?.coachProof, coachProof);
   sql.close();
 });
 test("待ち・取り消し・通信断中の中止意思を永続化し再開・失敗は前回の精密結果を残す", async () => {
@@ -349,7 +337,6 @@ test("待ち・取り消し・通信断中の中止意思を永続化し再開�
     saved: {
       ...input,
       results: [result(0), result(1)],
-      coachProof: { proof: "keep" },
       jobId: "old",
     },
   });
@@ -357,9 +344,10 @@ test("待ち・取り消し・通信断中の中止意思を永続化し再開�
   await controller.start("a", input);
   await controller.sync();
   assert(controller.snapshot.records.a?.error);
-  assert.deepEqual(controller.snapshot.records.a?.saved?.coachProof, {
-    proof: "keep",
-  });
+  assert.deepEqual(controller.snapshot.records.a?.saved?.results, [
+    result(0),
+    result(1),
+  ]);
   assert.deepEqual(notifications, [["a", true]]);
   sql.close();
 });
@@ -395,7 +383,6 @@ test("3版目移行: 既存棋譜を維持、保存再読み込み・CASCADE・�
     create: async () => ({
       ...reply("completed", 2),
       results: [result(0), result(1)],
-      coachProof: { signature: "same bytes" },
     }),
   });
   await controller.start("a", input);
@@ -405,7 +392,7 @@ test("3版目移行: 既存棋譜を維持、保存再読み込み・CASCADE・�
   sql.close();
   const { sql: old, db } = await database();
   old.exec(
-    "ALTER TABLE games DROP COLUMN is_sample; DROP TABLE settings; DROP TABLE coaches; DROP TABLE coach_meta; DROP TABLE classifications; DROP TABLE analyses; DROP TABLE analysis_meta; PRAGMA user_version=2",
+    "ALTER TABLE games DROP COLUMN is_sample; DROP TABLE settings; DROP TABLE classifications; DROP TABLE analyses; DROP TABLE analysis_meta; PRAGMA user_version=2",
   );
   old
     .prepare(
@@ -489,7 +476,6 @@ test("旧版の送信時刻不明の依頼も自動再送せず、中止でも�
       saved: {
         ...input,
         jobId: "saved",
-        coachProof: { keep: true },
         results: [result(0), result(1)],
       },
       error: null,
@@ -501,9 +487,10 @@ test("旧版の送信時刻不明の依頼も自動再送せず、中止でも�
     await controller.cancel("a");
     assert.equal(calls, 0);
     assert.equal(controller.snapshot.records.a?.attempt, null);
-    assert.deepEqual(controller.snapshot.records.a?.saved?.coachProof, {
-      keep: true,
-    });
+    assert.deepEqual(controller.snapshot.records.a?.saved?.results, [
+      result(0),
+      result(1),
+    ]);
   } finally {
     sql.close();
   }
@@ -586,5 +573,50 @@ test("精密POSTの応答喪失後に権利が失効しても、再起動で受�
         }
       },
     );
+  }
+});
+
+test("旧版の解析文書に残る署名は読み込みで除外し、書き出しにも残さない", async () => {
+  const { db, sql } = await database();
+  try {
+    sql
+      .prepare(
+        "INSERT INTO games(id,identity,kif,black,white,played_at,plies,result,created_at,updated_at) VALUES ('a','a','','','','',1,'unknown','','')",
+      )
+      .run();
+    const legacy = {
+      gameId: "a",
+      saved: {
+        initial: input.initial,
+        moves: input.moves,
+        mode: input.mode,
+        results: [result(0), result(1)],
+        jobId: "old",
+        coachProof: { signature: "old-proof" },
+      },
+      attempt: {
+        ...input,
+        firstSentAt: null,
+        job: { ...reply(), coachProof: { signature: "old-job-proof" } },
+        results: [],
+        cancel: false,
+      },
+      error: null,
+    };
+    await db.runAsync(
+      "INSERT INTO analyses VALUES ('a',?)",
+      JSON.stringify(legacy),
+    );
+    const storage = analysisStorage(db);
+    const [loaded] = await storage.load();
+    assert.equal("coachProof" in loaded!.saved!, false);
+    assert.equal("coachProof" in loaded!.attempt!.job!, false);
+    await storage.save(legacy);
+    const raw = (await db.getFirstAsync<{ document: string }>(
+      "SELECT document FROM analyses WHERE game_id='a'",
+    ))!.document;
+    assert(!raw.includes("coachProof"));
+  } finally {
+    sql.close();
   }
 });

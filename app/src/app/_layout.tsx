@@ -87,7 +87,6 @@ function DataRoutes() {
             "legal",
             "licenses",
             "names",
-            "profile",
             "info",
             "invitation",
             "plan",

@@ -14,8 +14,6 @@
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
-  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
-  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3.4"/></symbol>
@@ -29,7 +27,6 @@
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><path d="M12 11v5.2M12 7.8v.2"/></symbol>
   <symbol id="i-file" viewBox="0 0 24 24"><path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4"/></symbol>
   <symbol id="i-paste" viewBox="0 0 24 24"><rect x="6" y="5" width="12" height="15.5" rx="2"/><path d="M9.5 5V3.6h5V5M9 11h6M9 14.5h6"/></symbol>
-  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 6.5L4.5 11 9 15.5"/><path d="M5 11h9a5 5 0 010 10h-2.5"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></symbol>
   <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></symbol>
@@ -44,7 +41,7 @@
   <header class="pg-head">
     <div class="tx">
       <h1>アプリ全体のモック（ポップ案）</h1>
-      <p>はじめての起動から、棋譜の取り込み、解析、分岐、AIコーチ、戦績、設定まで、主な流れを通して操作できます。</p>
+      <p>はじめての起動から、棋譜の取り込み、解析、分岐、戦績、設定まで、主な流れを通して操作できます。</p>
     </div>
     <div class="pg-ctl">
       <span class="lb">状態</span>
@@ -124,12 +121,6 @@
       </section>
 
       <div class="toast" data-b="toast" role="status" hidden></div>
-      <div class="aiw" data-b="aiw" hidden>
-        <div class="aih2"><img class="aiav" data-b="aiav" alt="" draggable="false"><b>AIコーチ</b><span class="smp">モックの文章</span><span class="aihr"><button type="button" class="sty" data-b="aisty" data-a="aistyle" aria-label="解説スタイルを変えて作り直す" hidden></button><button type="button" class="rb" data-b="aiex" data-a="aisize" aria-label="大きくする"></button><button type="button" class="rb" data-a="aiclose" aria-label="閉じる"><svg class="ic"><use href="#i-x"/></svg></button></span></div>
-        <div class="aim" data-b="aim"></div>
-        <div class="aic" data-b="aic" hidden></div>
-        <form class="aif" data-b="aif" data-f="ai" hidden><input id="ai-q" type="text" enterkeyhint="send" autocomplete="off" placeholder="この対局について質問する" aria-label="質問"><button type="submit" class="rb" aria-label="送る"><svg class="ic"><use href="#i-send"/></svg></button></form>
-      </div>
       <div class="shw" data-b="sheet" hidden>
         <div class="scrim" data-a="closesheet"></div>
         <div class="shb" data-b="shb">
@@ -154,30 +145,28 @@
         <button type="button" data-jump="game">解析画面</button>
         <button type="button" data-jump="turns">勝負所の一覧</button>
         <button type="button" data-jump="branch">分岐して試す</button>
-        <button type="button" data-jump="ai">AIコーチ</button>
         <button type="button" data-jump="stats">戦績</button>
         <button type="button" data-jump="set">設定</button>
         <button type="button" data-jump="plan">有料プラン</button>
         <button type="button" data-jump="queue">解析の順番待ち</button>
         <button type="button" data-jump="limit">上限に達したとき</button>
-        <button type="button" data-jump="low">残りが少ないとき（AIコーチ・リアルタイム解析）</button>
+        <button type="button" data-jump="low">残りが少ないとき（リアルタイム解析）</button>
         <button type="button" data-jump="offline">解析中に通信が切れたとき</button>
         <button type="button" data-jump="fail">解析が失敗したとき</button>
       </div>
       <h2>オンボーディングとマスコット</h2>
       <ul>
-        <li>上の「状態」を「初回起動」にすると、何も保存されていない状態からオンボーディングが始まります。素材集の7場面（ようこそ／取り込む／グラフを読む／分岐を試す／コーチに質問／目標を決める／はじめよう）の順です。左右のスワイプでも進められ、どの場面からでもスキップできます。</li>
-        <li>入力は2か所だけで、どちらも空のまま進めます。「棋譜を取り込む」で対局者名、「目標を決める」で練習したい戦法と目標です。</li>
+        <li>上の「状態」を「初回起動」にすると、何も保存されていない状態からオンボーディングが始まります。素材集の5場面（ようこそ／取り込む／グラフを読む／分岐を試す／はじめよう）の順です。左右のスワイプでも進められ、どの場面からでもスキップできます。</li>
+        <li>入力は「棋譜を取り込む」の対局者名だけで、空のままでも進めます。</li>
         <li>対局者名を登録しないまま取り込むと、「あなたはどちらですか？」と聞き、選んだ名前を登録します。</li>
         <li>最初の解析が終わると、マスコットが見どころを案内します。</li>
-        <li>マスコットは、オンボーディングのほか、AIコーチのアイコン（場面で表情が変わります）、空の一覧、検索結果なし、読み取れない棋譜、重複、バックアップ、アプリアイコンに使いました。解析画面の盤まわりには置いていません。</li>
+        <li>マスコットは、オンボーディングのほか、空の一覧、検索結果なし、読み取れない棋譜、重複、通信切れ、上限到達、バックアップ、最初の解析ができたとき、有料プランの案内、アプリアイコンに使いました。解析画面の盤まわりには置いていません。</li>
       </ul>
       <h2>通しで試せる流れ</h2>
       <ul>
         <li>棋譜一覧の「取り込む」→「クリップボードから貼り付け」→「保存して解析する」。解析はグラフが伸びていく形で進み、数秒で終わります（実際は、ふつうの解析で数十秒、精密解析で2分前後の見込みです）。この対局はあなたが後手なので、盤が後手側から見た向きになります。</li>
         <li>解析画面で駒をタップして動かすと、分岐になります。候補手の「試す」「次の手」で、読み筋を1手ずつ盤で進められます。左端のボタンか、盤の下の「本譜に戻る」で戻ります。</li>
         <li>盤の左下の「勝負所」で、印の付いた手と、深く読んだ手の一覧が開きます。行をタップすると、その局面に移ります。無料プランでふつうの解析をした対局では、先頭に有料プランの深読みの案内が1つ出ます。</li>
-        <li>「AIに聞く」でスタイルを選んで解説を作ります。文中の手をタップすると、盤がその局面になります。続けて質問できます。</li>
         <li>戦績で戦法や囲いの行をタップすると、その対局の一覧が開きます。</li>
         <li>上の「プラン」で無料と有料の見え方を、「通信」で通信が切れたときの見え方を切り替えられます。</li>
         <li>解析の途中で通信が切れると「中断中」になり、通信が戻ると続きから再開します。通信がなくても、保存済みの棋譜と解析結果は見られます。</li>
@@ -191,12 +180,9 @@
       <h2>決まっていること</h2>
       <ul>
         <li>解析エンジンと評価関数の名前は、アプリの中に出しません（「このアプリについて」にも載せていません）。</li>
-        <li>解説の機能は、シートの見出しを「AIコーチ」、開くボタンを「AIに聞く」と呼びます。</li>
-        <li>オンボーディングの「目標を決める」は、無料の人にも見せます。入力は任意です。</li>
         <li>他社の対局サービスの名前は、画面にも説明文にも使いません。</li>
         <li>解析の回数は週ごとです。無料は週10局。有料は合計で週100局、そのうち精密解析は週20局までです。</li>
-        <li>AIコーチは、精密解析した対局で使えます。ふつうの解析の対局では、精密解析でやり直す案内を出します。</li>
-        <li>AIコーチは100回、リアルタイム解析は300分が上限です。どちらも設定には出さず、残りが1割を切ったときだけ知らせます（上の「残りが少ないとき」で見られます）。</li>
+        <li>リアルタイム解析は300分が上限です。設定には出さず、残りが1割を切ったときだけ知らせます（上の「残りが少ないとき」で見られます）。</li>
         <li>リアルタイム解析の時間は、解析が動いている間を数えます。</li>
         <li>1局面あたりの探索時間は、ふつうの解析が250ms、精密解析が1000msです。</li>
         <li>有料プランは、iPhone と Android の間では引き継ぎません。棋譜と設定はバックアップで移せます。</li>
@@ -205,24 +191,23 @@
       </ul>
       <h2>仮に決めたこと（見ながら決めたい点）</h2>
       <ul>
-        <li>下のタブは「棋譜・戦績・設定」の3つです。解析とAIコーチは、対局の画面の中に置きました。</li>
+        <li>下のタブは「棋譜・戦績・設定」の3つです。解析は、対局の画面の中に置きました。</li>
         <li>解析画面の右上の☆を「…」メニューに変えました。お気に入り・対局情報・解析のやり直し・KIF書き出し・削除が入ります。☆は一覧のカードにあります。</li>
         <li>戦法と囲いは「…」→「対局情報」で見られ、そこで手で直せます。自分の手番の修正も同じ画面です。</li>
         <li>解析済みの対局は、あなたの最初の悪手の局面から開きます。</li>
         <li>無料プランの分岐は、駒を自由に動かせます。評価値が出るのは、保存済みの読み筋に沿って進めたときだけです。候補の2位・3位は鍵付きで存在を見せています。</li>
-        <li>有料プランをやめたあとも、保存済みの精密解析（候補3手）とAIコーチの文章は読めます。新しく作ることだけができなくなります。</li>
+        <li>有料プランをやめたあとも、保存済みの精密解析（候補3手）と深読みの結果は読めます。新しく作ることだけができなくなります。</li>
         <li>詰みは、印（詰）と、候補の「詰み」タブ・「3手詰め」の札で示します。評価値の欄には「詰み」と書かず、3000を超える差はどれも「3000以上」と書きます。</li>
         <li>リアルタイム解析は、分岐では盤の上でオン・オフを切り替え、本譜では「深く読む」で始めます。局面を止めていても結果が深まり、分岐は30秒、本譜は5分で休止します。残り時間は、1割を切るまで出しません。</li>
-        <li>有料プランの画面には、AIコーチとリアルタイム解析の上限を小さく書いています（買う前に分からない上限を避けるためです）。</li>
+        <li>有料プランの画面には、リアルタイム解析の上限を小さく書いています（買う前に分からない上限を避けるためです）。</li>
         <li>勝負所の一覧の鍵は、行ごとではなく一覧の先頭に1つだけにしました。深読みのある手だけ、白い枠でおすすめ・評価値・読み筋を出します。</li>
-        <li>AIコーチは、盤が隠れない高さのシートにしました。解析結果にもとづく部分と、学習プロフィールに合わせた助言を、見た目で分けています。</li>
         <li>取り込みは1局ずつです。同じ棋譜をもう一度取り込もうとすると、保存せずに知らせます（取り込みを2回試すと見られます）。</li>
       </ul>
       <h2>まだ決まっていないこと（モックは仮の形）</h2>
       <ul>
         <li>1手詰め・3手詰めの表示を残すかどうか（モックは残して、見せ方を単純にしました）。</li>
         <li>週の区切り（モックは月曜の午前0時・日本時間）。</li>
-        <li>AIコーチ100回とリアルタイム解析300分の期間（モックは月ごと）と、AIコーチの1回の数え方（モックは、解説の作成と質問1つを、それぞれ1回）。</li>
+        <li>リアルタイム解析300分の期間（モックは月ごと）。</li>
         <li>中止や失敗した解析を回数に数えるかどうか（モックは数えません）。</li>
         <li>取り込みで読めなかったときの理由の出し分けと、重複とみなす基準。</li>
       </ul>
@@ -230,7 +215,6 @@
       <ul>
         <li>中まで開ける対局は3局です（11/8 の kawasemi 戦、未解析の 11/10 tsugumi 戦、取り込む対局）。tsugumi 戦は、取り込む対局と同じ指し手を使っています。ほかはカードだけで、カードの小さなグラフも作り物です。</li>
         <li>分岐中の評価値は、候補手の読み筋に沿って進めた局面でだけ出ます。それ以外の手は「解析データなし」になります。</li>
-        <li>AIの文章は、解析データから組み立てたサンプルです。質問は、表示される候補にだけ答えます。</li>
         <li>棋譜・評価値・候補手はダミーで、実際の解析エンジンの出力ではありません。価格（月額780円）は仮の数字です。</li>
 
       </ul>
@@ -247,7 +231,6 @@ if (!window.KIFU || !window.KIFU2) { document.querySelector('.stage').textConten
 /*#include app/shogi.js*/
 /*#include app/core.js*/
 /*#include app/game.js*/
-/*#include app/ai.js*/
 /*#include app/screens.js*/
 /*#include app/onboarding.js*/
 /*#include app/boot.js*/
