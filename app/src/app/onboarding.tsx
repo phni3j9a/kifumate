@@ -351,7 +351,7 @@ export default function Onboarding() {
                   gap: 8,
                 }}
               >
-                {(["悪手", "疑問手", "好手", "詰みあり"] as const).map(
+                {(["悪手", "疑問手", "詰み逃し", "詰みあり"] as const).map(
                   (label) => (
                     <View
                       key={label}

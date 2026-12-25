@@ -1,16 +1,15 @@
 import { router } from "expo-router";
-import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { Color } from "tsshogi";
 import { useAnalysis } from "../analysis/provider";
 import { cp, percent, scoreText, type CandidateRow } from "../analysis/display";
+import { formatJst, quotaCompactNote, quotaExhausted } from "../analysis/quota";
 import {
   deepProgress,
   needsRetryConfirmation,
   partialSaved,
   type Analysis,
-  type Mode,
   type Score,
 } from "../analysis/types";
 import { Icon } from "./icons";
@@ -21,13 +20,6 @@ import { colors, font, line, radius, shadow } from "./theme";
 import { Button } from "./ui";
 import type { RealtimeResult, RealtimeState } from "../analysis/realtime-types";
 import { realtimeInfo } from "./realtime-controls";
-export const redoPrecise = (start: (mode: Mode) => void) =>
-  ask({
-    title: "精密解析でやり直しますか",
-    text: "精密解析を1局分使います。新しい解析に成功すると、いまの結果に置きかわります。",
-    ok: "精密解析する",
-    onOk: () => start("precise"),
-  });
 export function ChancePie({
   score,
   self,
@@ -104,7 +96,7 @@ export function AnalysisPanel({
   onTry: (row: CandidateRow) => void;
   self: Color;
   u: number;
-  start: (mode: Mode) => void;
+  start: () => void;
   ending?: string;
   received?: boolean;
   realtime?: RealtimeState;
@@ -115,7 +107,6 @@ export function AnalysisPanel({
   toggleRealtime?: () => void;
 }) {
   const { quota, offline, controller } = useAnalysis();
-  const [mode, setMode] = useState<Mode>("precise");
   const t = analysis?.attempt,
     job = t?.job,
     saved = analysis?.saved;
@@ -145,7 +136,6 @@ export function AnalysisPanel({
           single: true,
         })
     : undefined;
-  const kind = quota?.paid ? mode : "std";
   const row = branch ? branchRow : rows[selected] || rows[0];
   const tab = (
     label: string,
@@ -185,14 +175,6 @@ export function AnalysisPanel({
       </Text>
     </Pressable>
   );
-  const preciseInfo = () =>
-    ask({
-      title: "精密解析は、有料プランで使えます",
-      text: "候補を3手まで出し、より深く読みます。週20局まで使えます。招待コードで使えるようになります。",
-      ok: "有料プランを見る",
-      no: "閉じる",
-      onOk: () => router.push("/plan"),
-    });
   async function cancel() {
     const previous = analysis?.saved?.jobId;
     try {
@@ -264,7 +246,7 @@ export function AnalysisPanel({
     title = "前回の依頼の結果が分かりません";
     sub = "もう一度解析するには確認が必要です";
     action = (
-      <Button size="sm" onPress={() => start(t!.mode)}>
+      <Button size="sm" onPress={() => start()}>
         依頼を確認
       </Button>
     );
@@ -301,7 +283,7 @@ export function AnalysisPanel({
     title = "この局面は未解析です";
     sub = "途中までの結果だけを復元しています";
     action = (
-      <Button size="sm" onPress={() => start(saved!.mode)}>
+      <Button size="sm" onPress={() => start()}>
         解析し直す
       </Button>
     );
@@ -311,55 +293,36 @@ export function AnalysisPanel({
   } else if (saved) {
     title = ending || "読み筋はここまで";
     sub = ending ? "終局" : "この局面の候補手はありません";
-  } else if (
-    analysis?.error &&
-    !(
-      quota &&
-      (quota.totalRemaining === 0 ||
-        (quota.paid && kind === "precise" && quota.preciseRemaining === 0))
-    )
-  ) {
+  } else if (analysis?.error && !(quota && quotaExhausted(quota))) {
     title = "解析を終えられませんでした";
     sub = analysis.error.replace(/^解析を終えられませんでした。?/, "");
     action = (
-      <Button kind="pri" size="sm" onPress={() => start(kind)}>
+      <Button kind="pri" size="sm" onPress={() => start()}>
         もう一度
       </Button>
     );
-  } else if (quota && quota.totalRemaining === 0) {
-    title = "今週の解析は残り0局";
-    sub = `月曜の午前0時に、また${quota.paid ? 100 : 10}局使えます`;
-    if (!quota.paid)
+  } else if (quota && quotaExhausted(quota)) {
+    if (quota.paid) {
+      title = "今日の解析は残り0局";
+      sub = `次のリセット：${formatJst(quota.dailyResetsAt)}（日本時間）`;
+    } else {
+      title = "今日の解析は0局";
+      sub = `解析チケットも0枚です。\n次のリセット：日次 ${formatJst(quota.dailyResetsAt)}・チケット ${formatJst(quota.ticketResetsAt)}（日本時間）`;
       action = (
-        <Button size="sm" kind="pri" onPress={preciseInfo}>
-          プランを見る
+        <Button size="sm" kind="pri" onPress={() => router.push("/plan")}>
+          有料プランを見る
         </Button>
       );
-  } else if (
-    quota?.paid &&
-    kind === "precise" &&
-    quota.preciseRemaining === 0
-  ) {
-    title = "今週の精密解析は残り0局";
-    sub = "ふつうの解析（候補1手）は使えます";
-    action = (
-      <Button kind="pri" size="sm" onPress={() => start("std")}>
-        ふつうで解析
-      </Button>
-    );
+    }
   } else {
     title = "この対局を解析する";
     sub = offline
       ? "通信できません。つながると解析できます"
       : !quota
         ? "解析の残り回数を確認します"
-        : !quota.paid
-          ? `今週の解析　あと${quota.totalRemaining}局`
-          : kind === "precise"
-            ? `候補3手　今週あと${Math.min(quota.totalRemaining, quota.preciseRemaining)}局`
-            : `候補1手　今週あと${quota.totalRemaining}局`;
+        : quotaCompactNote(quota);
     action = (
-      <Button kind="pri" size="sm" onPress={() => start(kind)}>
+      <Button kind="pri" size="sm" onPress={() => start()}>
         解析する
       </Button>
     );
@@ -374,32 +337,12 @@ export function AnalysisPanel({
               tab("リアルタイム解析", realtimeInfo, false, true)}
           </>
         ) : t ? (
-          <>
-            {tab(t.mode === "precise" ? "精密解析" : "解析")}
-            {waiting && !quota?.paid && tab("精密", preciseInfo, false, true)}
-          </>
+          tab("解析")
         ) : saved ? (
           rows.map((r, i) => tab(r.label, () => onSelect(i), i === selected))
-        ) : quota?.paid ? (
-          <>
-            {tab("精密解析", () => setMode("precise"), kind === "precise")}
-            {tab("ふつう", () => setMode("std"), kind === "std")}
-          </>
         ) : (
-          <>
-            {tab("解析")}
-            {tab("精密", preciseInfo, false, true)}
-          </>
+          tab("解析")
         )}
-        {!branch &&
-          !t &&
-          saved?.mode === "std" &&
-          tab(
-            "2位・3位",
-            () => (quota?.paid ? redoPrecise(start) : preciseInfo()),
-            false,
-            true,
-          )}
       </View>
       <View
         style={[
@@ -491,7 +434,7 @@ export function AnalysisPanel({
               onPress={branch ? showReset : undefined}
             >
               <Text
-                numberOfLines={running && offline ? 2 : 1}
+                numberOfLines={branch ? 4 : undefined}
                 style={font(500, 11.5 + u * 0.06, 1.45, colors.ink2)}
               >
                 {sub}

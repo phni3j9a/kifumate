@@ -40,8 +40,9 @@ const result = (ply: number, value: number): AnalysisResult => ({
 test("API入力に名前を含めず、開始局面と本譜だけ（現在の手数を変えない）", () => {
   const r = readKif(readFileSync("tests/fixtures/standard.kif", "utf8"));
   r.goto(2);
-  const i = analysisInput(r, "precise");
+  const i = analysisInput(r);
   assert.deepEqual(Object.keys(i), ["initial", "moves", "mode"]);
+  assert.equal(i.mode, "std");
   assert.equal(i.moves.length, 5);
   assert.equal(r.current.ply, 2);
   assert.equal(i.initial, r.initialPosition.sfen);
@@ -159,7 +160,7 @@ test("悪手・疑問手は同じ深さの組で判定し、グラフは局面�
   );
 });
 
-test("深読みの証明済み詰みと好手も前後がそろったときだけ判定に使う", () => {
+test("深読みの証明済み詰みは前後がそろったときだけ判定に使い、好手は付けない", () => {
   const r = record();
   const ply = r.moves.findIndex(
     (n, i) =>
@@ -203,9 +204,22 @@ test("深読みの証明済み詰みと好手も前後がそろったときだ�
       },
     ],
   };
-  assert.equal(pts(good)?.mark, "好手");
+  assert.equal(pts(good)?.mark, undefined);
   assert.equal(
     pointsFor(r, [{ ...prev, deep: good }, current], Color.BLACK)[ply]?.mark,
+    undefined,
+  );
+  // 形勢が大きく良くなった自分の手にも好手の印を付けない
+  const sharp = {
+    ...prev,
+    candidates: [{ rank: 1, depth: 20, move, pv: [move], score: prev.score }],
+  };
+  assert.equal(
+    pointsFor(
+      r,
+      [sharp, { ...current, score: { kind: "cp" as const, value: 1200 } }],
+      Color.BLACK,
+    )[ply]?.mark,
     undefined,
   );
 });

@@ -28,12 +28,16 @@ export interface AnalysisResult extends PositionResult {
 }
 export interface Quota {
   paid: boolean;
-  weekStart: number;
-  resetsAt: number;
-  totalRemaining: number;
-  preciseRemaining: number;
-  completed: { total: number; precise: number };
-  reserved: { total: number; precise: number };
+  dayStart: number;
+  monthStart: number;
+  dailyResetsAt: number;
+  ticketResetsAt: number;
+  dailyLimit: number;
+  dailyRemaining: number;
+  ticketLimit: number;
+  ticketRemaining: number;
+  completed: { daily: number; ticket: number };
+  reserved: { daily: number; ticket: number };
 }
 export interface Input {
   initial: string;

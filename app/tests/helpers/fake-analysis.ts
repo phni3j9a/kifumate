@@ -12,6 +12,17 @@ import type {
   Quota,
   Reply,
 } from "../../src/analysis/types";
+const DAY = 86400000;
+const jstDayStart = (now: number) =>
+  Math.floor((now + 9 * 3600000) / DAY) * DAY - 9 * 3600000;
+const jstMonthStart = (now: number) => {
+  const d = new Date(now + 9 * 3600000);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - 9 * 3600000;
+};
+const jstNextMonth = (now: number) => {
+  const d = new Date(now + 9 * 3600000);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) - 9 * 3600000;
+};
 export async function fakeAnalysis(
   page: Page,
   { onboarding = false, firstReview = false } = {},
@@ -39,6 +50,7 @@ export async function fakeAnalysis(
       },
     );
   }
+  const initial = Date.now();
   const state = {
     errors: [] as string[],
     online: true,
@@ -47,12 +59,15 @@ export async function fakeAnalysis(
     inviteError: "",
     inviteStatus: 400,
     redeemed: [] as { code: string }[],
-    remaining: 99,
-    resetsAt: Date.now() + 3 * 86400000,
+    /** 未指定なら上限いっぱい。APIの残数と同じく予約・完了を引いた値として扱う。 */
+    dailyRemaining: undefined as number | undefined,
+    ticketRemaining: undefined as number | undefined,
     reserved: 0,
-    precise: 19,
+    dayStart: jstDayStart(initial),
+    monthStart: jstMonthStart(initial),
+    dailyResetsAt: jstDayStart(initial) + DAY,
+    ticketResetsAt: jstNextMonth(initial),
     status: "running" as Reply["status"],
-    deep: undefined as Reply["deep"],
     next: 1,
     complete: false,
     results: [] as AnalysisResult[],
@@ -90,15 +105,34 @@ export async function fakeAnalysis(
       state.errors.push(m.text());
   });
   let job: Reply | null = null;
-  const quota = (): Quota => ({
-    paid: state.paid,
-    weekStart: state.resetsAt - 7 * 86400000,
-    resetsAt: state.resetsAt,
-    totalRemaining: state.remaining,
-    preciseRemaining: state.paid ? state.precise : 0,
-    completed: { total: state.paid ? 1 : 0, precise: state.paid ? 1 : 0 },
-    reserved: { total: state.reserved, precise: 0 },
-  });
+  const quota = (): Quota => {
+    const dailyLimit = state.paid ? 10 : 1;
+    const ticketLimit = 5;
+    const dailyRemaining = Math.min(
+      dailyLimit,
+      Math.max(0, state.dailyRemaining ?? dailyLimit),
+    );
+    const ticketRemaining = Math.min(
+      ticketLimit,
+      Math.max(0, state.ticketRemaining ?? ticketLimit),
+    );
+    return {
+      paid: state.paid,
+      dayStart: state.dayStart,
+      monthStart: state.monthStart,
+      dailyResetsAt: state.dailyResetsAt,
+      ticketResetsAt: state.ticketResetsAt,
+      dailyLimit,
+      dailyRemaining,
+      ticketLimit,
+      ticketRemaining,
+      completed: {
+        daily: dailyLimit - dailyRemaining,
+        ticket: ticketLimit - ticketRemaining,
+      },
+      reserved: { daily: state.reserved, ticket: 0 },
+    };
+  };
   await page.route("**/v1/**", async (route) => {
     if (!state.online) {
       await route.abort("internetdisconnected");
@@ -228,9 +262,13 @@ export async function fakeAnalysis(
     if (req.method() === "POST") {
       const input = req.postDataJSON() as Input;
       state.requests.push(input);
+      if (input.mode !== "std") {
+        await send({ error: "invalid_mode" }, 400);
+        return;
+      }
       if (state.createStatus !== 202) {
         await send(
-          { error: "weekly_limit", quota: quota() },
+          { error: "daily_limit", quota: quota() },
           state.createStatus,
         );
         return;
@@ -238,7 +276,7 @@ export async function fakeAnalysis(
       if (!state.results.length) state.results = makeResults(input);
       job = {
         id: "00000000-0000-4000-8000-000000000001",
-        mode: input.mode,
+        mode: "std",
         status: state.status,
         next: state.next,
         total: input.moves.length + 1,
@@ -260,13 +298,9 @@ export async function fakeAnalysis(
     }
     job.status = state.complete ? "completed" : state.status;
     job.next = state.complete ? job.total : Math.min(job.total, state.next);
-    const precise = job.mode === "precise";
-    job.deep = precise ? state.deep : undefined;
+    const from = Number(url.searchParams.get("from") || 0);
     job.results = state.results.filter(
-      (r) =>
-        ((state.complete && precise) ||
-          r.ply >= Number(url.searchParams.get("from") || 0)) &&
-        r.ply < job!.next,
+      (r) => r.ply >= from && r.ply < job!.next,
     );
     job.quota = quota();
     job.error = state.status === "failed" ? "container_failed" : null;

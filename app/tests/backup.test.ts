@@ -754,7 +754,7 @@ test("途中結果は同モードの進捗増だけを採用し、異モード�
   }
 });
 
-test("旧.kifumateのプロフィール・コーチ・署名は無視し、棋譜・解析・分類を復元して再出力に含めない", async () => {
+test("旧.kifumateの精密3候補と深読みを復元・再出力し、プロフィール・コーチ・署名は無視する", async () => {
   const source = await database(),
     target = await database(),
     roundtrip = await database();
@@ -805,7 +805,11 @@ test("旧.kifumateのプロフィール・コーチ・署名は無視し、棋�
       skipped: 0,
     });
     const restored = dump(target.sql, "analyses")[0]!.document;
+    assert.equal(restored.saved.mode, "precise");
     assert.equal(restored.saved.results.length, 86);
+    assert.equal(restored.saved.results[0].candidates.length, 3);
+    assert.equal(restored.saved.results[0].deep.score.value, 123);
+    assert.deepEqual(restored.saved.results, lines[2].analysis.saved.results);
     assert.equal("coachProof" in restored.saved, false);
     assert.equal(restored.attempt, null);
     assert.equal(dump(target.sql, "games").length, 1);

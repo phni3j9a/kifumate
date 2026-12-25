@@ -55,7 +55,6 @@ import {
 import { dateParts, dateShort } from "../../core/format";
 import { useAnalysis } from "../../analysis/provider";
 import {
-  deepProgress,
   needsRetryConfirmation,
   partialSaved,
 } from "../../analysis/types";
@@ -138,7 +137,7 @@ export default function Games({ drilldown = false }: { drilldown?: boolean }) {
   }>();
   const { revision } = useClassifications();
   const db = useSQLiteContext();
-  const { records, offline, quota, controller } = useAnalysis();
+  const { records, offline, controller } = useAnalysis();
   const list = useRef<FlatList<Game>>(null);
   useScrollToTop(list);
   const [games, setGames] = useState<Game[] | null>(null),
@@ -315,18 +314,6 @@ export default function Games({ drilldown = false }: { drilldown?: boolean }) {
         </>
       ) : (
         <AppBar title="棋譜" note={`${games.length}局`}>
-          {quota && !quota.paid && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`今週の解析 あと${quota.totalRemaining}局`}
-              onPress={() => router.push("/plan")}
-              style={s.upl}
-            >
-              <Text style={font(700, 11)}>今週の解析</Text>
-              <Text style={font(900, 11)}>あと{quota.totalRemaining}局</Text>
-              <Icon name="next" size={11} strokeWidth={2.6} />
-            </Pressable>
-          )}
           {!searching && (
             <RoundButton
               icon="search"
@@ -446,9 +433,6 @@ export default function Games({ drilldown = false }: { drilldown?: boolean }) {
           </EmptyState>
         }
         renderItem={({ item: g, index }) => {
-          const deep = deepProgress(records[g.id]?.attempt?.job);
-          const deepLabel =
-            deep && !offline ? `深読み中 ${deep.done}/${deep.total}` : "";
           const month = monthOf(g);
           const stamp = g.self_side ? stamps[g.result] : null;
           return (
@@ -465,7 +449,7 @@ export default function Games({ drilldown = false }: { drilldown?: boolean }) {
               <View style={{ marginBottom: 9 }}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`${g.black} 対 ${g.white}、${g.plies}手を開く${deepLabel ? `、${deepLabel}` : ""}`}
+                  accessibilityLabel={`${g.black} 対 ${g.white}、${g.plies}手を開く`}
                   onPress={() => router.push(`/game/${g.id}`)}
                   style={({ pressed }) => [
                     s.gcd,
@@ -526,11 +510,7 @@ export default function Games({ drilldown = false }: { drilldown?: boolean }) {
                     </View>
                     <Text style={font(500, 11, 1.2, colors.ink2)}>
                       {dateShort(g.played_at)}・{g.plies}手
-                      {partialSaved(records[g.id]?.saved)
-                        ? "　途中まで解析"
-                        : records[g.id]?.saved?.mode === "precise"
-                          ? "　精密解析"
-                          : ""}
+                      {partialSaved(records[g.id]?.saved) ? "　途中まで解析" : ""}
                     </Text>
                   </View>
                   <View style={s.gx}>
@@ -551,8 +531,7 @@ export default function Games({ drilldown = false }: { drilldown?: boolean }) {
                               ? "中断中"
                               : records[g.id]!.attempt!.job?.status === "queued"
                                 ? "解析待ち"
-                                : deepLabel ||
-                                  `解析中 ${Math.max(0, (records[g.id]!.attempt!.job?.next || 0) - 1)}/${g.plies}`}
+                            : `解析中 ${Math.max(0, (records[g.id]!.attempt!.job?.next || 0) - 1)}/${g.plies}`}
                         </Text>
                       </View>
                     ) : records[g.id]?.saved ? (
@@ -560,9 +539,7 @@ export default function Games({ drilldown = false }: { drilldown?: boolean }) {
                         accessibilityLabel={
                           partialSaved(records[g.id]?.saved)
                             ? "途中まで解析"
-                            : records[g.id]!.saved!.mode === "precise"
-                              ? "精密解析済み"
-                              : "解析済み"
+                            : "解析済み"
                         }
                       >
                         <Svg width={62} height={28}>
@@ -677,19 +654,6 @@ export default function Games({ drilldown = false }: { drilldown?: boolean }) {
   );
 }
 const s = StyleSheet.create({
-  upl: {
-    height: 28,
-    flexDirection: "row",
-    alignItems: "center",
-    columnGap: 4,
-    paddingLeft: 11,
-    paddingRight: 9,
-    borderWidth: line.thin,
-    borderColor: colors.ink,
-    borderRadius: radius.pill,
-    backgroundColor: colors.white,
-    boxShadow: shadow.small,
-  },
   sf: {
     flexDirection: "row",
     alignItems: "center",

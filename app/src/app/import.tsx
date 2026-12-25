@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
@@ -38,7 +38,12 @@ import {
 import { useAnalysis } from "../analysis/provider";
 import { useEntitlements } from "../entitlements/provider";
 import { analysisInput } from "../analysis/display";
-import { active, type Mode } from "../analysis/types";
+import {
+  quotaCompactNote,
+  quotaExhausted,
+  quotaLimitText,
+} from "../analysis/quota";
+import { active } from "../analysis/types";
 import { findDuplicate, importGame, listAliases } from "../storage/repository";
 
 // input は読み取った本文。今の入力と同じときだけ、この結果で保存できる。
@@ -79,19 +84,9 @@ function Line({
 const body = font(500, 11.5, 1.55, colors.ink2);
 
 export default function Import() {
-  const { serverQuota, offline, records, controller } = useAnalysis();
-  const { entitlement, checked, offline: accessOffline } = useEntitlements();
-  const [mode, setMode] = useState<Mode>("precise");
-  const [now, setNow] = useState(Date.now);
-  const resetsAt = serverQuota?.resetsAt;
-  useEffect(() => {
-    if (resetsAt === undefined || resetsAt <= now) return;
-    const timer = setTimeout(
-      () => setNow(Date.now()),
-      Math.max(0, resetsAt - Date.now()),
-    );
-    return () => clearTimeout(timer);
-  }, [resetsAt, now]);
+  const { quota: usableQuota, offline, records, controller } = useAnalysis();
+  const { checked, offline: accessOffline } = useEntitlements();
+  const quota = checked && !accessOffline ? usableQuota : null;
   const db = useSQLiteContext();
   const [tab, setTab] = useState<"paste" | "file">("paste"),
     [text, setText] = useState(""),
@@ -192,40 +187,23 @@ export default function Import() {
   const fresh = view?.input === (tab === "paste" ? text : (file?.text ?? ""));
   const side = pick !== undefined ? pick : (ok?.auto ?? null);
   const decided = pick !== undefined || !!ok?.auto;
-  const paid = entitlement.paid;
-  const analysisMode = paid ? mode : "std";
-  const quota =
-    checked &&
-    !accessOffline &&
-    serverQuota?.paid === paid &&
-    serverQuota.resetsAt > now
-      ? serverQuota
-      : null;
-  const totalExhausted = quota?.totalRemaining === 0;
-  const preciseExhausted =
-    analysisMode === "precise" && quota?.preciseRemaining === 0;
-  const cannotAnalyze = offline || totalExhausted || preciseExhausted;
+  const exhausted = !!quota && quotaExhausted(quota);
+  const cannotAnalyze = offline || exhausted;
   function analysisNote() {
     if (offline)
-      return "通信できないため、今週の解析の残り回数を確認できません";
-    if (totalExhausted) {
-      const reset = new Date(quota.resetsAt).toLocaleString("ja-JP", {
-        timeZone: "Asia/Tokyo",
-      });
-      return `今週の解析枠は残っていません。次の更新：${reset}（日本時間）`;
-    }
-    if (preciseExhausted)
-      return "今週の精密解析枠は残っていません。ふつうの解析に切り替えてください。";
+      return "通信できないため、今日の解析の残り回数を確認できません";
+    if (quota && exhausted)
+      return quotaLimitText(quota);
     if (!quota)
       return accessOffline
         ? "解析の残り回数を確認できません"
         : "解析の残り回数を確認しています…";
-    if (quota.reserved.total > 0 || Object.values(records).some(active))
-      return "いまの解析が終わったら、続けて解析します";
-    if (!paid) return `今週の解析　あと${quota.totalRemaining}局`;
-    return analysisMode === "precise"
-      ? "精密解析を1局分使います（候補3手・深い読み）"
-      : "候補1手です";
+    if (
+      quota.reserved.daily + quota.reserved.ticket > 0 ||
+      Object.values(records).some(active)
+    )
+      return `いまの解析が終わったら、続けて解析します。\n${quotaCompactNote(quota)}`;
+    return quotaCompactNote(quota);
   }
   async function save(analyze = false) {
     if (!ok || !fresh || !decided || busy || (analyze && cannotAnalyze)) return;
@@ -246,7 +224,7 @@ export default function Import() {
         toast("保存しました");
         if (analyze)
           void controller
-            .start(saved.id, analysisInput(ok.record, analysisMode))
+            .start(saved.id, analysisInput(ok.record))
             .catch(() =>
               toast("棋譜は保存しましたが、解析を依頼できませんでした"),
             );
@@ -458,33 +436,23 @@ export default function Import() {
                 </Button>
               ) : (
                 <View style={{ gap: 10 }}>
-                  {paid && (
-                    <Segmented
-                      label="解析の種類"
-                      options={[
-                        [
-                          "precise",
-                          quota
-                            ? `精密解析（今週あと${Math.min(quota.totalRemaining, quota.preciseRemaining)}局）`
-                            : "精密解析",
-                        ],
-                        ["std", "ふつうの解析"],
-                      ]}
-                      value={mode}
-                      onChange={setMode}
-                    />
-                  )}
-                  {!totalExhausted && (
+                  <Button
+                    kind="pri"
+                    wide
+                    disabled={!fresh || !decided || busy || cannotAnalyze}
+                    onPress={() => void save(true)}
+                  >
+                    保存して解析する
+                  </Button>
+                  <Text style={s.analysisNote}>{analysisNote()}</Text>
+                  {quota && exhausted && !quota.paid && (
                     <Button
-                      kind="pri"
                       wide
-                      disabled={!fresh || !decided || busy || cannotAnalyze}
-                      onPress={() => void save(true)}
+                      onPress={() => router.push("/plan")}
                     >
-                      保存して解析する
+                      有料プランを見る
                     </Button>
                   )}
-                  <Text style={s.analysisNote}>{analysisNote()}</Text>
                   <Button
                     wide
                     disabled={!fresh || !decided || busy}

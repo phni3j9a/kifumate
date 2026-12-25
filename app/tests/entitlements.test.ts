@@ -114,7 +114,7 @@ test("同時照会を集約し、招待登録のあとGETで権利を確認", as
   await access.redeem("ABCDEFGHJKMNPQRS");
   assert.deepEqual(calls, ["get", "ABCDEFGHJKMNPQRS", "get"]);
 });
-test("全有料機能の実行前はGET権利を再確認し、失効・開発用権利はPOSTしない", async () => {
+test("新規解析はstdだけを送り、有料機能の実行前はGET権利を再確認する", async () => {
   const calls: string[] = [];
   let source = "development";
   const client = new AnalysisClient(
@@ -130,16 +130,26 @@ test("全有料機能の実行前はGET権利を再確認し、失効・開発�
     },
   );
   const input = { initial: "startpos", moves: ["7g7f"] };
-  await assert.rejects(client.create({ ...input, mode: "precise" }), ApiError);
+  await assert.rejects(
+    client.create({ ...input, mode: "precise" }),
+    (e: unknown) => e instanceof ApiError && e.status === 400,
+  );
   await assert.rejects(client.startRealtime(input), ApiError);
   await assert.rejects(client.updateRealtime("id", input, 1), ApiError);
   assert.equal(
     calls.filter((c) => c.startsWith("POST") || c.startsWith("PUT")).length,
     0,
   );
+  assert.equal(calls.includes("GET /v1/entitlements"), true);
   source = "invite";
-  await client.create({ ...input, mode: "precise" });
-  assert.deepEqual(calls.slice(-2), ["GET /v1/entitlements", "POST /v1/jobs"]);
+  await client.create({ ...input, mode: "std" });
+  assert.equal(calls.at(-1), "POST /v1/jobs");
+  const createCalls = calls.filter((c) => c.endsWith("/v1/jobs")).length;
+  assert.equal(createCalls, 1);
+  // 新規 std は権利照会を待たずに依頼できる（回数はサーバーが判定する）。
+  const before = calls.length;
+  await client.create({ ...input, moves: ["2g2f"], mode: "std" });
+  assert.deepEqual(calls.slice(before), ["POST /v1/jobs"]);
 });
 test("招待エラーとRetry-Afterの秒数・日時を案内しコード原文を含めない", () => {
   assert.match(invitationError(new ApiError(400, "invite_invalid")), /期限/);
@@ -159,9 +169,11 @@ test("招待エラーとRetry-Afterの秒数・日時を案内しコード原文
 
 test("招待配布はストアの文言を出さず、配布種別で切り替える", async () => {
   const { planCopy } = await import("../src/entitlements/distribution");
-  assert.doesNotMatch(JSON.stringify(planCopy("invite")), /月額|購入|解約/);
+  assert.doesNotMatch(JSON.stringify(planCopy("invite")), /月額|購入|解約|480/);
   assert.equal(planCopy("invite").restore, null);
+  assert.equal(planCopy("invite").price, null);
   assert.equal(planCopy("store").restore, "購入を復元");
+  assert.match(planCopy("store").price ?? "", /月額480円/);
 });
 
 test("ネイティブの実ストアは接続先ごとのトークンとKeychain属性を保つ", async () => {

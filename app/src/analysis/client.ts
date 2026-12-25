@@ -78,7 +78,7 @@ export class AnalysisClient {
       const stream =
         jobs && typeof TextDecoder === "function" ? response.body : null;
       if (stream) {
-        // 精密の完了応答などは全件を返す。全体の所要時間ではなく無通信の時間を測る。
+        // 旧精密の完了応答などは全件を返す。全体の所要時間ではなく無通信の時間を測る。
         const reader = stream.getReader();
         const decoder = new TextDecoder();
         let text = "";
@@ -129,18 +129,15 @@ export class AnalysisClient {
     }));
   }
   quota = (): Promise<Quota> => this.request("/v1/quota");
-  // 応答不明の回収は事前照会をせず、サーバーの重複判定を権利検査より先に行う。
-  create = (input: Input, recovering = false): Promise<Reply> =>
-    (input.mode === "precise" && !recovering
-      ? this.requirePaid()
-      : Promise.resolve()
-    ).then(() =>
-      this.request("/v1/jobs", "POST", {
-        initial: input.initial,
-        moves: input.moves,
-        mode: input.mode,
-      }),
-    );
+  // 新規解析は全局 std だけを受け付ける。旧 precise は送信せず、応答不明の回収も std だけ。
+  create = async (input: Input): Promise<Reply> => {
+    if (input.mode !== "std") throw new ApiError(400, "invalid_mode");
+    return this.request("/v1/jobs", "POST", {
+      initial: input.initial,
+      moves: input.moves,
+      mode: "std",
+    });
+  };
   get = (id: string, from: number): Promise<Reply> =>
     this.request(`/v1/jobs/${encodeURIComponent(id)}?from=${from}`);
   realtime = async (): Promise<RealtimeReply> => {
@@ -183,14 +180,21 @@ export function errorText(error: unknown) {
   if (error instanceof AnalysisConfigurationError) return error.message;
   if (!(error instanceof ApiError))
     return "通信できません。つながると解析できます";
+  if (error.status === 429 && error.code === "daily_limit")
+    return "今日の解析の上限に達しました";
   return (
     (
       {
+        400:
+          error.code === "invalid_mode"
+            ? "この解析は現在受け付けられません。アプリを更新してください"
+            : "解析の依頼を確認できませんでした",
         401: "端末の登録を確認できません。データは消さずにお問い合わせください",
-        403: "精密解析は、有料プランで使えます",
+        403: "この機能は有料プランで使えます",
         404: "サーバーの解析の保存期間が過ぎました。もう一度解析できます",
         413: "棋譜が長すぎます。解析は512手までです",
-        429: "今週の解析は使い切りました",
+        429: "リクエストが多すぎます。少し待ってからお試しください",
+        503: "いまは解析を受け付けていません。時間をおいてお試しください",
       } as Record<number, string>
     )[error.status] ||
     "解析を終えられませんでした。回数は減っていません。もう一度試せます"

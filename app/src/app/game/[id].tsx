@@ -40,7 +40,7 @@ import {
 import { useGame } from "../../components/use-game";
 import { dateParts, moveText } from "../../core/format";
 import { Branch, gameOutcome, legalMoves, readStoredKif } from "../../core/kif";
-import { AnalysisPanel, redoPrecise } from "../../components/analysis-panel";
+import { AnalysisPanel } from "../../components/analysis-panel";
 import {
   TurningPointsButton,
   TurningPointsSheet,
@@ -72,8 +72,12 @@ import {
 import {
   needsRetryConfirmation,
   partialSaved,
-  type Mode,
 } from "../../analysis/types";
+import {
+  formatJst,
+  quotaExhausted,
+  quotaFresh,
+} from "../../analysis/quota";
 import { deleteGame, toggleFavorite } from "../../storage/repository";
 
 /** 対局者名（.id）。手番の側はミント色になり「手番」と出る */
@@ -143,7 +147,8 @@ function GameView({ id }: { id: string }) {
   const told = useRef(false);
   const opened = useRef(false);
   const [initialized, setInitialized] = useState(false);
-  const { records, offline, controller, ready, watchReview } = useAnalysis();
+  const { records, offline, quota, controller, ready, watchReview } =
+    useAnalysis();
   const undoBranch = useRef<(() => void) | null>(null);
   const clearBranchUndo = useCallback(() => {
     if (undoBranch.current) hideToast(undoBranch.current);
@@ -238,7 +243,7 @@ function GameView({ id }: { id: string }) {
     [record, results, game?.self_side],
   );
   const phases = useMemo(() => (record ? phaseRanges(record) : []), [record]);
-  // 勝負所の一覧は、解析がそろってから出す（解析中は好手の選び直しで行が入れかわる。復元した途中結果は全局の結果ではない）
+  // 勝負所の一覧は、解析がそろってから出す（解析中は候補の選び直しで行が入れかわる。復元した途中結果は全局の結果ではない）
   const turnsReady =
     !!analysis?.saved && !analysis.attempt && !partialSaved(analysis.saved);
   const turns = useMemo(
@@ -518,7 +523,6 @@ function GameView({ id }: { id: string }) {
     !branch &&
     !over &&
     point?.mark &&
-    point.mark !== "好手" &&
     best &&
     last &&
     best !== last.usi
@@ -578,19 +582,19 @@ function GameView({ id }: { id: string }) {
       : Math.abs(value) < 150
         ? "ほぼ互角"
         : `${value > 0 === (self === Color.BLACK) ? (own ? "あなた" : "先手") : own ? "相手" : "後手"}が${Math.abs(value) < 450 ? "やや有利" : Math.abs(value) < 1000 ? "有利" : Math.abs(value) < 2000 ? "優勢" : "勝勢"}`;
-  function start(mode: Mode, confirmed = false) {
+  function start(confirmed = false) {
     const run = () => {
-      const { offline, quota } = controller.snapshot;
+      const { offline } = controller.snapshot;
       if (
         needsRetryConfirmation(controller.snapshot.records[id]?.attempt) &&
         !confirmed
       ) {
         ask({
           title: "前回の依頼の結果が分かりません",
-          text: "保存期間が過ぎている可能性があります。もう一度解析すると、今週の回数を新たに使うことがあります。",
+          text: "保存期間が過ぎている可能性があります。もう一度解析すると、今日の解析枠または解析チケットを新たに使うことがあります。",
           ok: "もう一度解析する",
           no: "やめる",
-          onOk: () => start(mode, true),
+          onOk: () => start(true),
         });
         return;
       }
@@ -602,7 +606,7 @@ function GameView({ id }: { id: string }) {
           ok: "もう一度試す",
           onOk: () => {
             void controller.sync().then(() => {
-              if (!controller.snapshot.offline) start(mode, confirmed);
+              if (!controller.snapshot.offline) start(confirmed);
               else toast("通信できません。つながってからお試しください");
             });
           },
@@ -610,24 +614,19 @@ function GameView({ id }: { id: string }) {
         });
         return;
       }
-      if (
-        quota &&
-        (quota.totalRemaining === 0 ||
-          (mode === "precise" && quota.preciseRemaining === 0))
-      ) {
+      if (quota && quotaFresh(quota) && quotaExhausted(quota)) {
         ask({
-          title:
-            mode === "precise" && quota.totalRemaining > 0
-              ? "今週の精密解析は使い切りました"
-              : "今週の解析は使い切りました",
+          title: quota.paid
+            ? "今日の解析は使い切りました"
+            : "今日の解析枠と解析チケットを使い切りました",
           image: "sys-limit",
-          text: `月曜の午前0時（日本時間）に、また使えます。次の更新：${new Date(quota.resetsAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}。${quota.totalRemaining > 0 ? "ふつうの解析は使えます。" : "保存済みの結果は見られます。"}`,
-          ok: quota.totalRemaining > 0 ? "ふつうで解析する" : "閉じる",
-          single: quota.totalRemaining === 0,
-          onOk:
-            quota.totalRemaining > 0
-              ? () => start("std", confirmed)
-              : undefined,
+          text: quota.paid
+            ? `毎日0時（日本時間）に、また使えます。次のリセット：${formatJst(quota.dailyResetsAt)}（日本時間）。保存済みの結果は見られます。`
+            : `次のリセット：日次 ${formatJst(quota.dailyResetsAt)}・チケット ${formatJst(quota.ticketResetsAt)}（日本時間）。保存済みの結果は見られます。有料プランなら1日10局使えます。`,
+          ok: quota.paid ? "閉じる" : "有料プランを見る",
+          no: "閉じる",
+          single: quota.paid,
+          onOk: quota.paid ? undefined : () => router.push("/plan"),
         });
         return;
       }
@@ -635,7 +634,7 @@ function GameView({ id }: { id: string }) {
       setBranch(null);
       clear();
       void controller
-        .start(id, analysisInput(record!, mode), confirmed)
+        .start(id, analysisInput(record!), confirmed)
         .catch((e) =>
           toast(e instanceof Error ? e.message : "解析を依頼できませんでした"),
         );
@@ -1021,9 +1020,7 @@ function GameView({ id }: { id: string }) {
                               ? "通信が戻ると、続きから再開します"
                               : "アプリを閉じても解析は続きます"
                         : "まだ解析していません"
-                      : point?.mark === "好手"
-                        ? "好手！"
-                        : deltaText}
+                      : deltaText}
                 </Text>
                 {recommendation && (
                   <Pressable
@@ -1169,17 +1166,6 @@ function GameView({ id }: { id: string }) {
           own={own}
           you={own ? "あなた" : sideOf(self)}
           opponent={own ? "相手" : "後手"}
-          upgrade={
-            // 権利は照会済みの値で決める（解析回数の取得とは別。回数が未取得でも有料の人に有料プランを案内しない）
-            results.some((r) => r.deep) || rt.paid === null
-              ? null
-              : !rt.paid
-                ? "plan"
-                : analysis?.saved?.mode === "std"
-                  ? "redo"
-                  : null
-          }
-          onRedo={() => redoPrecise(start)}
           onJump={(to) => {
             setSheet(null);
             jumpMain(to);
