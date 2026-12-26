@@ -55,7 +55,7 @@ PAGES.plan = () => {
 PAGES.plan.after = demoRun;
 /* a lock was pressed: what it would have opened, on a sample, and the way to the plan. What was wanted is remembered */
 A.rtinfo = (v) => {
-  UI.want = GM.g && !$('#game').hidden ? GM.quiz ? { id: GM.g.id, ask: true } : { id: GM.g.id, ply: v ? +v : GM.ply } : null;
+  UI.want = GM.g && !$('#game').hidden ? GM.quiz ? { id: GM.g.id, ask: true } : { id: GM.g.id, ply: v === undefined || v === '' ? GM.ply : +v, row: v > 0 || v === 0 } : null;
   sheet('リアルタイム解析は、有料プランで使えます', `${demoHtml()}<p>${GM.quiz ? '候補にない手も、その場で評価値を調べられます。' : ''}本譜の「深く読む」や分岐で、その局面の評価値・最善手・読み筋が出ます。</p>`, 'lk', '<div class="two"><button type="button" class="bt" data-a="closesheet">とじる</button><button type="button" class="bt ink" data-a="push" data-v="plan">有料プランを見る</button></div>');
   demoRun($('#shw'));
 };
@@ -69,7 +69,7 @@ A.buyok = () => { DB.plan = UI.plan = 'paid'; DB.cancel = false; A.closesheet();
 /* right after registering: say it worked, then go back to what was wanted when the lock was pressed */
 PAGES.welcome = (id) => {
   const g = id && gameById(id), w = UI.want && UI.want.id === id && (UI.want.ask || UI.want.ply < g.plies) ? UI.want : null;
-  const main3 = w && w.ask ? '<button type="button" class="bt ink wide" data-a="wgo" data-v="ask">さっきの手を調べる</button>' : w ? `<button type="button" class="bt ink wide" data-a="wgo" data-v="deep">${ic('bolt')}${w.ply ? `${w.ply}手目` : 'さっきの局面'}を深く読む</button>` : g && !known(g) && !jobOf(g) && nextPay() ? '<button type="button" class="bt ink wide" data-a="wgo" data-v="run">この対局を解析する</button>' : '';
+  const main3 = w && w.ask ? '<button type="button" class="bt ink wide" data-a="wgo" data-v="ask">さっきの手を調べる</button>' : w ? `<button type="button" class="bt ink wide" data-a="wgo" data-v="deep">${ic('bolt')}${w.row ? `${w.ply + 1}手目の前から` : w.ply ? `${w.ply}手目を` : 'さっきの局面を'}深く読む</button>` : g && !known(g) && !jobOf(g) && nextPay() ? '<button type="button" class="bt ink wide" data-a="wgo" data-v="run">この対局を解析する</button>' : '';
   return `<div class="ob w">${seaArt(raft('goal', 'body obp'))}<div class="obt"><h1>有料プランに<br>なりました！</h1><p>解析は1日10局、リアルタイム解析は今月300分まで使えます。</p></div><footer>${main3 ? `${main3}<button type="button" class="tx" data-a="pop">あとで</button>` : '<button type="button" class="bt ink wide" data-a="pop">使ってみる</button>'}</footer></div>`;
 };
 PAGES.welcome.after = (p) => { if (!p.done) { p.done = true; confetti(p, 40); koma(1); chime([784, 988, 1175, 1568]); } };

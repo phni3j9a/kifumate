@@ -26,7 +26,7 @@
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
 body{line-break:strict;margin:0;background:var(--opp);color:var(--ink);font:400 15px/1.6 var(--u);-webkit-text-size-adjust:100%;overflow:hidden}
-h1,h2,h3,p,ul,ol,dl,dd,pre{margin:0;padding:0}p{text-wrap:pretty}:is(h1,h2,p,dd,.im-n,.opt,.nt,.dotl li,.cmp th,.dk li){word-break:auto-phrase}.fold :is(h1,h2,p,dd,.im-n,.opt,.nt,.dotl li,.cmp th,.dk li){word-break:keep-all;overflow-wrap:break-word}ul,ol{list-style:none}em,i{font-style:normal}
+h1,h2,h3,p,ul,ol,dl,dd,pre{margin:0;padding:0}p{text-wrap:pretty}:is(h1,h2,p,dd,.im-n,.opt,.nt,.dotl li,.hp-m li,.cmp th,.dk li,#toast span){word-break:auto-phrase}.fold :is(h1,h2,p,dd,.im-n,.opt,.nt,.dotl li,.hp-m li,.cmp th,.dk li,#toast span){word-break:keep-all;overflow-wrap:break-word}ul,ol{list-style:none}em,i{font-style:normal}
 button,input,textarea{font:inherit;color:inherit}
 button{border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
 button:disabled{opacity:.38;cursor:default}
@@ -131,6 +131,9 @@ button:disabled{opacity:.38;cursor:default}
 #dlg{position:absolute;inset:0;z-index:80;background:rgba(16,14,36,.5);display:grid;place-items:center;padding:24px;animation:fin .15s}.dg{background:#fff;border-radius:26px;border:3px solid var(--ink);box-shadow:0 6px 0 var(--ink);padding:22px 20px 18px;width:100%;max-width:340px;animation:pop2 .32s var(--boing)}.dg h2{font:400 21px/1.35 var(--d);text-wrap:balance}.dg p{margin:8px 0 18px;font-size:15px}.dg div{display:flex;gap:8px}.dg .bt{flex:1;padding:0 8px}.dgp{display:block;height:132px;margin:0 auto 12px}
 .dg.yay{text-align:center}.dg.yay p{text-align:left}.dg.yay .dgp{height:190px;margin-top:-84px}
 #toast{position:absolute;z-index:85;left:16px;right:16px;top:calc(var(--st) + 50px);display:grid;justify-items:center;pointer-events:none;opacity:0;transform:translateY(-14px);transition:.25s}#toast.on{opacity:1;transform:none}
+/* in a game it takes the place of the title for a moment: nothing of the board is ever covered */
+.ingame #toast{top:calc(var(--st) + 3px);left:50px;right:50px}.ingame #toast div{min-width:150px;min-height:38px;justify-content:center;padding:2px 15px;font-size:13.5px;line-height:1.3;text-align:center;box-shadow:0 0 0 2.5px #fff}.ingame #toast div:has(button){text-align:left}.ingame #toast .tf{width:32px;height:32px;margin:-3px -2px -3px -6px}
+#toast span{text-wrap:balance}
 #toast div{display:flex;align-items:center;gap:12px;background:var(--ink);color:#fff;border-radius:22px;padding:11px 18px;font-size:14px;line-height:1.45;box-shadow:0 0 0 2.5px #fff,0 8px 24px rgba(10,10,40,.3)}#toast.on button{pointer-events:auto}#toast .tf{width:36px;height:36px;object-fit:contain;margin:-6px -2px -6px -8px}#toast button{color:var(--mint);font-weight:700;flex:none;padding:10px;margin:-10px}
 
 /* ---------- the crew ---------- */
@@ -205,29 +208,32 @@ button:disabled{opacity:.38;cursor:default}
 
 /* the reading in progress: how deep, and up to three candidates that race each other */
 .lvc{margin:0 0 10px;border-radius:20px;border:var(--ed);background:var(--mint2);overflow:hidden}
-.lvc header{display:flex;align-items:center;gap:8px;min-height:50px;padding:5px 9px 5px 15px}.lvc h3{flex:1;margin:0!important;font:400 17px/1.3 var(--d)}.lvc h3 small{margin-left:8px;padding:2px 8px;border-radius:9px;background:var(--coral2);font:700 11.5px/1.4 var(--u);color:var(--ink);vertical-align:2px;white-space:nowrap}.lvc header .bt.go{background:var(--mint)}
+.lvc header{display:flex;align-items:center;gap:8px;min-height:48px;padding:3px 9px 3px 15px}.lvc h3{flex:1;margin:0!important;font:400 17px/1.3 var(--d)}.lvc h3 small{margin-left:8px;padding:2px 8px;border-radius:9px;background:var(--coral2);font:700 11.5px/1.4 var(--u);color:var(--ink);vertical-align:2px;white-space:nowrap}.lvc header .bt.go{background:var(--mint)}
+.lvc h3:has(.lvw){flex-wrap:wrap;gap:0}.lvw{flex:0 0 100%;font:400 12.5px/1.35 var(--u);color:var(--sub)}
+.lvl .lvo{background:var(--well)}.lvo .lvn{border:0;background:var(--ink);color:#fff;font:700 13px/1 var(--u)}/* where the words do not fit beside a long move they go as a whole */
+.lvo .lvm b{flex-wrap:wrap;height:1.3em;row-gap:6px;overflow:hidden}.lvo .lvm b small{font-weight:400;font-size:12px;color:var(--sub)}
 .lvc.off{background:var(--well);border-color:#c9cbe0}.lvc.off .nt{padding:0 15px 13px}
 .lvs{padding:0 15px 12px;font-size:14px;line-height:1.6}.lvs+.bt{margin:0 15px 14px;background:var(--mint)}
 .dpt{position:relative;height:23px;border-block:2.5px solid var(--ink);background:#fff;overflow:hidden}.dpt i{position:absolute;inset:0 auto 0 0;width:var(--d1,var(--d));min-width:4px;border-right:2.5px solid var(--ink);background:repeating-linear-gradient(115deg,var(--mint) 0 12.69px,#74ebd1 12.69px 25.38px) 0 0/28px 100%;transition:width .35s ease-out}.dpt.run i{animation:stripes 1.1s linear infinite}.dpt.rest i{background:#c9cbe0}
 .dpt b{position:relative;display:block;padding:0 0 0 13px;font:700 12px/18px var(--u);-webkit-text-stroke:3.500px #fff;paint-order:stroke fill}
 .lvl{background:#fff}.lvl li{position:relative;background:#fff}.lvl li+li{border-top:1px solid var(--line)}.lvl .on{background:#eafcf7}
-.lvr{display:grid;grid-template-columns:26px minmax(0,1fr) 56px;align-items:center;gap:11px;width:100%;min-height:50px;padding:6px 13px;text-align:left}
+.lvr{display:grid;grid-template-columns:26px minmax(0,1fr) 56px;align-items:center;gap:11px;width:100%;min-height:45px;padding:4px 13px;text-align:left}
 .lvn{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:2px solid var(--ink);background:#fff;font:400 14px/1 var(--d)}.on .lvn{background:var(--mint)}
 .lvm b{display:flex;align-items:center;gap:7px;font-size:16.5px;line-height:1.3;white-space:nowrap}.lvb{display:block;position:relative;height:9px;margin-top:3px;border-radius:5px;border:1.5px solid var(--ink);overflow:hidden;background:var(--opp)}.lvb:before{content:'';position:absolute;inset:0 auto 0 0;width:var(--w);background:var(--you);transition:width .35s ease-out}.lvb:after{content:'';position:absolute;left:calc(50% - .75px);top:0;bottom:0;width:1.5px;background:var(--ink)}
 .lvp{display:grid;text-align:right;line-height:1.25}.lvp b{font:400 21px/1.05 var(--d)}.lvp small{font-size:12px;color:var(--sub);white-space:nowrap}
-.lvx{display:flex;align-items:center;gap:10px;padding:0 10px 9px 50px;animation:fin .25s}.lvx p{flex:1;font-size:12.5px;line-height:1.5;color:var(--sub)}.lvx .bt{background:var(--mint)}
+.lvx{display:flex;align-items:center;gap:10px;padding:0 10px 8px 50px;animation:fin .25s}.lvx p{flex:1;font-size:12.5px;line-height:1.5;color:var(--sub)}.lvx .bt{background:var(--mint)}
 .gh>i{display:block;height:11px;border-radius:6px;background:#e3e5f3;animation:pul .7s infinite alternate}.lvl .gh{padding:15px 13px 15px 50px;display:grid;gap:7px}.lvl .gh>i:first-child{width:45%}
 .svd{display:flex;align-items:baseline;gap:3px 12px;flex-wrap:wrap;padding:2px 4px 4px;font-size:13px}.svd small{font-size:12px;color:var(--sub)}.svd b{margin-right:5px}.svd .r{color:var(--sub)}
 /* the best move that was saved, with its line as steps to press */
 .cd.one{border:0;padding:4px 0 3px}.cd.one .rk .ic{width:25px;height:25px}.cd.one .cm b{font-size:20px}.seq.sl{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:1px -18px 7px;padding:4px 18px 5px}.seq.sl::-webkit-scrollbar{display:none}.seq.sl button:after{inset:-7px -3px}.seq.sl button{flex:none;min-height:36px;padding:0 11px;font-size:13.5px;white-space:nowrap}.cd.own{border-top:1px solid var(--line)}
 
 /* ---------- a branch on the paid plan: three candidates under a lower graph, so that the board keeps its size ---------- */
-.brw #scr{--sky:28px;--rz:36px;height:calc(var(--gh,126px) - var(--gb))}.brw .rc{flex-direction:column;gap:6px;min-height:119px;align-items:stretch}
+.brw #scr{--sky:28px;--rz:36px;height:calc(var(--gh,126px) - var(--gb))}.brw .rc{flex-direction:column;gap:6px;height:calc(var(--rc) + var(--gb));align-items:stretch}
 .brc{display:flex;gap:7px;height:54px;flex:none}.brq{position:relative;flex:1 1 0;display:grid;align-content:center;justify-items:center;height:50px;border-radius:15px;border:var(--ed);background:#fff;line-height:1.25;transition:background .15s,box-shadow .1s,transform .1s}.brq b{font-size:15px;white-space:nowrap}.brq span{display:flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700}.brq span i{display:grid;place-items:center;width:16px;height:16px;border-radius:50%;background:var(--ink);color:#fff;font:400 10.5px/1 var(--d)}.brq .ic{width:12px;height:12px}
 .brq.on{background:var(--mint);box-shadow:var(--lip)}.brq.on:active{transform:translateY(4px);box-shadow:0 0 0 var(--ink)}.brq.gh{border-style:dashed;border-color:#c9cbe0;background:repeating-linear-gradient(115deg,#fff 0 12.69px,var(--well) 12.69px 25.38px) 0 0/28px 100%;animation:stripes 1.6s linear infinite}
 .brc>.alt{min-height:50px}.brn{flex:1;display:flex;align-items:center;gap:10px;height:50px;padding:0 13px;border-radius:15px;background:var(--well);font-size:12.5px;line-height:1.35}.brn span{flex:1}.brn b{display:block;font-size:14.5px}
 .brs{display:flex;gap:8px;height:48px;flex:none}.brs :is(.alt,.ret){position:relative}.brs :is(.alt,.ret):after{content:'';position:absolute;inset:-5px -2px -8px}.brs .sw2{overflow:visible}.brs .alt{min-height:44px;padding-block:0;border-radius:15px;background:#fff;font-size:12px}.brs .alt b{font-size:13.5px}.brs .alt.on{background:var(--mint2)}.brs .ret{border-radius:15px;grid-auto-flow:column;gap:5px;min-width:0;padding:0 10px;font-size:13px}
-.small .brw #scr{--sky:24px;--rz:32px}.small .brw .rc{min-height:102px;gap:4px;padding-top:7px}.small .brc{height:47px}.small .brq,.small .brn,.small .brc>.alt{height:43px;min-height:43px}.small .brs{height:44px}.small .brs .alt{min-height:40px}.small .brw .ax{display:none}
+.small .brw #scr{--sky:24px;--rz:32px}.small .brw .rc{gap:4px;padding-top:7px}.small .brc{height:47px}.small .brq,.small .brn,.small .brc>.alt{height:43px;min-height:43px}.small .brs{height:44px}.small .brs .alt{min-height:40px}.small .brw .ax{display:none}
 #con.up.brw #scr{height:var(--gu,104px)}
 @media (max-width:374px){.brq b{font-size:13.5px}.brs .alt small{display:none}.lvr{grid-template-columns:26px minmax(0,1fr) 52px;gap:9px}.lvx{padding-left:12px}}
 
@@ -252,7 +258,7 @@ button:disabled{opacity:.38;cursor:default}
 .foam{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.foam path{fill:none;stroke:var(--ink);stroke-width:6.5}.foam path+path{stroke:#fff;stroke-width:2.6}
 .gauge{position:absolute;inset:0;width:20px;height:100%}.gauge path{stroke:currentColor;stroke-width:1.5;opacity:.55}.gauge .c{stroke-width:3;opacity:1}
 .ug{position:absolute;left:0;top:0;width:450px;height:450px;transform-origin:0 0;transition:transform .42s var(--ez)}
-.noanim .ug,.noanim.phone #con,#con.noanim,.noanim #scr{transition:none!important}
+.noanim .ug,.noanim.phone #con,#con.noanim,.noanim #scr,.noanim .rc{transition:none!important}
 .grid{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:currentColor}.grid path{stroke-width:1.2;opacity:.26}.grid rect{stroke-width:3;fill:rgba(255,255,255,.46)}.grid .ty{stroke-width:2.4}.grid circle{fill:currentColor;stroke:none;opacity:.5}
 .grid text{fill:currentColor;stroke:none;font:700 10px var(--u);text-anchor:middle;opacity:.8}
 .nm{position:absolute;left:41px;width:360px;height:20px;display:flex;align-items:center;gap:8px;line-height:1.3;white-space:nowrap;transition:opacity .2s}.nm b{font-size:16px;overflow:hidden;text-overflow:ellipsis}.nm span{flex:none;font-size:13px;opacity:.9}
@@ -294,7 +300,8 @@ button:disabled{opacity:.38;cursor:default}
 .mv{display:grid;line-height:1.25}.mv small{display:flex;align-items:center;min-height:21px}.mv small,.pc-n small{font-size:12.5px;color:var(--sub);white-space:nowrap}.mv b{font:700 27px/1.2 var(--u);white-space:nowrap}
 .brt{margin-right:7px;padding:0 9px;height:21px;border-radius:11px;border:2px solid var(--ink);background:var(--mint);color:var(--ink);font:700 12px/17px var(--u)}
 .pc-n{text-align:right;display:grid;line-height:1.2;flex:none}.pc-n b{font:400 44px/.95 var(--d);white-space:nowrap}.pc-n i{font-size:.55em;margin-left:2px}.pc-n .na{color:#8487a6}.pc-n [data-was]:before{content:attr(data-was) '→';font:700 17px/1 var(--u);color:var(--sub);margin-right:5px;vertical-align:4px}
-#con{--gb:50px}.small #con{--gb:37px}#scr{--sky:33px;--rz:42px;position:relative;height:var(--gh,126px);transition:height .42s var(--ez);flex:none;touch-action:none;cursor:ew-resize;background:#fff;border-block:var(--ed)}#scr:not(:has(.rider)){--sky:27px}
+/* --rc: the card under the graph, --gb: how much taller it is in a branch. Both heights move together, so the row of buttons below stays where it is */
+#con{--gb:50px;--rc:69px}.small #con{--gb:37px;--rc:65px}#scr{--sky:33px;--rz:42px;position:relative;height:var(--gh,126px);transition:height .42s var(--ez);flex:none;touch-action:none;cursor:ew-resize;background:#fff;border-block:var(--ed)}#scr:not(:has(.rider)){--sky:27px}
 .tall:not(.up,.brw) #scr{--sky:38px;--rz:48px}
 .wv{position:absolute;inset:var(--sky) 0 0}
 #scr .art{position:absolute;inset:0;overflow:visible;background:none}
@@ -319,14 +326,14 @@ button:disabled{opacity:.38;cursor:default}
 .rst{position:absolute;top:calc(8px - var(--sky));padding-left:8px;font:700 11.5px/1.2 var(--u);white-space:nowrap;-webkit-text-stroke:4px #fff;paint-order:stroke fill}
 
 /* ---------- the card under the graph ---------- */
-.rc{display:flex;gap:8px;align-items:stretch;padding:11px 14px 0;min-height:69px;flex:none}
+.rc{display:flex;gap:8px;align-items:stretch;padding:11px 14px 0;height:var(--rc);flex:none;transition:height .42s var(--ez)}
 .alt{flex:1;display:flex;align-items:center;gap:11px;text-align:left;min-height:52px;padding:5px 13px;border-radius:18px;border:var(--ed);box-shadow:var(--lip);margin-bottom:4px;background:var(--mint);font-size:12.5px;line-height:1.35;overflow:hidden}.alt span{flex:1;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.alt b{display:block;font-size:15.5px;overflow:hidden;text-overflow:ellipsis}
 .alt .ic{width:20px;height:20px}.alt.q{background:#fff}.alt.go{background:var(--you)}.alt.in{background:var(--well);border-color:transparent;box-shadow:none}
 /* an analysis at work: slowly moving stripes behind the words */
 .alt.in.run{border-color:var(--ink);background:repeating-linear-gradient(115deg,var(--mint2) 0 12.69px,#e4fcf6 12.69px 25.38px) 0 0/28px 100%;animation:stripes 2.4s linear infinite}.alt.run .n{font-weight:700}
 .swb{display:grid;place-items:center;min-width:50px;min-height:44px;flex:none}
 .ret{flex:none;display:grid;place-items:center;align-content:center;min-width:56px;padding:0 11px;border-radius:18px;border:var(--ed);box-shadow:var(--lip);margin-bottom:4px;background:var(--you);font-size:12.5px;line-height:1.25;gap:0}.ret .ic{width:18px;height:18px}.ret small{font-weight:700;font-size:12.5px}
-.bar{display:flex;align-items:center;gap:4px;padding:8px 8px calc(8px + var(--sb));flex:none}
+.bar{display:flex;align-items:center;gap:4px;padding:8px 8px calc(8px + var(--sb));flex:none;position:relative;background:#fff}
 .bar [role=tablist]{flex:1;display:flex}.bar [role=tab]{flex:1;height:44px;font-size:14px;font-weight:700;border-radius:22px;white-space:nowrap}.bar [aria-selected=true]{background:var(--ink);color:#fff}
 .stp-b{width:52px;height:44px;border-radius:22px;border:var(--ed);box-shadow:var(--lip);margin-bottom:4px;background:#fff;display:grid;place-items:center;flex:none;touch-action:none}
 #con.up .rc{display:none}#con.up #scr{--sky:28px;--rz:36px;height:var(--gu,104px)}#con.up .bar{padding-bottom:8px}#con.up :is(.ax,.rst,.nowave){display:none}
@@ -373,21 +380,26 @@ button:disabled{opacity:.38;cursor:default}
 /* the face looks out from behind the buttons */
 .qi .qb{position:relative;z-index:1}.qi p{padding-right:98px;min-height:88px}.ql{align-self:flex-start;margin:-22px 0 -4px;display:inline-flex;align-items:center;gap:5px;font-size:14px;position:relative;z-index:2}.ql .ic{width:15px;height:15px}.qi:has(.ql) p{min-height:76px}
 .qf{position:absolute;right:-4px;width:112px;height:118px;object-fit:contain;object-position:50% 100%;pointer-events:none;bottom:calc(100% - 9px);z-index:-1;animation:peek .5s var(--ez) backwards}#qz h2{font:400 25px/1.25 var(--d)}#qz p{font-size:15px;margin-top:-4px}
+.qwr{padding-right:112px;min-height:88px;display:grid;align-content:start;gap:9px}.qwr p{padding:0;min-height:0}.qwr ul{display:grid;gap:8px}.qwr li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;column-gap:8px;font-size:13px;line-height:1.25}.qwr li b{font-size:15px;margin-left:7px;white-space:nowrap}.qwr li em{font:400 17px/1 var(--d)}.qwr .lvb{grid-column:1/3;height:10px;margin-top:4px}
+/* three rows on a small phone: the words make way, the board keeps its size */
+.small .qwr:has(li:nth-child(3)) p{display:none}.small .qwr:has(li:nth-child(3)) ul{gap:6px}
+.roomy .qwr{gap:13px;padding-right:148px}.roomy .qwr p{margin-right:-148px!important}.roomy .qi:has(.qwr b) .qwr{padding-right:112px}.roomy .qi:has(.qwr b) .qwr p{margin-right:-112px!important}.roomy .qwr ul{gap:12px}.roomy .qwr li{font-size:14px}.roomy .qwr li b{font-size:17px}.roomy .qwr li em{font-size:22px}.roomy .qwr .lvb{height:13px;border-radius:7px}
 #qz.roomy{padding-top:26px}#qz.roomy h2{font-size:29px}#qz.roomy p{font-size:17px;line-height:1.75;padding-right:88px}.roomy .qf{width:158px;height:166px}
 /* two rows of buttons leave less room beside the text */
-.roomy .qi:has(.qb~.bt,.qb~.qb) .qf{width:118px;height:124px}#qz.roomy .qi:has(.qb~.bt,.qb~.qb) p{padding-right:104px}
-.qb{display:flex;gap:8px;margin-top:auto}.qb .bt{flex:1;padding:0 10px}#qz.ok .bt.ink{background:var(--you)}
+.roomy .qi:has(.qwr b) .qf{width:118px;height:124px}#qz.roomy .qi:has(.qwr b) p{padding-right:104px}
+.qb{display:flex;gap:8px;margin-top:auto}.qb .bt{flex:1 1 auto;padding:0 10px;min-width:0}.qb:not(:has(>:nth-child(4))) .bt{flex:1 1 0}#qz.ok .bt.ink{background:var(--you)}
 .qdone #stage{visibility:hidden}
 #qz.done{inset:0;border-radius:0;padding:0;z-index:20;overflow:hidden;overflow:clip;background:var(--opp2)}#qz.done .bg{position:absolute;inset:29% 0 0;animation:fin .5s;overflow:visible;background:none}
 .wv2 svg{position:absolute;inset:0;width:100%;height:100%}.wv2 path{stroke:var(--ink);stroke-width:2.5;vector-effect:non-scaling-stroke}.wv2 .far{fill:var(--you2)}.wv2 .near{fill:var(--you)}
 .qd{position:absolute;inset:0;display:flex;flex-direction:column;padding:calc(var(--st) + 34px) 22px calc(20px + var(--sb));overflow:hidden}
 #qz .qs{display:flex;align-items:baseline;gap:8px;margin:0;font:400 30px/1 var(--d)}.qs b{font-size:150px;line-height:.86;letter-spacing:-.04em}
 #qz.done h2{margin:14px 0 0;font-size:25px}
-.crew.qp{--z:min(200px,calc(var(--ph,852px)*.235));position:relative;align-self:flex-end;height:calc(var(--z)*1.3);margin:auto calc(var(--z)*.6 + 2px) 0 0;flex:none;order:1}
+/* as large as the number of rows leaves room for; it stands on the list */
+.crew.qp{--z:clamp(64px,calc((var(--ph,852px) - var(--st) - var(--sb) - 313px - var(--n)*47px)/1.28),200px);isolation:isolate;position:relative;flex:none;align-self:flex-end;height:calc(var(--z)*1.05);margin:auto calc(var(--z)*.6 + 2px) calc(var(--z)*.18 - 3px) 0;order:1}
 .qd ul{order:2;background:#fff;border-radius:20px;border:var(--ed);padding:4px 16px;position:relative;z-index:1}.qd li{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.qd li:last-child{border:0}.qd li small{flex:1;color:var(--sub);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.qd li b{font-size:16px;white-space:nowrap}.qd .ok .ic{color:var(--mint3);stroke-width:3.2}.qd .ng .ic{color:var(--sub)}
 .qd .qb{order:3;margin-top:12px;position:relative;z-index:1}
 
-.small #qz.done .bg{top:41%}.small #qz .qs{font-size:26px}.small .qs b{font-size:124px}.small #scr{--sky:28px;--rz:36px}.small .ra{min-height:57px;padding-bottom:7px}.small .mv b{font-size:23px}.small .pc-n b{font-size:36px}.small .rc{padding-top:8px;min-height:65px}.small .alt{min-height:48px}.small .grab{height:15px}.small .grab:before{bottom:-30px}.small .bar{padding-top:6px;padding-bottom:calc(6px + var(--sb))}.small #qz{padding-top:15px;min-height:calc(206px + var(--sb))}.small #qz h2{font-size:21px}.small #qz p{font-size:14px}.small .qi{gap:9px}
+.small #qz.done .bg{top:41%}.small #qz .qs{font-size:26px}.small .qs b{font-size:124px}.small #scr{--sky:28px;--rz:36px}.small .ra{min-height:57px;padding-bottom:7px}.small .mv b{font-size:23px}.small .pc-n b{font-size:36px}.small .rc{padding-top:8px}.small .alt{min-height:48px}.small .grab{height:15px}.small .grab:before{bottom:-30px}.small .bar{padding-top:6px;padding-bottom:calc(6px + var(--sb))}.small #qz{padding-top:15px;min-height:calc(241px + var(--sb))}.small #qz h2{font-size:21px}.small #qz p{font-size:14px}.small .qi{gap:9px}
 @media (max-width:374px){.bar [role=tab]{font-size:13px}.stp-b{width:44px}.mv b{font-size:23px}.alt{padding-inline:11px;gap:9px}.kr{grid-template-columns:26px minmax(0,1fr);gap:7px}.kr .lv{display:none}.kg.bt{padding:0 9px 0 7px;font-size:12.5px}.kx{padding-left:12px}.mvs>button{grid-template-columns:26px minmax(0,1fr) 20px 64px 36px;gap:7px}.gi{padding:10px}}
 
 /* ---------- tabs ---------- */
@@ -440,7 +452,7 @@ button:disabled{opacity:.38;cursor:default}
 #pg-next:has(.nx){background:var(--you) radial-gradient(circle,rgba(255,255,255,.7) 2.6px,transparent 3.1px) 0 0/17px 17px local}.nx{padding:calc(var(--st) + 18px) 20px 8px}
 .nx h1{font:400 44px/1.1 var(--d)}.nx header{position:relative}.nx header p{margin:8px 0 18px}
 .nxc{position:absolute;right:4px;bottom:-22px;height:128px;animation:peek .6s .1s var(--ez) backwards;transform-origin:50% 100%}
-.nxb{display:block;width:100%;text-align:left}.nxm{display:block;position:relative;background:var(--you);border-radius:14px;padding:8px;border:var(--ed);box-shadow:0 5px 0 var(--ink);margin-bottom:5px;transition:transform .1s,box-shadow .1s}.nxb:active .nxm{transform:translateY(5px);box-shadow:0 0 0 var(--ink)}.nxt{display:grid;margin:10px 0 16px;line-height:1.35}.nxt b{font:700 23px/1.3 var(--u)}
+.nxb{display:block;width:100%;text-align:left}.nxm{display:block;width:min(100%,calc(var(--ph,852px) - 392px));margin-inline:auto;position:relative;background:var(--you);border-radius:14px;padding:8px;border:var(--ed);box-shadow:0 5px 0 var(--ink);margin-bottom:5px;transition:transform .1s,box-shadow .1s}.nxb:active .nxm{transform:translateY(5px);box-shadow:0 0 0 var(--ink)}.nxt{display:grid;margin:10px 0 16px;line-height:1.35}.nxt b{font:700 23px/1.3 var(--u)}
 .nxp{margin:20px 0 14px;padding:12px 16px 14px;background:#fff;border-radius:20px;border:var(--ed)}.nxp p{font-weight:700}.nxp b{font:400 30px/1 var(--d);margin-right:3px}.nxp small{font-weight:400;color:var(--sub);margin-left:4px}.nxp i{display:block;height:16px;margin-top:9px;border-radius:9px;border:2px solid var(--ink);background:linear-gradient(var(--mint) 0 0) 0 0/var(--w) 100% no-repeat var(--well)}
 .nxl{margin:14px 0 14px;background:#fff;border-radius:22px;border:var(--ed);padding:4px 16px}.nxl button{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:14px;align-items:center;width:100%;text-align:left;padding:11px 0;line-height:1.4}.nxl li+li{border-top:1px solid var(--line)}.nxl .s{background:var(--you);border-radius:9px;border:2px solid var(--ink);padding:3px}.nxl b{display:block;font-size:17px}.nxl b u{text-decoration:none;color:var(--sub);margin:0 3px}.nxl small{color:var(--sub);font-size:13px}.nxl em{font-size:12px;font-weight:700;color:var(--ink);padding:3px 9px;border-radius:11px;border:2px solid var(--ink)}.nxl .ok{display:grid;place-items:center;width:28px;height:28px;padding:0;border-radius:50%;background:var(--mint)}.nxl .ok .ic{width:16px;height:16px;stroke-width:3.4}
 
@@ -448,7 +460,7 @@ button:disabled{opacity:.38;cursor:default}
 .sea{position:relative;height:calc(var(--st) + 436px);overflow:hidden}
 .sf{position:absolute;inset:0;padding:calc(var(--st) + 18px) 20px 0}.sf.o{background:var(--opp)}.sf.m{background:var(--ink)}.sf.y{background:var(--you)}
 .sf h1{font:400 26px/1.2 var(--d)}.sf :is(h1,.wl,.wr){-webkit-text-stroke:6px #fff;paint-order:stroke fill}.sf .wl b{-webkit-text-stroke-width:11px}.wl{font:400 29px/1 var(--d);margin-top:30px;white-space:nowrap}.wl b{font-size:94px;letter-spacing:-.05em;margin-right:4px}.wl b:nth-of-type(2){margin-left:14px}
-.wl.many{font-size:26px}.wl.many b{font-size:68px;margin-right:2px}.wl.many b:nth-of-type(2){margin-left:8px}.sr{--z:74px}.wr{font-weight:700;font-size:20px;margin-top:12px}
+.wl.many{font-size:26px}.wl.many b{font-size:68px;margin-right:2px}.wl.many b:nth-of-type(2){margin-left:8px}.sr{--z:74px}.wr{font-weight:700;font-size:20px;margin-top:10px}.wr b{font:400 58px/1 var(--d);letter-spacing:-.02em;margin-left:5px}.sf .wr b{-webkit-text-stroke-width:9px}.wr small{font:400 27px/1 var(--d)}
 .sg{position:absolute;left:16px;right:16px;bottom:16px;display:grid;gap:10px}.sgr{display:flex;gap:9px;align-items:center}.sgr .seg{flex:1}.ftb{position:relative;width:48px;height:48px;background:#fff;border:var(--ed);border-radius:24px}.ftb small{position:absolute;right:-5px;top:-7px;min-width:21px;height:21px;padding:0 5px;border-radius:11px;border:2px solid var(--ink);background:var(--mint);font:700 12px/17px var(--u)}
 .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.tiles button{display:grid;justify-items:center;padding:7px 2px 6px;border-radius:16px;border:var(--ed);box-shadow:var(--lip);margin-bottom:4px;background:#fff;line-height:1.2;transition:transform .1s,box-shadow .1s}.tiles small{font-size:12px;font-weight:700;white-space:nowrap}.tiles b{font:400 24px/1.15 var(--d)}.tiles button:disabled{opacity:1;color:#8f92b3;box-shadow:none;margin:4px 0 0}
 .sfc{padding:16px 20px 0;border-top:var(--ed)}
@@ -1141,7 +1153,7 @@ const BUDOUX_JA = {"UW3":{"。":2941,"の":1884,"を":2592,"に":1865,"、":2466
    Chrome breaks lines between phrases by itself (word-break: auto-phrase). Safari and Firefox do not, and leave lines with a
    single last letter. There the same model is run here: a zero-width space marks each place where a phrase begins, and the
    style sheet forbids every other break. */
-const FOLD = ':is(h1,h2,p,dd,.im-n,.opt,.nt,.dotl li,.cmp th,.dk li)';
+const FOLD = ':is(h1,h2,p,dd,.im-n,.opt,.nt,.dotl li,.hp-m li,.cmp th,.dk li,#toast span)';
 if (!CSS.supports('word-break', 'auto-phrase')) {
   document.documentElement.classList.add('fold');
   const M = BUDOUX_JA, Z = '\u200b', half = Object.values(M).reduce((s, g) => s + Object.values(g).reduce((a, b) => a + b, 0), 0) / 2, memo = new Map();
@@ -1284,6 +1296,13 @@ class Tide {
     };
     this.raf = requestAnimationFrame(f);
   }
+}
+/* the curve --ez of the style sheet, for what has to be drawn frame by frame beside a transition */
+function easeAt(x) {
+  const [a, b, c, d] = [.22, .9, .28, 1], at = (p, q, t) => 3 * p * t * (1 - t) ** 2 + 3 * q * t * t * (1 - t) + t ** 3;
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; if (at(a, c, m) < x) lo = m; else hi = m; }
+  return x <= 0 ? 0 : x >= 1 ? 1 : at(b, d, lo);
 }
 const waveAt = (x, y, a, t, ph = 0) => y + a * (Math.sin(x * .016 + t * 4.2 + ph) * .62 + Math.sin(x * .031 - t * 5.6 + ph * 2) * .38);
 function wavePath(W, H, y, a, t, ph = 0, close = true) {
@@ -1433,26 +1452,40 @@ const Stage = {
     for (const f of $$('.foam path', this.el)) f.setAttribute('d', d);
     /* the figure in the panel rolls with the water */
     const n = $('#pcn');
-    if (n) n.firstChild.data = clamp(Math.round(l === this.tide?.to ? this.w : this.wOf(l)), 0, 100);
+    if (n) n.firstChild.data = clamp(Math.round(!this.tide || Math.abs(l - this.tide.to) < .3 ? this.w : this.wOf(l)), 0, 100);
   },
   /* the height the stage would like to have: the board as wide as the screen allows */
   want: () => U.h * (PH.clientWidth - 2) / U.w,
   /* p: 0 = the board fills the stage, 1 = the panel is pulled up and the board steps back; when it gets small, the two lines
      with the names make way */
   layout(H, consoleTop, p, still) {
-    this.W = PH.clientWidth; this.H = consoleTop + 24; this.p = p;
-    this.el.style.height = this.H + 'px';
+    this.W = PH.clientWidth; this.p = p;
     const hd = $('.hd', this.el).offsetHeight, room = consoleTop - hd - 4;
     const k = clamp((.7 - room / U.h) / .08, 0, 1), h = U.h - 2 * U.nm * k;
     this.s = Math.min((this.W - 2) / U.w, room / h);
     const x = (this.W - U.w * this.s) / 2, y = hd + Math.max(0, (room - h * this.s) / 2) - U.nm * k * this.s;
-    this.y50 = y + (U.y + U.ch * 4.5) * this.s;
+    const to = [consoleTop + 24, y + (U.y + U.ch * 4.5) * this.s];
     for (const g of $$('.ug', this.el)) g.style.transform = `translate(${x}px,${y}px) scale(${this.s})`;
     this.el.classList.toggle('far', k > 0);
+    cancelAnimationFrame(this.geo);
+    if (still || RM.matches || this.H == null || Math.abs(to[0] - this.H) + Math.abs(to[1] - this.y50) < 1) { this.shape(...to); this.tide.set(this.yOf(this.w), still); return; }
+    /* the water goes along with the board: while the board changes its size, the win rate stays what it is */
+    const fr = [this.H, this.y50], t0 = performance.now();
+    this.tide.a = Math.min(24, this.tide.a + 5);
+    const f = (now) => {
+      const t = clamp((now - t0) / 420, 0, 1), k = easeAt(t), w = this.wOf(this.tide.l);
+      this.shape(fr[0] + (to[0] - fr[0]) * k, fr[1] + (to[1] - fr[1]) * k);
+      this.tide.l = this.yOf(w); this.tide.to = this.yOf(this.w); this.paint(this.tide.l, this.tide.a, this.tide.t);
+      if (t < 1) this.geo = requestAnimationFrame(f);
+    };
+    f(t0); this.tide.run();
+  },
+  /* the height of the stage and the line of 50%, which everything about the water is measured from */
+  shape(H, y50) {
+    this.H = H; this.y50 = y50; this.el.style.height = H + 'px';
     let g = '';
     for (let i = 1; i < 20; i++) { const yy = this.yOf(i * 5).toFixed(1); g += `<path d="M0 ${yy}h${i === 10 ? 13 : i % 2 ? 2.5 : 4.5}" ${i === 10 ? 'class="c"' : ''}/>`; }
     for (const s of $$('.gauge', this.el)) s.innerHTML = g;
-    this.tide.set(this.yOf(this.w), still);
   },
   flip(bottom) {
     this.bottom = bottom;
@@ -1537,12 +1570,13 @@ function faceOf(c) {
 /* the raft in the strip under the board. It is the handle for moving through the game, so x follows the
    finger closely; height and tilt are loose springs, and a big drop makes it plunge. */
 const Rider = {
-  el: null, x: 0, y: 0, a: 0, vy: 0, va: 0, tx: 0, ty: 0, ta: 0, raf: 0, ft: 0, w: null,
+  el: null, x: 0, y: 0, a: 0, vy: 0, va: 0, tx: 0, ty: 0, ta: 0, h: 0, raf: 0, ft: 0, w: null,
   mount(el) { cancelAnimationFrame(this.raf); this.raf = 0; clearTimeout(this.ft); this.el = el; this.w = null; this.x = -1; },
   to(c, at) {
     const el = this.el;
     if (!el || !el.isConnected) return;
     const box = el.parentElement, W = box.clientWidth, H = box.clientHeight, half = parseFloat(getComputedStyle(el).getPropertyValue('--rz')) * .6, first = this.x < 0;
+    this.h = H;
     this.tx = clamp(Live.x(at) * W, half, W - half + 1); this.ty = gy(restW(c)) / 100 * H;
     let s = 0;
     if (c.w != null) { const r = c.br ? 1 : 2, v = (i) => { const w = Live.w(Math.max(0, i)); return w == null ? c.w : w; }; s = (v(at - r) - v(at + r)) * .92 / 100 * H / ((Live.x(at + r) - Live.x(at - r)) * W || 1); }
@@ -1557,8 +1591,13 @@ const Rider = {
   },
   /* the strip changed size: go straight to the new spot */
   fit() { if (this.el && GM.g && topNow && this.x >= 0) { this.x = -1; this.vy = this.va = 0; Live.aim(true); this.to(topNow, atNow(topNow)); } },
-  /* the strip is changing its height: stay on the line */
-  follow() { if (this.el && GM.g && topNow && this.x >= 0) this.to(topNow, atNow(topNow)); },
+  /* the strip is changing its height: stay on the line, which grows and shrinks with it */
+  follow() {
+    if (!this.el || !GM.g || !topNow || this.x < 0) return;
+    const H = this.el.parentElement.clientHeight;
+    if (this.h) this.y *= H / this.h;
+    this.to(topNow, atNow(topNow));
+  },
   run() {
     if (this.raf) return;
     let last = performance.now();
@@ -2246,7 +2285,9 @@ function drawTop(c) {
   if (hd.firstChild) hd.firstChild.style.top = y; else hd.style.top = y;
   topNow = c; Rider.to(c, at);
   $$('.mk', sc).forEach((k) => k.classList.toggle('under', Math.abs(Live.x(+k.dataset.i) - x) * W < (UI.crew ? 25 : 14)));
-  $$('.tk,.vg-k', sc).forEach((k) => k.classList.toggle('under', Math.abs(Live.x(+k.textContent) - x) * W < (c.br && UI.crew && restW(c) < 36 ? 33 : 13)));
+  /* a move number makes room for the pole, and for the whole raft when that floats low */
+  const low = UI.crew && (1 - gy(restW(c)) / 100) * (graphH() - parseFloat(getComputedStyle(sc).getPropertyValue('--sky'))) < 38 ? parseFloat(getComputedStyle(sc).getPropertyValue('--rz')) * .6 + 9 : 13;
+  $$('.tk,.vg-k', sc).forEach((k) => k.classList.toggle('under', Math.abs(Live.x(+k.textContent) - x) * W < low));
   patch($('#rc'), rowC(c, i, m));
 }
 /* how high the raft sits: at the value, or where the last one was while a branch has none */
@@ -2262,9 +2303,10 @@ function rowC(c, i, m) {
   const g = GM.g, j = jobOf(g);
   if (c.br) return rowBr(c);
   if (j) {
+    const far = !known(g) && !GM.follow && j.st === 'run';
     if (j.stop) return said('中止を依頼しました', '通信が戻ると中止します', 'run');
-    const [b, s] = j.st === 'wait' ? ['解析待ち', 'いまの解析のあとに始まります'] : j.st === 'pause' ? ['中断中', '通信が戻ると、続きから再開します'] : ['解析しています', `<i class="n">${Math.max(0, j.at)} / ${j.n}手</i>・アプリを閉じても続きます`];
-    return said(b, s, 'run') + (!known(g) && !GM.follow && j.st === 'run' ? side2('follow', '', '', 'いまの', '局面へ') : '') + side2('jobstop', g.id, '', j.st === 'wait' ? 'やめる' : '中止');
+    const [b, s] = j.st === 'wait' ? ['解析待ち', 'いまの解析のあとに始まります'] : j.st === 'pause' ? ['中断中', '通信が戻ると、続きから再開します'] : ['解析しています', `<i class="n">${Math.max(0, j.at)} / ${j.n}手</i>${far ? '' : '・アプリを閉じても続きます'}`];
+    return said(b, s, 'run') + (far ? side2('follow', '', '', 'いまの', '局面へ') : '') + side2('jobstop', g.id, '', j.st === 'wait' ? 'やめる' : '中止');
   }
   if (RT.hold && i < GM.N) { const s = rtSel(); return card('openread', '', 'lv3', 'bolt', s ? `${RT.l.indexOf(s) + 1}位 ${mv(s.ja)} ${pct(wSelf(s.cp))}%` : rtHead(), rtText()).replace('</button>', ic('up') + '</button>') + side2('deep', '', '', '終了'); }
   if (g.note === 'lost') return card('relost', g.id, 'q', 'info', '前回の依頼の結果が分かりません', '押して、もう一度解析する');
@@ -2399,7 +2441,7 @@ function measure() {
   } else {
     /* the graph takes what the board leaves, and never less than a third of what the two share. In a branch the card below it
        grows by as much as the graph gives up (--gb), so the board keeps its size */
-    const bar = $('.bar', con), gb = parseFloat(getComputedStyle(con).getPropertyValue('--gb')), rest = bar.offsetTop + bar.offsetHeight - $('#scr').offsetHeight - (con.classList.contains('brw') ? gb : 0), both = H - hd - rest;
+    const bar = $('.bar', con), gb = parseFloat(getComputedStyle(con).getPropertyValue('--gb')), rest = bar.offsetTop + bar.offsetHeight - $('#scr').offsetHeight - $('#rc').offsetHeight + parseFloat(getComputedStyle(con).getPropertyValue('--rc')), both = H - hd - rest;
     Object.assign(LAY, { gb, g: Math.round(clamp(both - want - 6, both * .32, 250)), u: Math.round(clamp((H - hd) * .135, 88, 120)) });
     con.style.setProperty('--gh', LAY.g + 'px'); con.style.setProperty('--gu', LAY.u + 'px');
     con.classList.toggle('tall', LAY.g > 165);
@@ -2497,7 +2539,7 @@ const Live = {
     if (on && s.b !== t.b) Object.assign(s, { b: t.b, X: t.b / N, u: 1 / N, c: 1, n: 0, k: 0, v: [] });
     while (s.v.length < t.v.length) s.v.push(s.v.length ? s.v[s.v.length - 1] : t.b <= to ? m[t.b] : t.v[0]);
     this.marks(W);
-    if (RM.matches || snap) { this.draw(); return; }
+    if (RM.matches || snap) { this.draw(true); return; }
     if (!this.raf) this.run();
   },
   run() {
@@ -2606,21 +2648,26 @@ const candRow = (r, x, act, tagged = '', cls = '', line = true) => { const w = p
 const main = '<em class="mn">本譜</em>';
 /* a line of moves, each one a step that can be pressed; the colour says whose move it is */
 const steps = (pv, side, act, v, cls = '') => `<div class="seq ${cls}">${pv.map((ja, k) => `<button type="button" data-a="${act}" data-v="${v}:${k + 1}" class="${(k % 2 ? flip(side) : side) === GM.self ? 'y' : 'o'}">${mv(ja)}</button>`).join('')}</div>`;
+/* the saved result of a position: the best move with its line, and the move that was played */
+function savedRead(i) {
+  const g = GM.g, p = GM.P[i], side = turnSide(i), nx = GM.P[i + 1];
+  const cs = shown(g, i), old = cs.length > 1, x = cs[0], t = p.tsume, same = cs.some((y) => y.usi === nx.move.usi);
+  const badge = (y, k) => (nx.move.usi === y.usi ? main : '') + (t && !k ? `<em class="mt">${t}手詰め</em>` : '');
+  let h = `<h3>${GM.own ? (side === GM.self ? 'おすすめの手' : '相手の最善の手') : `${nameOf(side)}の最善の手`}${p.deep ? `<small class="dpl">深く読んだ局面・深さ${p.deep}</small>` : ''}</h3>`;
+  h += cs.map((y, k) => candRow(t && !k ? '!' : old ? k + 1 : ic('starf'), y, ['line', `${i}:${k}`], badge(y, k), t && !k ? 'mate' : old ? '' : 'one', old)).join('');
+  if (!old) h += steps(x.pv.slice(0, t || 7), side, 'line', `${i}:0`, 'sl');
+  if (!same) h += candRow('本', { ja: nx.move.ja, cp: nx.cp == null ? p.cp : nx.cp, pv: [''].concat(nx.cands[0] ? nx.cands[0].pv : []) }, ['jump', i + 1], main, 'own');
+  return h;
+}
 function tabRead() {
   const g = GM.g, c = here();
   if (c.br) return readBranch();
-  const i = GM.ply, p = GM.P[i], side = turnSide(i), nx = i < GM.N ? GM.P[i + 1] : null;
+  const i = GM.ply, p = GM.P[i], side = turnSide(i);
   if (i === GM.N) return `<h3>終局</h3><p class="nt">${GM.N}手で${g.win === 's' || g.win === 'g' ? `${nameOf(g.win)}の勝ち（${esc(g.end)}）` : esc(g.end)}。グラフをなぞると、途中の局面にもどれます。</p>`;
-  if (RT.hold) return liveCard() + savedLine1(i);
+  if (RT.hold) return liveCard() + (noLive() && known(g) ? savedRead(i) : savedLine1(i));
   let h = '';
-  if (known(g)) {
-    const cs = shown(g, i), old = cs.length > 1, x = cs[0], t = p.tsume, same = cs.some((y) => y.usi === nx.move.usi);
-    const badge = (y, k) => (nx.move.usi === y.usi ? main : '') + (t && !k ? `<em class="mt">${t}手詰め</em>` : '');
-    h += `<h3>${GM.own ? (side === GM.self ? 'おすすめの手' : '相手の最善の手') : `${nameOf(side)}の最善の手`}${p.deep ? `<small class="dpl">深く読んだ局面・深さ${p.deep}</small>` : ''}</h3>`;
-    h += cs.map((y, k) => candRow(t && !k ? '!' : old ? k + 1 : ic('starf'), y, ['line', `${i}:${k}`], badge(y, k), t && !k ? 'mate' : old ? '' : 'one', old)).join('');
-    if (!old) h += steps(x.pv.slice(0, t || 7), side, 'line', `${i}:0`, 'sl');
-    if (!same) h += candRow('本', { ja: nx.move.ja, cp: nx.cp == null ? p.cp : nx.cp, pv: [''].concat(nx.cands[0] ? nx.cands[0].pv : []) }, ['jump', i + 1], main, 'own');
-  } else if (i <= evTo(g) && !jobOf(g)) h += `<h3>${nameOf(side)}の最善の手</h3>${candRow(ic('starf'), p.cands[0], ['line', `${i}:0`], '', 'one')}<p class="nt">途中までの結果です。${g.upto}手目より先は、まだ解析していません。</p>`;
+  if (known(g)) h += savedRead(i);
+  else if (i <= evTo(g) && !jobOf(g)) h += `<h3>${nameOf(side)}の最善の手</h3>${candRow(ic('starf'), p.cands[0], ['line', `${i}:0`], '', 'one')}<p class="nt">途中までの結果です。${g.upto}手目より先は、まだ解析していません。</p>`;
   else h += noResult('最善の手と読み筋がここに出ます。');
   return h + deepBtn() + (known(g) ? `<p class="nt">数字は${youN()}から見た勝率と評価値です。<button type="button" class="tx" data-a="help">見かた</button></p>` : '');
 }
@@ -2628,14 +2675,15 @@ function tabRead() {
 const deepBtn = () => `<button type="button" class="deep${paid() ? '' : ' no'}" data-a="deep">${ic(paid() ? 'bolt' : 'lock')}<span><b>深く読む</b>${paid() ? 'この局面を、その場でもっと読みます' : '有料プランで使えます'}</span>${ic('next')}</button>`;
 
 /* the reading in progress: how deep it is, and up to three candidates to choose from */
+const noLive = () => ['offline', 'limit', 'busy'].includes(RT.st);
 function liveCard() {
-  const st = RT.st, br = !!GM.br, l = RT.l, off = br && !RT.on, no = ['offline', 'limit', 'busy'].includes(st);
+  const st = RT.st, br = !!GM.br, l = RT.l, off = br && !RT.on, no = noLive(), nx = !br && GM.P[GM.ply + 1];
   const wake = `<button type="button" class="bt sm go" data-a="rtwake">${st === 'busy' ? 'もう一度試す' : '再開'}</button>`;
-  const head = `<header><h3>${br ? 'リアルタイム解析' : l.length ? '深く読んだ結果' : '深く読む'}${rtLow() && !off ? `<small>${lowText()}</small>` : ''}</h3>${st === 'rest' && l.length ? wake : ''}${br ? `<button type="button" class="swb" data-a="rton" role="switch" aria-checked="${RT.on}" aria-label="リアルタイム解析">${swit(RT.on)}</button>` : '<button type="button" class="bt sm" data-a="deep">終了</button>'}</header>`;
+  const head = `<header><h3>${br ? 'リアルタイム解析' : l.length ? '深く読んだ結果' : '深く読む'}${rtLow() && !off ? `<small>${lowText()}</small>` : ''}${nx && nx.mark ? `<em class="lvw">${GM.ply + 1}手目 ${mv(nx.move.ja)} を指す前の局面</em>` : ''}</h3>${st === 'rest' && l.length ? wake : ''}${br ? `<button type="button" class="swb" data-a="rton" role="switch" aria-checked="${RT.on}" aria-label="リアルタイム解析">${swit(RT.on)}</button>` : '<button type="button" class="bt sm" data-a="deep">終了</button>'}</header>`;
   if (off) return `<section class="lvc off">${head}<p class="nt">オンにすると、駒を動かすたびに、最善手と候補をその場で読みます。</p></section>`;
   if (no) return `<section class="lvc">${head}<p class="lvs">${{ offline: '通信できません。つながると、また読みはじめます。', limit: `今月のリアルタイム解析は残り0分です。${nb(BACK.month)}から、また${DB.usage.rtMax}分使えます。`, busy: 'いまは解析が混み合っています。' }[st]}</p>${st === 'busy' ? wake : ''}</section>`;
   const rows = l.map((x, k) => liveRow(x, k)), ghost = Array.from({ length: Math.max(0, (l.length ? Math.min(3, RT.d < 13 ? 3 : l.length) : 3) - l.length) }, () => '<li class="gh" aria-hidden="true"><i></i><i></i></li>');
-  return `<section class="lvc">${head}<div class="dpt ${st}" style="--d:${(RT.d / DEEP * 100).toFixed(0)}%"><i></i><b>${l.length ? `深さ${RT.d}${st === 'rest' ? '・休止中' : ''}` : '読みはじめています'}</b></div><ol class="lvl">${rows.join('')}${ghost.join('')}</ol><span class="vh" role="status">${sayBest()}</span></section>`;
+  return `<section class="lvc">${head}<div class="dpt ${st}" style="--d:${(RT.d / DEEP * 100).toFixed(0)}%"><i></i><b>${l.length ? `深さ${RT.d}${st === 'rest' ? '・休止中' : ''}` : '読みはじめています'}</b></div><ol class="lvl">${rows.join('')}${ghost.join('')}${ownRow(nx)}</ol><span class="vh" role="status">${sayBest()}</span></section>`;
 }
 /* spoken only when the best move has changed or the reading takes its break, not at every step deeper */
 let saidBest = '';
@@ -2649,11 +2697,17 @@ function liveRow(x, k) {
   const s = rtSel(), on = x === s, w = pct(wSelf(x.cp)), nx = !GM.br && GM.P[GM.ply + 1], own = nx && nx.move.usi === x.usi;
   return `<li class="${on ? 'on' : ''}" data-u="${x.usi}"><button type="button" class="lvr" data-a="lvpick" data-v="${x.usi}" aria-pressed="${on}" aria-label="${k + 1}位 ${mv(x.ja)} 勝率${w}%"><span class="lvn">${k + 1}</span><span class="lvm"><b>${mv(x.ja)}${own ? main : ''}</b><i class="lvb" style="--w:${w}%"></i></span><span class="lvp"><b>${w}%</b><small>${cpText(x.cp)}</small></span></button>${on ? `<div class="lvx"><p>${x.pv.slice(1, 7).map(mv).join(' ') || '読み筋はここまでです'}</p><button type="button" class="bt sm" data-a="rtline">${ic('play')}${GM.br ? 'この手を指す' : '盤で見る'}</button></div>` : ''}</li>`;
 }
+/* the move of the game, when it is not among the candidates: what it was worth, from the saved analysis */
+const ownRow = (nx) => {
+  const i = GM.ply + 1, w = nx && known(GM.g) ? wAt(i) : null;
+  if (w == null || !RT.l.length || RT.l.some((x) => x.usi === nx.move.usi)) return '';
+  return `<li class="lvo"><button type="button" class="lvr" data-a="jump" data-v="${i}" aria-label="本譜 ${mv(nx.move.ja)} 保存した解析では勝率${pct(w)}%"><span class="lvn">本</span><span class="lvm"><b>${mv(nx.move.ja)}${main}<small>保存した解析</small></b><i class="lvb" style="--w:${pct(w)}%"></i></span><span class="lvp"><b>${pct(w)}%</b><small>${nx.cp == null ? '' : cpText(nx.cp)}</small></span></button></li>`;
+};
 /* what is saved stays in sight in one line while the reading goes on */
 function savedLine1(i) {
   const g = GM.g, x = known(g) && shown(g, i)[0], m = GM.P[i + 1].move;
   if (!x) return '';
-  return `<p class="svd"><small>保存した解析</small><span><b>${mv(x.ja)}</b>${pct(wSelf(x.cp))}%</span>${x.usi === m.usi ? main : `<span class="r">本譜 <b>${mv(m.ja)}</b>${pct(wAt(i + 1))}%</span>`}</p>`;
+  return `<p class="svd"><small>保存した解析</small><span><b>${mv(x.ja)}</b>${pct(wSelf(x.cp))}%</span>${x.usi === m.usi ? main : RT.l.length && !RT.l.some((y) => y.usi === m.usi) ? '' : `<span class="r">本譜 <b>${mv(m.ja)}</b>${pct(wAt(i + 1))}%</span>`}</p>`;
 }
 function readBranch() {
   const b = GM.br, q = b.moves[b.at - 1];
@@ -2662,7 +2716,7 @@ function readBranch() {
   return `${liveCard()}<p class="nt">${!RT.on && q.line ? 'いまは、保存した解析の読み筋のとおりに進んでいます。' : ''}分岐の手順と読みは、保存されません。</p>`;
 }
 
-/* ---------- 勝負所: the moves that carry a mark. Each one can be read deeper from where it stands ---------- */
+/* ---------- 勝負所: the moves that carry a mark. Each one can be read deeper, from the position it was played in ---------- */
 function keyList(g) {
   const out = [], P = GM.P;
   for (let i = 1; i <= GM.N; i++) if (P[i].mark || (P[i].deep && P[i - 1].deep)) out.push(i);   // older results also list what they had looked at longer
@@ -2678,14 +2732,14 @@ function tabKey() {
     <ul class="keys" aria-label="数字は${youN()}の勝率">${l.map((i) => keyRow(i, mine(i))).join('')}</ul>${qs.length && kf !== 'op' ? `<button type="button" class="bt ink wide" data-a="quiz" data-v="${g.id}">自分の${qs.length}手を解き直す</button>` : ''}`;
 }
 function keyRow(i, mine) {
-  const P = GM.P, m = P[i].mark, a = pct(wAt(i - 1)), b = pct(wAt(i)), x = bestBefore(i), t = P[i - 1].tsume, on = i === GM.ply && !GM.br, dp = P[i - 1].deep && P[i].deep, open = on && GM.kx, now = on && RT.hold;
+  const P = GM.P, m = P[i].mark, a = pct(wAt(i - 1)), b = pct(wAt(i)), x = bestBefore(i), t = P[i - 1].tsume, hold = RT.hold && !GM.br, now = hold && i === GM.ply + 1, on = now || (i === GM.ply && !GM.br && !(hold && P[i + 1] && P[i + 1].mark)), dp = P[i - 1].deep && P[i].deep, open = on && GM.kx;
   const sub = m === '詰み逃し' ? `${t}手詰めあり` : !x ? '' : x.usi === P[i].move.usi ? 'おすすめと同じ手' : `${mine ? 'おすすめ' : '最善'} ${mv(x.ja)}`;
   let more = '';
   if (open && x) {
     const q = questionsOf(GM.g).some((y) => y.i === i);
     more = `<div class="kx">${dp ? `<p class="kd"><em>深読み</em>深さ${P[i - 1].deep}まで読んだ結果です</p>` : ''}<p class="kxl"><b>${mv(x.ja)}</b>${t ? `<span>${t}手詰め</span>` : `<span>${pct(wSelf(x.cp))}%・評価値 ${cpText(x.cp)}</span>`}<small>${x.pv.slice(1, t || 6).map(mv).join(' ')}</small></p><div class="kb"><button type="button" class="bt sm" data-a="alt" data-v="${i}">${ic('play')}盤で見る</button>${q ? `<button type="button" class="bt sm ink" data-a="quizone" data-v="${GM.g.id}:${i}">この手を解き直す</button>` : ''}</div></div>`;
   }
-  return `<li class="${open ? 'op' : ''}" aria-current="${on}"><button type="button" class="kr" data-a="key" data-v="${i}" aria-expanded="${open}"><span class="lv" style="--a:${a}%;--b:${b}%"><i></i></span><span class="kn">${i}</span><span class="km"><b>${mv(P[i].move.ja)}${stamp(m)}</b><small><i class="kw">${a === b ? `${b}%` : `${a}<u>→</u>${b}%`}</i>${dp && !open ? '<em>深読み</em>' : ''}<i>${sub}</i></small></span></button><button type="button" class="bt sm kg${now ? ' now' : ''}" data-a="${now ? 'openread' : 'deepat'}" data-v="${i}" aria-label="${i}手目を深く読む">${now ? '読み中' : `${ic(paid() ? 'bolt' : 'lock')}深く読む`}</button>${more}</li>`;
+  return `<li class="${open ? 'op' : ''}" aria-current="${on}"><button type="button" class="kr" data-a="key" data-v="${i}" aria-expanded="${open}"><span class="lv" style="--a:${a}%;--b:${b}%"><i></i></span><span class="kn">${i}</span><span class="km"><b>${mv(P[i].move.ja)}${stamp(m)}</b><small><i class="kw">${a === b ? `${b}%` : `${a}<u>→</u>${b}%`}</i>${dp && !open ? '<em>深読み</em>' : ''}<i>${sub}</i></small></span></button><button type="button" class="bt sm kg${now ? ' now' : ''}" data-a="${now ? 'openread' : 'deepat'}" data-v="${i}" aria-label="${i}手目 ${mv(P[i].move.ja)} を指す前の局面を深く読む">${now ? '読み中' : `${ic(paid() ? 'bolt' : 'lock')}深く読む`}</button>${more}</li>`;
 }
 A.kfil = (v) => { GM.kf = v; drawTab(true); };
 A.key = (v) => { const i = +v; if (i === GM.ply && !GM.br) { GM.kx = !GM.kx; drawTab(); return; } A.jump(v); };
@@ -2911,8 +2965,8 @@ A.deep = () => {
   if (RT.hold) { RT.hold = false; rtOff(); koma(.3); show(); if (GM.open) drawTab(); return; }
   deepFrom(GM.ply);
 };
-/* the same from a move in the list of 勝負所: it goes there first */
-A.deepat = (v) => { if (paid()) deepFrom(+v); else A.rtinfo(v); };
+/* the same from a move in the list of 勝負所: it goes to the position before that move, where something better could still be played */
+A.deepat = (v) => { const i = Math.max(0, v - 1); if (paid()) deepFrom(i); else A.rtinfo(i); };
 function deepFrom(i) {
   const here2 = !GM.br && GM.ply === i;
   if (!RT.hold) RT.re.clear();
@@ -3032,25 +3086,29 @@ function quizShow(still) {
   if (QZ.step === 'said' && QZ.v.reply && !GM.auto) Stage.arrow(QZ.v.reply, flip(GM.self), true);
 }
 const qbtn = (a, t, icon, cls = '', dis = '') => `<button type="button" class="bt ${cls}" data-a="${a}" ${dis}>${icon ? ic(icon) : ''}${t}</button>`;
+/* what each move is worth, best first, in the colours of the graph */
+const qwin = (l) => `<ul>${l.sort((x, y) => y[2] - x[2]).map(([t, ja, w]) => `<li><span>${t}${ja ? `<b>${mv(ja)}</b>` : ''}</span><em>${pct(w)}%</em><i class="lvb" style="--w:${pct(w)}%"></i></li>`).join('')}</ul>`;
 function drawQuiz() {
   const w = $('#qz'), q = QZ.list[QZ.n], g = GM.g, p = GM.P[q.i], b = bestBefore(q.i), end = QZ.n === QZ.list.length - 1;
-  const before = pct(wAt(q.i - 1)), after = pct(wAt(q.i)), left = QZ.more ? undone().filter((x) => qKey(x) !== qKey(q)).length : 0;
-  const next = QZ.more ? `<div class="qb">${qbtn('qquit', 'おわる')}${left ? qbtn('qmore', '次の問題へ', '', 'ink') : ''}</div>` : qbtn('qnext', !end ? '次の問題へ' : QZ.list.length > 1 ? '結果を見る' : 'おわる', '', 'ink wide');
-  const head = (t, s) => `<h2>${t}</h2><p>${s}</p>`, two = (x, y) => `<div class="qb">${x}${y}</div>`;
+  const left = QZ.more ? undone().filter((x) => qKey(x) !== qKey(q)).length : 0;
+  /* one row of buttons in every state: they stay under the thumb, and the board keeps its size */
+  const next = QZ.more ? (left ? qbtn('qmore', '次の問題へ', '', 'ink') : qbtn('qquit', 'おわる', '', 'ink')) : qbtn('qnext', !end ? '次の問題へ' : QZ.list.length > 1 ? '結果を見る' : 'おわる', '', 'ink');
+  const head = (t, s, l) => `<h2>${t}</h2>${l ? `<div class="qwr">${s ? `<p>${s}</p>` : ''}${qwin(l)}</div>` : `<p>${s}</p>`}`, two = (...l) => `<div class="qb">${l.join('')}</div>`;
   const again = qbtn('qretry', 'もう一度', 'return'), tell2 = qbtn('qshow', '答えを見る', '', 'ink');
+  const best = (show) => ['最善の手', show ? b.ja : '', wAt(q.i - 1)], real = ['本譜の手', p.move.ja, wAt(q.i)];
   let h, tone = '';
   if (QZ.step === 'ask' || QZ.step === 'wait') {
-    h = head(q.mate ? '詰みがあります。どう指す？' : 'ここで、どう指す？', q.mate ? `${q.i}手目、あなたの番。本譜では${q.mate}手詰めを逃しました。` : `${q.i}手目、あなたの番。勝率は${before}%。本譜ではここで${after}%まで下がりました。`)
+    h = head(q.mate ? '詰みがあります。<span class="nw">どう指す？</span>' : 'ここで、どう指す？', `${q.i}手目、あなたの番です。${q.mate ? `本譜では${q.mate}手詰めを逃しました。` : ''}`, q.mate ? 0 : [best(), ['本譜の手', '', wAt(q.i)]])
       + two(qbtn('qhint', QZ.hint ? 'もう少しヒント' : 'ヒント', 'bulb', '', QZ.hint > 1 ? 'disabled' : ''), qbtn('qshow', '答えを見る'));
   } else {
-    const v = QZ.v, now = v.w == null ? null : pct(v.w);
-    if (v.kind === 'best') { tone = 'ok'; h = head(q.mate ? `正解！ ${q.mate}手詰めです` : '正解！ 最善の手です', q.mate ? `${b.pv.slice(0, q.mate).map(mv).join(' ')} まで。本譜は ${mv(p.move.ja)} でした。` : `勝率は${now}%のまま。本譜の ${mv(p.move.ja)} では${after}%でした。`) + two(qbtn('qline', 'つづきを見る', 'play'), '') + next; }
-    else if (v.kind === 'near') { tone = 'ok'; h = head('それも良い手です！', `${mv(v.ja)} なら${now}%。最善は ${mv(b.ja)} で${before}%です。`) + two(qbtn('qline', '最善の手順を見る', 'play'), '') + next; }
-    else if (v.kind === 'same') { tone = 'wet'; h = head('本譜と同じ手です', q.mate ? `${mv(p.move.ja)} では、すぐには詰みません。` : `${mv(p.move.ja)} で、勝率は${before}%から${after}%に下がります。`) + two(again, tell2); }
-    else if (v.kind === 'cand') h = head('もっといい手があります', `${mv(v.ja)} なら${now}%。${v.rt ? 'リアルタイム解析の数字です。' : ''}最善の手は${before}%です。`) + two(again, tell2);
+    const v = QZ.v;
+    if (v.kind === 'best') { tone = 'ok'; h = head(q.mate ? `正解！ ${q.mate}手詰めです` : '正解！ 最善の手です', q.mate ? `${b.pv.slice(0, q.mate).map(mv).join(' ')} まで。本譜は ${mv(p.move.ja)} でした。` : '', q.mate ? 0 : [best(true), real]) + two(qbtn('qline', 'つづきを見る', 'play'), next); }
+    else if (v.kind === 'near') { tone = 'ok'; h = head('それも良い手です！', '', [best(true), ['あなたの手', v.ja, v.w], real]) + two(qbtn('qline', '最善を見る', 'play'), next); }
+    else if (v.kind === 'same') { tone = 'wet'; h = head('本譜と同じ手です', q.mate ? `${mv(p.move.ja)} では、すぐには詰みません。` : '', q.mate ? 0 : [best(), ['あなたの手', p.move.ja, wAt(q.i)]]) + two(again, tell2); }
+    else if (v.kind === 'cand') h = head('もっといい手があります', v.rt ? 'リアルタイム解析で調べました。' : '', [best(), ['あなたの手', v.ja, v.w], ['本譜の手', '', wAt(q.i)]]) + two(again, tell2);
     else if (v.kind === 'look') h = head('この手を調べています', `リアルタイム解析で、${mv(v.ja)} の先を読んでいます${dots3}`) + two(again, tell2);
     else if (v.kind === 'none') h = head('候補にない手です', q.mate ? `${mv(v.ja)} では、${q.mate}手で詰みません。` : `${mv(v.ja)} は、保存した解析の候補に入っていません。`) + (q.mate ? '' : `<button type="button" class="tx ql" data-a="qask">${paid() ? '' : ic('lock')}この手を調べる</button>`) + two(again, tell2);
-    else h = head(`答えは ${mv(b.ja)}`, q.mate ? `${b.pv.slice(0, q.mate).map(mv).join(' ')} までの${q.mate}手詰めです。` : `勝率${before}%を保てる手です。${b.pv.slice(1, 5).map(mv).join(' ')} と続きます。`) + two(qbtn('qretry', '自分で指す', 'return'), qbtn('qline', 'もう一度見る', 'play')) + next;
+    else h = head(`答えは ${mv(b.ja)}`, q.mate ? `${b.pv.slice(0, q.mate).map(mv).join(' ')} までの${q.mate}手詰めです。` : b.pv.slice(1, 5).map(mv).join(' '), q.mate ? 0 : [best(true), real]) + two(qbtn('qretry', '自分で指す'), qbtn('qline', '再生', 'play'), next);
   }
   w.className = tone;
   const v = QZ.v, face = QZ.step === 'said' ? { best: 'face-good', near: 'face-good', same: 'face-oops', cand: 'face-turn', none: 'face-hmm', look: 'face-best', told: 'face-book' }[v.kind] : QZ.hint ? 'face-turn' : 'face-hmm';
@@ -3112,7 +3170,7 @@ function quizDone() {
   PH.classList.add('qdone');
   const w = $('#qz');
   w.className = 'done';
-  w.innerHTML = `${one ? art(g, 'bg', 'end') : '<div class="bg wv2"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="far" d="M-3 26C18 26 30 10 48 14S80 34 103 16L103 104L-3 104Z"/><path class="near" d="M-3 40C24 40 34 26 52 30S82 48 103 36L103 104L-3 104Z"/></svg></div>'}<div class="qd"><p class="qs"><b>${ok}</b><span>/ ${n}問</span></p><h2>${ok === n ? 'ぜんぶ自分で見つけました！' : ok ? `${ok}つの悪手を直せました` : 'もう一度、指してみましょう'}</h2>
+  w.innerHTML = `${one ? art(g, 'bg', 'end') : '<div class="bg wv2"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="far" d="M-3 26C18 26 30 10 48 14S80 34 103 16L103 104L-3 104Z"/><path class="near" d="M-3 40C24 40 34 26 52 30S82 48 103 36L103 104L-3 104Z"/></svg></div>'}<div class="qd" style="--n:${n}"><p class="qs"><b>${ok}</b><span>/ ${n}問</span></p><h2>${ok === n ? 'ぜんぶ自分で見つけました！' : ok ? `${ok}つの悪手を直せました` : 'もう一度、指してみましょう'}</h2>
     <ul>${QZ.list.map((q, i) => { const gg = gameById(q.g); return `<li class="${QZ.res[i]}"><b>${mv(positions(gg)[q.i - 1].cands[0].ja)}</b><small>${one ? '' : `${esc(oppName(gg))}・`}${q.i}手目${q.mate ? `・${q.mate}手詰め` : ''}</small>${ic(QZ.res[i] === 'ok' ? 'check' : 'return')}</li>`; }).join('')}</ul>
     ${raft(ok === n ? 'goal' : ok ? 'learn-first' : 'onb-7', 'body qp')}
     <div class="qb">${ok < n ? qbtn('qagain', 'もう一度解く') : ''}${qbtn('qquit', QZ.back ? '対局にもどる' : 'おわる', '', 'ink')}</div></div>`;
@@ -3351,7 +3409,7 @@ function drawStats() {
     return;
   }
   const l = statGames(), t = tally(l), r = t.r == null ? 50 : t.r, n = fList(SS.f).filter((x) => x[0] !== 'per').length;
-  const num = `<h1>戦績</h1><p class="wl${`${t.w}${t.l}`.length > 3 ? ' many' : ''}"><b>${t.w}</b>勝<b>${t.l}</b>敗</p><p class="wr">勝率 ${t.n ? Math.round(r) + '%' : '–'}</p>`;
+  const num = `<h1>戦績</h1><p class="wl${`${t.w}${t.l}`.length > 3 ? ' many' : ''}"><b>${t.w}</b>勝<b>${t.l}</b>敗</p><p class="wr">勝率 <b>${t.n ? Math.round(r) + '<small>%</small>' : '–'}</b></p>`;
   const by = {}; l.forEach((g) => { (by[g.date.slice(0, 7)] = by[g.date.slice(0, 7)] || []).push(g); });
   let run = 0; const k0 = l.find((g) => 'wl'.includes(resOf(g))); for (const g of l) { const s = resOf(g); if (s === 'd' || s === 'u') continue; if (s === resOf(k0)) run++; else break; }
   const bd = breakdown(l), mx = Math.max(1, ...bd.map((x) => x.t.n)), half = ['s', 'g'].map((s) => [s, tally(l.filter((g) => g.self === s))]), hm = Math.max(1, ...half.map((x) => x[1].n));
@@ -3602,7 +3660,7 @@ PAGES.plan = () => {
 PAGES.plan.after = demoRun;
 /* a lock was pressed: what it would have opened, on a sample, and the way to the plan. What was wanted is remembered */
 A.rtinfo = (v) => {
-  UI.want = GM.g && !$('#game').hidden ? GM.quiz ? { id: GM.g.id, ask: true } : { id: GM.g.id, ply: v ? +v : GM.ply } : null;
+  UI.want = GM.g && !$('#game').hidden ? GM.quiz ? { id: GM.g.id, ask: true } : { id: GM.g.id, ply: v === undefined || v === '' ? GM.ply : +v, row: v > 0 || v === 0 } : null;
   sheet('リアルタイム解析は、有料プランで使えます', `${demoHtml()}<p>${GM.quiz ? '候補にない手も、その場で評価値を調べられます。' : ''}本譜の「深く読む」や分岐で、その局面の評価値・最善手・読み筋が出ます。</p>`, 'lk', '<div class="two"><button type="button" class="bt" data-a="closesheet">とじる</button><button type="button" class="bt ink" data-a="push" data-v="plan">有料プランを見る</button></div>');
   demoRun($('#shw'));
 };
@@ -3616,7 +3674,7 @@ A.buyok = () => { DB.plan = UI.plan = 'paid'; DB.cancel = false; A.closesheet();
 /* right after registering: say it worked, then go back to what was wanted when the lock was pressed */
 PAGES.welcome = (id) => {
   const g = id && gameById(id), w = UI.want && UI.want.id === id && (UI.want.ask || UI.want.ply < g.plies) ? UI.want : null;
-  const main3 = w && w.ask ? '<button type="button" class="bt ink wide" data-a="wgo" data-v="ask">さっきの手を調べる</button>' : w ? `<button type="button" class="bt ink wide" data-a="wgo" data-v="deep">${ic('bolt')}${w.ply ? `${w.ply}手目` : 'さっきの局面'}を深く読む</button>` : g && !known(g) && !jobOf(g) && nextPay() ? '<button type="button" class="bt ink wide" data-a="wgo" data-v="run">この対局を解析する</button>' : '';
+  const main3 = w && w.ask ? '<button type="button" class="bt ink wide" data-a="wgo" data-v="ask">さっきの手を調べる</button>' : w ? `<button type="button" class="bt ink wide" data-a="wgo" data-v="deep">${ic('bolt')}${w.row ? `${w.ply + 1}手目の前から` : w.ply ? `${w.ply}手目を` : 'さっきの局面を'}深く読む</button>` : g && !known(g) && !jobOf(g) && nextPay() ? '<button type="button" class="bt ink wide" data-a="wgo" data-v="run">この対局を解析する</button>' : '';
   return `<div class="ob w">${seaArt(raft('goal', 'body obp'))}<div class="obt"><h1>有料プランに<br>なりました！</h1><p>解析は1日10局、リアルタイム解析は今月300分まで使えます。</p></div><footer>${main3 ? `${main3}<button type="button" class="tx" data-a="pop">あとで</button>` : '<button type="button" class="bt ink wide" data-a="pop">使ってみる</button>'}</footer></div>`;
 };
 PAGES.welcome.after = (p) => { if (!p.done) { p.done = true; confetti(p, 40); koma(1); chime([784, 988, 1175, 1568]); } };

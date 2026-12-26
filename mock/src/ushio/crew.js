@@ -30,12 +30,13 @@ function faceOf(c) {
 /* the raft in the strip under the board. It is the handle for moving through the game, so x follows the
    finger closely; height and tilt are loose springs, and a big drop makes it plunge. */
 const Rider = {
-  el: null, x: 0, y: 0, a: 0, vy: 0, va: 0, tx: 0, ty: 0, ta: 0, raf: 0, ft: 0, w: null,
+  el: null, x: 0, y: 0, a: 0, vy: 0, va: 0, tx: 0, ty: 0, ta: 0, h: 0, raf: 0, ft: 0, w: null,
   mount(el) { cancelAnimationFrame(this.raf); this.raf = 0; clearTimeout(this.ft); this.el = el; this.w = null; this.x = -1; },
   to(c, at) {
     const el = this.el;
     if (!el || !el.isConnected) return;
     const box = el.parentElement, W = box.clientWidth, H = box.clientHeight, half = parseFloat(getComputedStyle(el).getPropertyValue('--rz')) * .6, first = this.x < 0;
+    this.h = H;
     this.tx = clamp(Live.x(at) * W, half, W - half + 1); this.ty = gy(restW(c)) / 100 * H;
     let s = 0;
     if (c.w != null) { const r = c.br ? 1 : 2, v = (i) => { const w = Live.w(Math.max(0, i)); return w == null ? c.w : w; }; s = (v(at - r) - v(at + r)) * .92 / 100 * H / ((Live.x(at + r) - Live.x(at - r)) * W || 1); }
@@ -50,8 +51,13 @@ const Rider = {
   },
   /* the strip changed size: go straight to the new spot */
   fit() { if (this.el && GM.g && topNow && this.x >= 0) { this.x = -1; this.vy = this.va = 0; Live.aim(true); this.to(topNow, atNow(topNow)); } },
-  /* the strip is changing its height: stay on the line */
-  follow() { if (this.el && GM.g && topNow && this.x >= 0) this.to(topNow, atNow(topNow)); },
+  /* the strip is changing its height: stay on the line, which grows and shrinks with it */
+  follow() {
+    if (!this.el || !GM.g || !topNow || this.x < 0) return;
+    const H = this.el.parentElement.clientHeight;
+    if (this.h) this.y *= H / this.h;
+    this.to(topNow, atNow(topNow));
+  },
   run() {
     if (this.raf) return;
     let last = performance.now();

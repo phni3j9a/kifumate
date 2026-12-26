@@ -2,7 +2,7 @@
    Chrome breaks lines between phrases by itself (word-break: auto-phrase). Safari and Firefox do not, and leave lines with a
    single last letter. There the same model is run here: a zero-width space marks each place where a phrase begins, and the
    style sheet forbids every other break. */
-const FOLD = ':is(h1,h2,p,dd,.im-n,.opt,.nt,.dotl li,.cmp th,.dk li)';
+const FOLD = ':is(h1,h2,p,dd,.im-n,.opt,.nt,.dotl li,.hp-m li,.cmp th,.dk li,#toast span)';
 if (!CSS.supports('word-break', 'auto-phrase')) {
   document.documentElement.classList.add('fold');
   const M = BUDOUX_JA, Z = '\u200b', half = Object.values(M).reduce((s, g) => s + Object.values(g).reduce((a, b) => a + b, 0), 0) / 2, memo = new Map();

@@ -155,8 +155,8 @@ A.deep = () => {
   if (RT.hold) { RT.hold = false; rtOff(); koma(.3); show(); if (GM.open) drawTab(); return; }
   deepFrom(GM.ply);
 };
-/* the same from a move in the list of 勝負所: it goes there first */
-A.deepat = (v) => { if (paid()) deepFrom(+v); else A.rtinfo(v); };
+/* the same from a move in the list of 勝負所: it goes to the position before that move, where something better could still be played */
+A.deepat = (v) => { const i = Math.max(0, v - 1); if (paid()) deepFrom(i); else A.rtinfo(i); };
 function deepFrom(i) {
   const here2 = !GM.br && GM.ply === i;
   if (!RT.hold) RT.re.clear();

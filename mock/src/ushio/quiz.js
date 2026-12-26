@@ -53,25 +53,29 @@ function quizShow(still) {
   if (QZ.step === 'said' && QZ.v.reply && !GM.auto) Stage.arrow(QZ.v.reply, flip(GM.self), true);
 }
 const qbtn = (a, t, icon, cls = '', dis = '') => `<button type="button" class="bt ${cls}" data-a="${a}" ${dis}>${icon ? ic(icon) : ''}${t}</button>`;
+/* what each move is worth, best first, in the colours of the graph */
+const qwin = (l) => `<ul>${l.sort((x, y) => y[2] - x[2]).map(([t, ja, w]) => `<li><span>${t}${ja ? `<b>${mv(ja)}</b>` : ''}</span><em>${pct(w)}%</em><i class="lvb" style="--w:${pct(w)}%"></i></li>`).join('')}</ul>`;
 function drawQuiz() {
   const w = $('#qz'), q = QZ.list[QZ.n], g = GM.g, p = GM.P[q.i], b = bestBefore(q.i), end = QZ.n === QZ.list.length - 1;
-  const before = pct(wAt(q.i - 1)), after = pct(wAt(q.i)), left = QZ.more ? undone().filter((x) => qKey(x) !== qKey(q)).length : 0;
-  const next = QZ.more ? `<div class="qb">${qbtn('qquit', 'おわる')}${left ? qbtn('qmore', '次の問題へ', '', 'ink') : ''}</div>` : qbtn('qnext', !end ? '次の問題へ' : QZ.list.length > 1 ? '結果を見る' : 'おわる', '', 'ink wide');
-  const head = (t, s) => `<h2>${t}</h2><p>${s}</p>`, two = (x, y) => `<div class="qb">${x}${y}</div>`;
+  const left = QZ.more ? undone().filter((x) => qKey(x) !== qKey(q)).length : 0;
+  /* one row of buttons in every state: they stay under the thumb, and the board keeps its size */
+  const next = QZ.more ? (left ? qbtn('qmore', '次の問題へ', '', 'ink') : qbtn('qquit', 'おわる', '', 'ink')) : qbtn('qnext', !end ? '次の問題へ' : QZ.list.length > 1 ? '結果を見る' : 'おわる', '', 'ink');
+  const head = (t, s, l) => `<h2>${t}</h2>${l ? `<div class="qwr">${s ? `<p>${s}</p>` : ''}${qwin(l)}</div>` : `<p>${s}</p>`}`, two = (...l) => `<div class="qb">${l.join('')}</div>`;
   const again = qbtn('qretry', 'もう一度', 'return'), tell2 = qbtn('qshow', '答えを見る', '', 'ink');
+  const best = (show) => ['最善の手', show ? b.ja : '', wAt(q.i - 1)], real = ['本譜の手', p.move.ja, wAt(q.i)];
   let h, tone = '';
   if (QZ.step === 'ask' || QZ.step === 'wait') {
-    h = head(q.mate ? '詰みがあります。どう指す？' : 'ここで、どう指す？', q.mate ? `${q.i}手目、あなたの番。本譜では${q.mate}手詰めを逃しました。` : `${q.i}手目、あなたの番。勝率は${before}%。本譜ではここで${after}%まで下がりました。`)
+    h = head(q.mate ? '詰みがあります。<span class="nw">どう指す？</span>' : 'ここで、どう指す？', `${q.i}手目、あなたの番です。${q.mate ? `本譜では${q.mate}手詰めを逃しました。` : ''}`, q.mate ? 0 : [best(), ['本譜の手', '', wAt(q.i)]])
       + two(qbtn('qhint', QZ.hint ? 'もう少しヒント' : 'ヒント', 'bulb', '', QZ.hint > 1 ? 'disabled' : ''), qbtn('qshow', '答えを見る'));
   } else {
-    const v = QZ.v, now = v.w == null ? null : pct(v.w);
-    if (v.kind === 'best') { tone = 'ok'; h = head(q.mate ? `正解！ ${q.mate}手詰めです` : '正解！ 最善の手です', q.mate ? `${b.pv.slice(0, q.mate).map(mv).join(' ')} まで。本譜は ${mv(p.move.ja)} でした。` : `勝率は${now}%のまま。本譜の ${mv(p.move.ja)} では${after}%でした。`) + two(qbtn('qline', 'つづきを見る', 'play'), '') + next; }
-    else if (v.kind === 'near') { tone = 'ok'; h = head('それも良い手です！', `${mv(v.ja)} なら${now}%。最善は ${mv(b.ja)} で${before}%です。`) + two(qbtn('qline', '最善の手順を見る', 'play'), '') + next; }
-    else if (v.kind === 'same') { tone = 'wet'; h = head('本譜と同じ手です', q.mate ? `${mv(p.move.ja)} では、すぐには詰みません。` : `${mv(p.move.ja)} で、勝率は${before}%から${after}%に下がります。`) + two(again, tell2); }
-    else if (v.kind === 'cand') h = head('もっといい手があります', `${mv(v.ja)} なら${now}%。${v.rt ? 'リアルタイム解析の数字です。' : ''}最善の手は${before}%です。`) + two(again, tell2);
+    const v = QZ.v;
+    if (v.kind === 'best') { tone = 'ok'; h = head(q.mate ? `正解！ ${q.mate}手詰めです` : '正解！ 最善の手です', q.mate ? `${b.pv.slice(0, q.mate).map(mv).join(' ')} まで。本譜は ${mv(p.move.ja)} でした。` : '', q.mate ? 0 : [best(true), real]) + two(qbtn('qline', 'つづきを見る', 'play'), next); }
+    else if (v.kind === 'near') { tone = 'ok'; h = head('それも良い手です！', '', [best(true), ['あなたの手', v.ja, v.w], real]) + two(qbtn('qline', '最善を見る', 'play'), next); }
+    else if (v.kind === 'same') { tone = 'wet'; h = head('本譜と同じ手です', q.mate ? `${mv(p.move.ja)} では、すぐには詰みません。` : '', q.mate ? 0 : [best(), ['あなたの手', p.move.ja, wAt(q.i)]]) + two(again, tell2); }
+    else if (v.kind === 'cand') h = head('もっといい手があります', v.rt ? 'リアルタイム解析で調べました。' : '', [best(), ['あなたの手', v.ja, v.w], ['本譜の手', '', wAt(q.i)]]) + two(again, tell2);
     else if (v.kind === 'look') h = head('この手を調べています', `リアルタイム解析で、${mv(v.ja)} の先を読んでいます${dots3}`) + two(again, tell2);
     else if (v.kind === 'none') h = head('候補にない手です', q.mate ? `${mv(v.ja)} では、${q.mate}手で詰みません。` : `${mv(v.ja)} は、保存した解析の候補に入っていません。`) + (q.mate ? '' : `<button type="button" class="tx ql" data-a="qask">${paid() ? '' : ic('lock')}この手を調べる</button>`) + two(again, tell2);
-    else h = head(`答えは ${mv(b.ja)}`, q.mate ? `${b.pv.slice(0, q.mate).map(mv).join(' ')} までの${q.mate}手詰めです。` : `勝率${before}%を保てる手です。${b.pv.slice(1, 5).map(mv).join(' ')} と続きます。`) + two(qbtn('qretry', '自分で指す', 'return'), qbtn('qline', 'もう一度見る', 'play')) + next;
+    else h = head(`答えは ${mv(b.ja)}`, q.mate ? `${b.pv.slice(0, q.mate).map(mv).join(' ')} までの${q.mate}手詰めです。` : b.pv.slice(1, 5).map(mv).join(' '), q.mate ? 0 : [best(true), real]) + two(qbtn('qretry', '自分で指す'), qbtn('qline', '再生', 'play'), next);
   }
   w.className = tone;
   const v = QZ.v, face = QZ.step === 'said' ? { best: 'face-good', near: 'face-good', same: 'face-oops', cand: 'face-turn', none: 'face-hmm', look: 'face-best', told: 'face-book' }[v.kind] : QZ.hint ? 'face-turn' : 'face-hmm';
@@ -133,7 +137,7 @@ function quizDone() {
   PH.classList.add('qdone');
   const w = $('#qz');
   w.className = 'done';
-  w.innerHTML = `${one ? art(g, 'bg', 'end') : '<div class="bg wv2"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="far" d="M-3 26C18 26 30 10 48 14S80 34 103 16L103 104L-3 104Z"/><path class="near" d="M-3 40C24 40 34 26 52 30S82 48 103 36L103 104L-3 104Z"/></svg></div>'}<div class="qd"><p class="qs"><b>${ok}</b><span>/ ${n}問</span></p><h2>${ok === n ? 'ぜんぶ自分で見つけました！' : ok ? `${ok}つの悪手を直せました` : 'もう一度、指してみましょう'}</h2>
+  w.innerHTML = `${one ? art(g, 'bg', 'end') : '<div class="bg wv2"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="far" d="M-3 26C18 26 30 10 48 14S80 34 103 16L103 104L-3 104Z"/><path class="near" d="M-3 40C24 40 34 26 52 30S82 48 103 36L103 104L-3 104Z"/></svg></div>'}<div class="qd" style="--n:${n}"><p class="qs"><b>${ok}</b><span>/ ${n}問</span></p><h2>${ok === n ? 'ぜんぶ自分で見つけました！' : ok ? `${ok}つの悪手を直せました` : 'もう一度、指してみましょう'}</h2>
     <ul>${QZ.list.map((q, i) => { const gg = gameById(q.g); return `<li class="${QZ.res[i]}"><b>${mv(positions(gg)[q.i - 1].cands[0].ja)}</b><small>${one ? '' : `${esc(oppName(gg))}・`}${q.i}手目${q.mate ? `・${q.mate}手詰め` : ''}</small>${ic(QZ.res[i] === 'ok' ? 'check' : 'return')}</li>`; }).join('')}</ul>
     ${raft(ok === n ? 'goal' : ok ? 'learn-first' : 'onb-7', 'body qp')}
     <div class="qb">${ok < n ? qbtn('qagain', 'もう一度解く') : ''}${qbtn('qquit', QZ.back ? '対局にもどる' : 'おわる', '', 'ink')}</div></div>`;

@@ -286,7 +286,9 @@ function drawTop(c) {
   if (hd.firstChild) hd.firstChild.style.top = y; else hd.style.top = y;
   topNow = c; Rider.to(c, at);
   $$('.mk', sc).forEach((k) => k.classList.toggle('under', Math.abs(Live.x(+k.dataset.i) - x) * W < (UI.crew ? 25 : 14)));
-  $$('.tk,.vg-k', sc).forEach((k) => k.classList.toggle('under', Math.abs(Live.x(+k.textContent) - x) * W < (c.br && UI.crew && restW(c) < 36 ? 33 : 13)));
+  /* a move number makes room for the pole, and for the whole raft when that floats low */
+  const low = UI.crew && (1 - gy(restW(c)) / 100) * (graphH() - parseFloat(getComputedStyle(sc).getPropertyValue('--sky'))) < 38 ? parseFloat(getComputedStyle(sc).getPropertyValue('--rz')) * .6 + 9 : 13;
+  $$('.tk,.vg-k', sc).forEach((k) => k.classList.toggle('under', Math.abs(Live.x(+k.textContent) - x) * W < low));
   patch($('#rc'), rowC(c, i, m));
 }
 /* how high the raft sits: at the value, or where the last one was while a branch has none */
@@ -302,9 +304,10 @@ function rowC(c, i, m) {
   const g = GM.g, j = jobOf(g);
   if (c.br) return rowBr(c);
   if (j) {
+    const far = !known(g) && !GM.follow && j.st === 'run';
     if (j.stop) return said('中止を依頼しました', '通信が戻ると中止します', 'run');
-    const [b, s] = j.st === 'wait' ? ['解析待ち', 'いまの解析のあとに始まります'] : j.st === 'pause' ? ['中断中', '通信が戻ると、続きから再開します'] : ['解析しています', `<i class="n">${Math.max(0, j.at)} / ${j.n}手</i>・アプリを閉じても続きます`];
-    return said(b, s, 'run') + (!known(g) && !GM.follow && j.st === 'run' ? side2('follow', '', '', 'いまの', '局面へ') : '') + side2('jobstop', g.id, '', j.st === 'wait' ? 'やめる' : '中止');
+    const [b, s] = j.st === 'wait' ? ['解析待ち', 'いまの解析のあとに始まります'] : j.st === 'pause' ? ['中断中', '通信が戻ると、続きから再開します'] : ['解析しています', `<i class="n">${Math.max(0, j.at)} / ${j.n}手</i>${far ? '' : '・アプリを閉じても続きます'}`];
+    return said(b, s, 'run') + (far ? side2('follow', '', '', 'いまの', '局面へ') : '') + side2('jobstop', g.id, '', j.st === 'wait' ? 'やめる' : '中止');
   }
   if (RT.hold && i < GM.N) { const s = rtSel(); return card('openread', '', 'lv3', 'bolt', s ? `${RT.l.indexOf(s) + 1}位 ${mv(s.ja)} ${pct(wSelf(s.cp))}%` : rtHead(), rtText()).replace('</button>', ic('up') + '</button>') + side2('deep', '', '', '終了'); }
   if (g.note === 'lost') return card('relost', g.id, 'q', 'info', '前回の依頼の結果が分かりません', '押して、もう一度解析する');
@@ -439,7 +442,7 @@ function measure() {
   } else {
     /* the graph takes what the board leaves, and never less than a third of what the two share. In a branch the card below it
        grows by as much as the graph gives up (--gb), so the board keeps its size */
-    const bar = $('.bar', con), gb = parseFloat(getComputedStyle(con).getPropertyValue('--gb')), rest = bar.offsetTop + bar.offsetHeight - $('#scr').offsetHeight - (con.classList.contains('brw') ? gb : 0), both = H - hd - rest;
+    const bar = $('.bar', con), gb = parseFloat(getComputedStyle(con).getPropertyValue('--gb')), rest = bar.offsetTop + bar.offsetHeight - $('#scr').offsetHeight - $('#rc').offsetHeight + parseFloat(getComputedStyle(con).getPropertyValue('--rc')), both = H - hd - rest;
     Object.assign(LAY, { gb, g: Math.round(clamp(both - want - 6, both * .32, 250)), u: Math.round(clamp((H - hd) * .135, 88, 120)) });
     con.style.setProperty('--gh', LAY.g + 'px'); con.style.setProperty('--gu', LAY.u + 'px');
     con.classList.toggle('tall', LAY.g > 165);

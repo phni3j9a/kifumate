@@ -253,11 +253,13 @@ part('graph-while-reading', {}, async (t) => {
 });
 part('deep-from-the-list', {}, async (t) => {
   await t.side('mplan', 'paid'); await t.jump('key'); await t.wait(1900);
-  await t.tap('.kg[data-v="97"]'); await t.stops(97); await t.shows('.lvc', '深く読んだ結果'); t.is('it goes to that move and reads there', await t.p.locator('[role=tab][data-v=read]').getAttribute('aria-selected'), 'true');
-  await t.tap('[role=tab][data-v=key]'); t.is('its row says so', await t.text('.kg.now'), '読み中'); await t.tap('.kg.now'); await t.wait(150); t.ok('and leads back to the reading', await t.seen('.lvc'));
-  await t.tap('[role=tab][data-v=key]'); await t.tap('.kg[data-v="63"]'); await t.stops(63); await t.shows('.lvc', '深く読んだ結果'); t.is('another row moves it there', await t.ply(), 63);
+  await t.tap('.kg[data-v="97"]'); await t.stops(96); await t.shows('.lvc', '深く読んだ結果'); t.has('it says from where it reads', await t.text('.lvc header'), '97手目 ▲4二飛 を指す前の局面'); t.is('it goes to the position before that move and reads there', await t.p.locator('[role=tab][data-v=read]').getAttribute('aria-selected'), 'true');
+  await t.tap('[role=tab][data-v=key]'); t.is('its row says so', await t.text('.kg.now'), '読み中'); t.is('the row of that move, not of the one before', await t.p.locator('.kg.now').getAttribute('data-v'), '97'); t.is('and it alone is marked', await t.p.evaluate(() => [...document.querySelectorAll('.keys > li[aria-current=true] .kn')].map((e) => e.textContent).join()), '97'); await t.tap('.kg.now'); await t.wait(150); t.ok('and leads back to the reading', await t.seen('.lvc'));
+  await t.tap('[role=tab][data-v=key]'); await t.tap('.kg[data-v="63"]'); await t.stops(62); await t.shows('.lvc', '深く読んだ結果'); t.is('another row moves it there', await t.ply(), 62); await three(t);
+  t.has('the move of the game stands below the candidates', await t.text('.lvo'), '▲6八金'); t.has('with what it was worth', await t.text('.lvo'), '37%'); t.ok('last of all', await t.p.evaluate(() => document.querySelector('.lvl').lastElementChild.classList.contains('lvo')));
+  await t.tap('.lvo .lvr'); await t.stops(63); await t.shows('.lvc', '深さ'); t.is('it leads to that move, and the reading goes along', await t.n_('.lvc'), 1); await t.tap('[data-step="-1"]'); await t.stops(62);
   /* a move made by hand begins a branch, and that ends the reading; it can be taken up there with one press */
-  await t.tap('[data-step="-1"]'); await t.shows('.lvc', '深く読んだ結果'); await other(t, 63); await t.shows('#toast', '深く読むは終わりました'); t.is('the switch of the branch is off', await t.p.locator('.lvc [role=switch]').getAttribute('aria-checked'), 'false');
+  await t.shows('.lvc', '深く読んだ結果'); await other(t, 63); await t.shows('#toast', '深く読むは終わりました'); t.is('the switch of the branch is off', await t.p.locator('.lvc [role=switch]').getAttribute('aria-checked'), 'false');
   await t.tap('#toast button'); await t.shows('.lvc', '深さ'); t.is('and on after pressing', await t.p.locator('.lvc [role=switch]').getAttribute('aria-checked'), 'true'); await t.tap('.brb [data-a=leave]'); await t.wait(200); t.ok('the game itself waits to be asked', await t.seen('.deep'));
   await t.tap('.deep'); await t.shows('.lvc', '深く読んだ結果'); await t.tap('.hl-b'); await t.wait(350); await t.tap('.hl-b'); await t.gone('#game'); await t.tap('.hero .hop'); await t.stops(43); await t.tap('[role=tab][data-v=read]'); t.is('leaving the game ends it', await t.n_('.lvc'), 0);
 });
@@ -345,7 +347,7 @@ part('from-a-lock', {}, async (t) => {
   const buy = async () => { await t.tap('#shw [data-v=plan]'); await t.shows('.sp', 'その場で深く'); await t.tap('.dv-b [data-a=buy]'); await t.tap('[data-a=buyok]'); await t.shows('.sp', 'なりました！'); };
   await t.jump('read'); await t.wait(1900); await t.tap('.deep'); t.has('what it is', await t.text('#shw'), 'リアルタイム解析は、有料プランで使えます'); await t.until('a sample of it', () => document.querySelectorAll('#shw .dmo li[data-u]').length === 3, null, 6000);
   await buy(); t.is('what was wanted', await t.text('.sp [data-a=wgo]'), '62手目を深く読む'); await t.tap('[data-a=wgo]'); await t.shows('.lvc', '深く読んだ結果'); t.is('at the same move', await t.ply(), 62);
-  await t.side('mplan', 'free'); await t.jump('key'); await t.wait(1900); await t.tap('.kg[data-v="97"]'); await buy(); t.is('from the list', await t.text('.sp [data-a=wgo]'), '97手目を深く読む'); await t.tap('[data-a=wgo]'); await t.stops(97); await t.shows('.lvc', '深く読んだ結果');
+  await t.side('mplan', 'free'); await t.jump('key'); await t.wait(1900); await t.tap('.kg[data-v="97"]'); await buy(); t.is('from the list', await t.text('.sp [data-a=wgo]'), '97手目の前から深く読む'); await t.tap('[data-a=wgo]'); await t.stops(96); await t.shows('.lvc', '深く読んだ結果');
   await t.side('mplan', 'free'); await t.jump('quiz'); await t.shows('#qz p', '43手目'); await t.wait(900); await other(t, 43); await t.tap('[data-a=qask]'); await buy(); await t.tap('[data-a=wgo]'); await t.shows('#qz h2', 'この手を調べています'); await t.until('an answer', () => /もっといい手|良い手/.test(document.querySelector('#qz h2').innerText), null, 6000);
   /* what was used today stays used */
   await t.side('mplan', 'free'); await t.jump('q:tix'); await t.tap('.hl-b'); await t.gone('#game'); await t.tap('.top [data-v=settings]'); t.has('used today', await t.text('.use'), '使いました'); await t.tap('.use [data-v=plan]'); await t.tap('.dv-b [data-a=buy]'); await t.tap('[data-a=buyok]'); await t.tap('.sp:last-child [data-a=pop]'); await t.wait(400); t.has('one of ten is taken off', await t.text('.sp .use'), 'あと9局');
@@ -373,6 +375,58 @@ part('limits', { calm: true }, async (t) => {
   await t.jump('hold'); await t.side('mnet', 'off'); await t.shows('.lvc', '通信できません'); await t.side('mnet', 'on'); await t.shows('.lvc', '深く読んだ結果');
 });
 
+/* ---------- what a still picture does not show ---------- */
+/* the biggest and the smallest value of something while a transition runs */
+const during = (t, js, get, ms = 900) => t.p.evaluate(([js, get, ms]) => new Promise((done) => {
+  const f = new Function(`return (${get})`), l = [f()], t0 = performance.now(); new Function(js)();
+  const g = () => { l.push(f()); if (performance.now() - t0 < ms) requestAnimationFrame(g); else done({ min: Math.min(...l), max: Math.max(...l), n: l.length }); };
+  requestAnimationFrame(g);
+}), [js, get, ms]);
+const CLICK = (s) => `document.querySelector('${s}').click()`, NUM = `+document.querySelector('#pcn').firstChild.data`, BAR = `document.querySelector('#con .bar').getBoundingClientRect().top`;
+for (const [w, h] of [PHONE, SMALL]) part(`steady-${w}`, { size: [w, h] }, async (t) => {
+  await t.side('mplan', 'paid'); await t.jump('game'); await t.stops(43); await t.wait(1500);
+  const same = (what, r, tol) => t.ok(what, r.n > 8 && r.max - r.min <= tol, JSON.stringify(r));
+  same('opening the panel leaves the win rate alone', await during(t, CLICK('[role=tab][data-v=read]'), NUM), 0);
+  same('and so does closing it', await during(t, CLICK('#con .grab'), NUM), 0);
+  await t.wait(400); same('the row of buttons stays where it is when a branch begins', await during(t, CLICK('#rc .alt'), BAR, 1900), 1.5); await t.shows('#ra', '分岐');
+  await t.wait(900); same('and when it ends', await during(t, CLICK('#rc [data-a=leave]'), BAR), 1.5);
+  await t.wait(500); const raft = `(() => { const a = document.querySelector('.rider .hull').getBoundingClientRect(), b = document.querySelector('#scr').getBoundingClientRect(); return Math.max(0, a.bottom - b.bottom, b.top - a.top); })()`;
+  same('the raft does not leave the graph while the panel opens', await during(t, CLICK('[role=tab][data-v=read]'), raft), 6);
+});
+part('graph-not-yet', {}, async (t) => {
+  for (const [v, x] of [['none', '解析すると'], ['wait', '順番が来ると'], ['fail', '解析すると']]) {
+    await t.jump(v); await t.wait(900); const c = await t.p.evaluate(() => { const n = document.querySelector('#scr .nowave'), a = document.querySelector('#scr .wv'); return { text: n && getComputedStyle(n).visibility === 'visible' ? n.innerText : '', busy: a.classList.contains('vg') }; });
+    t.has(`${v}: the graph says what will come`, c.text, x); t.ok(`${v}: and shows the empty field`, !c.busy);
+  }
+});
+/* a message takes the place of the title: never on the board, on a name or on a button */
+for (const [w, h] of [PHONE, SMALL, LARGE]) part(`messages-${w}`, { size: [w, h] }, async (t) => {
+  const where = async (what) => { await t.until(`${what}: a message`, () => document.querySelector('#toast.on')); await t.wait(330); const l = await t.p.evaluate(() => {
+    const r = (e) => e.getBoundingClientRect(), a = r(document.querySelector('#toast div')), hit = (b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1, out = [], ph = r(document.querySelector('#phone, .phone'));
+    if (a.top < ph.top || a.left < 4 || a.right > innerWidth - 4) out.push('off the screen'); for (const e of document.querySelectorAll('#stage .hb')) if (hit(r(e))) out.push('on a button');
+    if (hit(r(document.querySelector('#stage .grid rect')))) out.push('on the board'); for (const e of document.querySelectorAll('#stage:not(.far) .nm :is(b,span)')) if (hit(r(e))) out.push('on a name');
+    const s = document.querySelector('#toast span'); if (s.scrollWidth > s.clientWidth + 1) out.push('cut off'); return out; }); t.ok(`${what}: it covers nothing`, !l.length, l.join()); };
+  await t.jump('q:back'); await where('stopped'); await t.jump('game'); await where('the first time'); await t.jump('back2'); await where('the plan has ended'); await t.side('mplan', 'paid'); await t.jump('rt:low'); await where('a few minutes left');
+  await t.jump('game'); await t.stops(43); await t.tap('#rc .alt'); await t.until('a few moves', () => /4[6-9]手目/.test(document.querySelector('#ra').innerText), null, 6000); await t.tap('#rc [data-a=leave]'); await where('back in the game'); await t.tap('#toast button'); await t.shows('#ra', '分岐');
+});
+/* the card under the graph holds what is in it, and the numbers of the moves are either whole or not there */
+for (const [w, h] of [PHONE, SMALL]) part(`card-and-numbers-${w}`, { size: [w, h], calm: true }, async (t) => {
+  for (const v of ['game', 'none', 'q:tix', 'run', 'wait', 'pause', 'fail', 'part', 'lost', 'brfree', '+', 'game', 'branch', 'hold']) { if (v === '+') { await t.side('mplan', 'paid'); continue; } await t.jump(v); await t.wait(v === 'hold' || v === 'branch' ? 900 : 260);
+    if (v === 'run') { await t.tap('[data-step="-1"]'); await t.wait(200); }
+    const l = await t.p.evaluate(() => { const out = [], c = document.querySelector('#rc'), b = c.getBoundingClientRect(); if (b.height) for (const e of c.querySelectorAll('button,.alt,b,small,span,i')) { const r = e.getBoundingClientRect(); if (!r.width) continue; if (r.bottom > b.bottom + 1 || r.right > b.right + 1) out.push(`${e.className || e.tagName} sticks out ${Math.round(r.bottom - b.bottom)}`); if (!e.closest('.tkb') && getComputedStyle(e).overflow !== 'visible' && e.scrollWidth > e.clientWidth + 1) out.push(`"${e.innerText.trim().slice(0, 24)}" is cut off`); } return [...new Set(out)]; });
+    t.ok(`${v}: the card fits`, !l.length, l.join(', ')); }
+  const under = async (what) => { const l = await t.p.evaluate(() => { const h = document.querySelector('.rider .hull').getBoundingClientRect(); return [...document.querySelectorAll('#scr .tk:not(.under)')].filter((e) => { const r = e.getBoundingClientRect(); return r.left < h.right - 3 && r.right > h.left + 3 && r.top < h.bottom - 2 && r.bottom > h.top + 2; }).map((e) => e.textContent); }); t.ok(`${what}: no number is half under the raft`, !l.length, l.join()); };
+  await t.side('mplan', 'free'); await t.jump('game'); await t.wait(300);
+  for (const i of [20, 39, 43, 58, 62, 79, 84, 97, 99, 102, 118, 131]) { await t.tap('[role=tab][data-v=kifu]'); await t.p.evaluate((i) => document.querySelector(`#cb .mvs [data-v="${i}"]`).click(), i); await t.stops(i); await t.tap('#con .grab'); await t.wait(120); await under(`move ${i}`); }
+  /* a game that ends badly: there the raft floats among the numbers */
+  await t.jump('run'); await t.until('the analysis is done', () => document.querySelectorAll('#scr .mk').length > 1, null, 20000); await t.tap('[role=tab][data-v=kifu]'); await t.p.evaluate(() => document.querySelector('#cb .mvs [data-v="76"]').click()); await t.stops(76); await t.tap('#con .grab');
+  for (let i = 76; i <= 84; i++) { await t.wait(120); await under(`the other game, move ${i}`); await t.tap('[data-step="1"]'); }
+});
+part('saved-while-waiting', { calm: true }, async (t) => {
+  await t.side('mplan', 'paid');
+  for (const [v, x] of [['rt:busy', '混み合っています'], ['rt:0', '残り0分']]) { await t.jump(v); await t.shows('.lvc', x); t.has(`${v}: the saved best move stays`, await t.text('#cb'), 'おすすめの手 ▲1七香'); t.ok(`${v}: with its line`, await t.n_('#cb .seq button') > 3); t.has(`${v}: and the move of the game`, await t.text('#cb'), '▲6八金'); }
+});
+
 /* ---------- 次の一手 ---------- */
 const cands = (i) => BIG.c[i - 1].map((c) => c[1].split(' ')[0]);
 /* any legal move that is neither the one played nor one of the candidates */
@@ -398,6 +452,29 @@ part('quiz', {}, async (t) => {
   await t.shows('#qz p', '97手目'); await t.wait(900); await t.move(cands(97)[1]); await head('候補にない手です'); await t.tap('[data-a=qshow]'); await head('答えは'); await t.tap('[data-a=qretry]'); await t.move(cands(97)[0]); await head('正解！'); await t.tap('[data-a=qnext]');
   await t.shows('#qz p', '3手詰め'); await t.wait(900); await t.move('S*8c'); await head('正解！ 3手詰めです'); await t.tap('[data-a=qnext]');
   await t.shows('.qs', '/ 4問'); const ok = +(await t.text('.qs b')); t.ok('two or three right at the first try', ok === 2 || ok === 3, ok); await t.tap('[data-a=qagain]'); await t.shows('#qz h2', 'どう指す'); await t.tap('.hl-b'); await t.wait(200); t.ok('home', await t.seen('#pg-home'));
+});
+/* the same places in every state of a question: the board, the buttons. And nothing is given away before it is asked for */
+for (const [w, h] of [PHONE, SMALL, LARGE]) part(`quiz-places-${w}`, { size: [w, h] }, async (t) => {
+  const still = async () => { await t.wait(620); return t.p.evaluate(() => {
+    const r = (s) => document.querySelector(s).getBoundingClientRect(), b = r('#stage .grid rect'), k = [...document.querySelectorAll('#qz .qb .bt')].map((e) => e.getBoundingClientRect()), f = document.querySelector('#qz .qf').getBoundingClientRect(), out = [];
+    for (const e of document.querySelectorAll('#qz h2, #qz p, #qz li span, #qz li em, #qz .ql')) { const g = document.createRange(); g.selectNodeContents(e); for (const x of g.getClientRects()) { if (x.left < f.right - 10 && x.right > f.left + 14 && x.top < f.bottom - 8 && x.bottom > f.top + 12) out.push(`the picture touches "${e.innerText.slice(0, 14)}"`); if (x.right > innerWidth - 12) out.push(`"${e.innerText.slice(0, 14)}" runs out`); } }
+    for (const e of document.querySelectorAll('#qz .bt')) if (e.scrollWidth > e.clientWidth + 1) out.push(`"${e.innerText}" does not fit`);
+    return { board: [b.top, b.width].map(Math.round), rows: new Set(k.map((x) => Math.round(x.top))).size, top: Math.round(k[0].top), low: Math.round(k[0].bottom), out: [...new Set(out)] }; }); };
+  let a = null; const same = async (what) => { const b = await still(); a = a || b; t.is(`${what}: one row of buttons`, b.rows, 1); t.ok(`${what}: in the same place`, Math.abs(b.top - a.top) <= 1 && b.low <= h, `${b.top} / ${a.top}`); t.ok(`${what}: the board has not moved`, Math.abs(b.board[0] - a.board[0]) <= 1 && Math.abs(b.board[1] - a.board[1]) <= 1, `${b.board} / ${a.board}`); t.ok(`${what}: nothing touches or runs out`, !b.out.length, b.out.join(', ')); };
+  const pct = async () => (await t.texts('.qwr em')).map((x) => parseInt(x, 10)), names = () => t.texts('.qwr li b');
+  await t.side('mplan', 'paid'); await t.jump('quiz'); await t.shows('#qz p', '43手目'); await t.wait(900);
+  await same('asked'); t.is('what is at stake', (await pct()).join(), '49,27'); t.is('without the names of the moves', (await names()).length, 0); t.ok('the best move is not given away', !/7三桂/.test(await t.text('#qz')), await t.text('#qz'));
+  await t.move(MV[42]); await t.shows('#qz h2', '本譜と同じ手です'); await same('the same move again'); t.is('only the own move has a name', (await names()).join(), '▲3五歩'); t.ok('the best move is still not given away', !/7三桂/.test(await t.text('#qz')));
+  await t.tap('[data-a=qretry]'); await t.wait(600); await other(t, 43); await t.shows('#qz h2', '候補にない手です'); await same('not among the candidates'); await t.tap('[data-a=qask]'); await t.until('an answer', () => /もっといい手|良い手/.test(document.querySelector('#qz h2').innerText), null, 6000); await same('looked up'); const l = await pct(); t.ok('best first', l.every((x, i) => !i || x <= l[i - 1]), l.join());
+  await t.tap('[data-a=qshow]'); await t.shows('#qz h2', '答えは ▲7三桂不成'); await same('the answer'); t.is('now with their names', (await names()).join(), '▲7三桂不成,▲3五歩'); await t.wait(4200);
+  await t.tap('[data-a=qretry]'); await t.wait(700); await t.move(cands(43)[0]); await t.shows('#qz h2', '正解！'); await same('solved');
+  await t.jump('mate'); await t.wait(1600); a = null; await same('a mate'); t.is('a mate has no win rates', (await pct()).length, 0);
+});
+part('quiz-result', { calm: true }, async (t) => {
+  for (const [w, h] of [PHONE, SMALL, LARGE, [375, 667]]) { await t.p.setViewportSize({ width: w, height: h }); await t.jump('qdone'); await t.wait(350);
+    const r = await t.p.evaluate(() => { const b = (s) => document.querySelector(s).getBoundingClientRect(), l = b('.qd ul'), u = b('.qp .hull'), c = b('.qp .cf.on'), k = b('.qd h2'), q = b('.qd .qb'); return { under: Math.round(u.bottom - l.top), head: Math.round(c.top - k.bottom), low: Math.round(innerHeight - q.bottom), left: Math.round(c.width) }; });
+    t.ok(`${w}×${h}: the raft lies on the list, not over it`, Math.abs(r.under) <= 5, r.under); t.ok('it leaves the words above alone', r.head >= 0, r.head); t.ok('the buttons are on the screen', r.low >= 8, r.low); t.ok('the picture is not tiny', r.left >= 48, r.left); }
+  await t.p.setViewportSize({ width: 360, height: 640 }); await t.jump('next'); await t.wait(300); const o = await t.p.evaluate(() => document.querySelector('#nav').getBoundingClientRect().top - document.querySelector('#pg-next .bt.ink').getBoundingClientRect().bottom); t.ok('次の一手 on a small phone: the button that starts it is above the tabs', o >= 0, o);
 });
 part('quiz-tab', { calm: true }, async (t) => {
   await t.jump('next'); const n = async () => (await t.texts('#pg-next .chips button')).map((x) => +x.match(/\d+/)[0]), a = await n(); t.is('all = not yet + again + solved', a[4], a[0] + a[1] + a[3]); t.has('solved so far', await t.text('.nxp'), `${a[3]}問できた`);

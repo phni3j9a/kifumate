@@ -12,7 +12,7 @@
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
 body{line-break:strict;margin:0;background:var(--opp);color:var(--ink);font:400 15px/1.6 var(--u);-webkit-text-size-adjust:100%;overflow:hidden}
-h1,h2,h3,p,ul,ol,dl,dd,pre{margin:0;padding:0}p{text-wrap:pretty}:is(h1,h2,p,dd,.im-n,.opt,.nt,.dotl li,.cmp th,.dk li){word-break:auto-phrase}.fold :is(h1,h2,p,dd,.im-n,.opt,.nt,.dotl li,.cmp th,.dk li){word-break:keep-all;overflow-wrap:break-word}ul,ol{list-style:none}em,i{font-style:normal}
+h1,h2,h3,p,ul,ol,dl,dd,pre{margin:0;padding:0}p{text-wrap:pretty}:is(h1,h2,p,dd,.im-n,.opt,.nt,.dotl li,.hp-m li,.cmp th,.dk li,#toast span){word-break:auto-phrase}.fold :is(h1,h2,p,dd,.im-n,.opt,.nt,.dotl li,.hp-m li,.cmp th,.dk li,#toast span){word-break:keep-all;overflow-wrap:break-word}ul,ol{list-style:none}em,i{font-style:normal}
 button,input,textarea{font:inherit;color:inherit}
 button{border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
 button:disabled{opacity:.38;cursor:default}
@@ -117,6 +117,9 @@ button:disabled{opacity:.38;cursor:default}
 #dlg{position:absolute;inset:0;z-index:80;background:rgba(16,14,36,.5);display:grid;place-items:center;padding:24px;animation:fin .15s}.dg{background:#fff;border-radius:26px;border:3px solid var(--ink);box-shadow:0 6px 0 var(--ink);padding:22px 20px 18px;width:100%;max-width:340px;animation:pop2 .32s var(--boing)}.dg h2{font:400 21px/1.35 var(--d);text-wrap:balance}.dg p{margin:8px 0 18px;font-size:15px}.dg div{display:flex;gap:8px}.dg .bt{flex:1;padding:0 8px}.dgp{display:block;height:132px;margin:0 auto 12px}
 .dg.yay{text-align:center}.dg.yay p{text-align:left}.dg.yay .dgp{height:190px;margin-top:-84px}
 #toast{position:absolute;z-index:85;left:16px;right:16px;top:calc(var(--st) + 50px);display:grid;justify-items:center;pointer-events:none;opacity:0;transform:translateY(-14px);transition:.25s}#toast.on{opacity:1;transform:none}
+/* in a game it takes the place of the title for a moment: nothing of the board is ever covered */
+.ingame #toast{top:calc(var(--st) + 3px);left:50px;right:50px}.ingame #toast div{min-width:150px;min-height:38px;justify-content:center;padding:2px 15px;font-size:13.5px;line-height:1.3;text-align:center;box-shadow:0 0 0 2.5px #fff}.ingame #toast div:has(button){text-align:left}.ingame #toast .tf{width:32px;height:32px;margin:-3px -2px -3px -6px}
+#toast span{text-wrap:balance}
 #toast div{display:flex;align-items:center;gap:12px;background:var(--ink);color:#fff;border-radius:22px;padding:11px 18px;font-size:14px;line-height:1.45;box-shadow:0 0 0 2.5px #fff,0 8px 24px rgba(10,10,40,.3)}#toast.on button{pointer-events:auto}#toast .tf{width:36px;height:36px;object-fit:contain;margin:-6px -2px -6px -8px}#toast button{color:var(--mint);font-weight:700;flex:none;padding:10px;margin:-10px}
 
 /* ---------- the crew ---------- */

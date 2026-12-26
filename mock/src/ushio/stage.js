@@ -30,6 +30,13 @@ class Tide {
     this.raf = requestAnimationFrame(f);
   }
 }
+/* the curve --ez of the style sheet, for what has to be drawn frame by frame beside a transition */
+function easeAt(x) {
+  const [a, b, c, d] = [.22, .9, .28, 1], at = (p, q, t) => 3 * p * t * (1 - t) ** 2 + 3 * q * t * t * (1 - t) + t ** 3;
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; if (at(a, c, m) < x) lo = m; else hi = m; }
+  return x <= 0 ? 0 : x >= 1 ? 1 : at(b, d, lo);
+}
 const waveAt = (x, y, a, t, ph = 0) => y + a * (Math.sin(x * .016 + t * 4.2 + ph) * .62 + Math.sin(x * .031 - t * 5.6 + ph * 2) * .38);
 function wavePath(W, H, y, a, t, ph = 0, close = true) {
   let d = '';
@@ -178,26 +185,40 @@ const Stage = {
     for (const f of $$('.foam path', this.el)) f.setAttribute('d', d);
     /* the figure in the panel rolls with the water */
     const n = $('#pcn');
-    if (n) n.firstChild.data = clamp(Math.round(l === this.tide?.to ? this.w : this.wOf(l)), 0, 100);
+    if (n) n.firstChild.data = clamp(Math.round(!this.tide || Math.abs(l - this.tide.to) < .3 ? this.w : this.wOf(l)), 0, 100);
   },
   /* the height the stage would like to have: the board as wide as the screen allows */
   want: () => U.h * (PH.clientWidth - 2) / U.w,
   /* p: 0 = the board fills the stage, 1 = the panel is pulled up and the board steps back; when it gets small, the two lines
      with the names make way */
   layout(H, consoleTop, p, still) {
-    this.W = PH.clientWidth; this.H = consoleTop + 24; this.p = p;
-    this.el.style.height = this.H + 'px';
+    this.W = PH.clientWidth; this.p = p;
     const hd = $('.hd', this.el).offsetHeight, room = consoleTop - hd - 4;
     const k = clamp((.7 - room / U.h) / .08, 0, 1), h = U.h - 2 * U.nm * k;
     this.s = Math.min((this.W - 2) / U.w, room / h);
     const x = (this.W - U.w * this.s) / 2, y = hd + Math.max(0, (room - h * this.s) / 2) - U.nm * k * this.s;
-    this.y50 = y + (U.y + U.ch * 4.5) * this.s;
+    const to = [consoleTop + 24, y + (U.y + U.ch * 4.5) * this.s];
     for (const g of $$('.ug', this.el)) g.style.transform = `translate(${x}px,${y}px) scale(${this.s})`;
     this.el.classList.toggle('far', k > 0);
+    cancelAnimationFrame(this.geo);
+    if (still || RM.matches || this.H == null || Math.abs(to[0] - this.H) + Math.abs(to[1] - this.y50) < 1) { this.shape(...to); this.tide.set(this.yOf(this.w), still); return; }
+    /* the water goes along with the board: while the board changes its size, the win rate stays what it is */
+    const fr = [this.H, this.y50], t0 = performance.now();
+    this.tide.a = Math.min(24, this.tide.a + 5);
+    const f = (now) => {
+      const t = clamp((now - t0) / 420, 0, 1), k = easeAt(t), w = this.wOf(this.tide.l);
+      this.shape(fr[0] + (to[0] - fr[0]) * k, fr[1] + (to[1] - fr[1]) * k);
+      this.tide.l = this.yOf(w); this.tide.to = this.yOf(this.w); this.paint(this.tide.l, this.tide.a, this.tide.t);
+      if (t < 1) this.geo = requestAnimationFrame(f);
+    };
+    f(t0); this.tide.run();
+  },
+  /* the height of the stage and the line of 50%, which everything about the water is measured from */
+  shape(H, y50) {
+    this.H = H; this.y50 = y50; this.el.style.height = H + 'px';
     let g = '';
     for (let i = 1; i < 20; i++) { const yy = this.yOf(i * 5).toFixed(1); g += `<path d="M0 ${yy}h${i === 10 ? 13 : i % 2 ? 2.5 : 4.5}" ${i === 10 ? 'class="c"' : ''}/>`; }
     for (const s of $$('.gauge', this.el)) s.innerHTML = g;
-    this.tide.set(this.yOf(this.w), still);
   },
   flip(bottom) {
     this.bottom = bottom;

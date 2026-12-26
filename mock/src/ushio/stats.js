@@ -42,7 +42,7 @@ function drawStats() {
     return;
   }
   const l = statGames(), t = tally(l), r = t.r == null ? 50 : t.r, n = fList(SS.f).filter((x) => x[0] !== 'per').length;
-  const num = `<h1>戦績</h1><p class="wl${`${t.w}${t.l}`.length > 3 ? ' many' : ''}"><b>${t.w}</b>勝<b>${t.l}</b>敗</p><p class="wr">勝率 ${t.n ? Math.round(r) + '%' : '–'}</p>`;
+  const num = `<h1>戦績</h1><p class="wl${`${t.w}${t.l}`.length > 3 ? ' many' : ''}"><b>${t.w}</b>勝<b>${t.l}</b>敗</p><p class="wr">勝率 <b>${t.n ? Math.round(r) + '<small>%</small>' : '–'}</b></p>`;
   const by = {}; l.forEach((g) => { (by[g.date.slice(0, 7)] = by[g.date.slice(0, 7)] || []).push(g); });
   let run = 0; const k0 = l.find((g) => 'wl'.includes(resOf(g))); for (const g of l) { const s = resOf(g); if (s === 'd' || s === 'u') continue; if (s === resOf(k0)) run++; else break; }
   const bd = breakdown(l), mx = Math.max(1, ...bd.map((x) => x.t.n)), half = ['s', 'g'].map((s) => [s, tally(l.filter((g) => g.self === s))]), hm = Math.max(1, ...half.map((x) => x[1].n));

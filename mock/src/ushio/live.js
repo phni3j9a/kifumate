@@ -38,7 +38,7 @@ const Live = {
     if (on && s.b !== t.b) Object.assign(s, { b: t.b, X: t.b / N, u: 1 / N, c: 1, n: 0, k: 0, v: [] });
     while (s.v.length < t.v.length) s.v.push(s.v.length ? s.v[s.v.length - 1] : t.b <= to ? m[t.b] : t.v[0]);
     this.marks(W);
-    if (RM.matches || snap) { this.draw(); return; }
+    if (RM.matches || snap) { this.draw(true); return; }
     if (!this.raf) this.run();
   },
   run() {
