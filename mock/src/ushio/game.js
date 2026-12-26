@@ -90,7 +90,7 @@ function here() {
   const b = GM.br, g = GM.g;
   if (b && b.at) { const m = b.moves[b.at - 1]; return { st: m.st, last: moveOfUsi(m.usi, m.ja), side: flip(m.side), cp: m.cp, ja: m.ja, by: m.side, br: true, mate: m.mate, i: b.base + b.at }; }
   const i = GM.ply, p = GM.P[i];
-  return { st: stAt(g, i), last: p.move, side: turnSide(i), cp: i <= evTo(g) ? p.cp : null, ja: p.move && p.move.ja, by: moverSide(i), i };
+  return { st: stAt(g, i), last: p.move, side: turnSide(i), cp: i <= evTo(g) ? (rereads().has(i) ? rereads().get(i) : p.cp) : null, re: rereads().has(i), ja: p.move && p.move.ja, by: moverSide(i), i };
 }
 let arrowT = 0;
 function show(still) {
@@ -212,8 +212,9 @@ A.leave = () => {
   const b = GM.br;
   if (!b) return;
   GM.br = null; stopAuto(); Stage.unpick(); koma(.6); show(); rtGo(); if (GM.open) drawTab();
-  if (b.moves.length > 1) { GM.old = b; toast('本譜にもどりました', ['分岐に戻る', 'brback']); }
+  leftBranch(b);
 };
+const leftBranch = (b) => { if (b.moves.length > 1) { GM.old = b; toast('本譜にもどりました', ['分岐に戻る', 'brback']); } };
 A.brback = () => { const b = GM.old; untoast(); if (!b || GM.quiz || $('#game').hidden) return; stopAuto(); GM.ply = b.base; GM.br = b; GM.old = null; koma(.8); show(); rtGo(); if (GM.open) drawTab(); };
 A.brgo = (v) => { const b = GM.br; stopAuto(); if (!+v) { A.leave(); return; } b.at = +v; koma(.8); show(); rtGo(); if (GM.open) drawTab(); };
 A.brnext = () => { const n = nextBest(); if (!n || !GM.br) return; stopAuto(); addBranch(n.usi); koma(1); show(); rtGo(); if (GM.open) drawTab(); };
@@ -248,17 +249,20 @@ function drawCon() {
 /* the strip: the cover's graph again, with the user's own mistakes pinned to the line */
 function stripArt(g) {
   const N = GM.N, W = PH.clientWidth, to = evTo(g), j = jobOf(g);
-  if (to < 0 && !(j && j.st !== 'wait')) return `${art(g)}<span class="nowave">${j ? '順番が来ると、ここに形勢のグラフが出ます' : '解析すると、ここに形勢のグラフが出ます'}</span>${helm()}`;
+  if (to < 0 && !(j && j.st !== 'wait')) return `${art(g)}${liveArt}<span class="nowave">${j ? '順番が来ると、ここに形勢のグラフが出ます' : '解析すると、ここに形勢のグラフが出ます'}</span>${helm()}`;
   /* move numbers every 20 moves, kept clear of the two names at the left edge */
   let ticks = '';
   for (let i = 20; i < N - 3; i += 20) if (i / N * W > 108) ticks += `<span class="tk" style="left:${(i / N * 100).toFixed(2)}%">${i}</span>`;
   const rest = g.an === 'part' && !j ? `<span class="rst" style="left:${(g.upto / N * 100).toFixed(1)}%">${(1 - g.upto / N) * W > 122 ? 'ここから先は' : ''}未解析</span>` : '';
-  return `${art(g)}<span class="ax t">${youN()}が優勢</span><span class="ax b">${oppN()}が優勢</span>${ticks}${rest}${pins(g, 'strip', 17, W)}<svg class="brl" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="w"/><path class="l"/></svg>${helm()}`;
+  return `${art(g)}${liveArt}<span class="ax t">${youN()}が優勢</span><span class="ax b">${oppN()}が優勢</span>${ticks}${rest}${pins(g, 'strip', 17, W)}${helm()}`;
 }
+/* the graph as it is being rewritten, on top of the saved one (live.js) */
+const halfBox = (y, c) => `<svg y="${y}" width="100" height="50" viewBox="0 ${y} 100 50" preserveAspectRatio="none"><path class="${c}"/></svg>`;
+const liveArt = `<div class="art vgr" aria-hidden="true"><i class="vg-h"></i><i class="vg-h"></i><svg viewBox="0 0 100 100" preserveAspectRatio="none">${halfBox(0, 'g-yy')}${halfBox(50, 'g-oo')}<path class="g-m" d="M0 50H100"/><path class="vg-g"/><path class="vg-r"/><path class="g-l"/><path class="vg-o"/><path class="vg-d"/></svg></div><div class="vgn" aria-hidden="true"></div>`;
 /* the handle: a raft on the wave, or a plain knob when the user has turned the crew off */
 const helm = () => (UI.crew ? `<div class="head line"></div>${raft(FACES, 'rider')}` : '<div class="head"><i></i></div>');
 let topNow = null;
-const atNow = (c) => (c.br && GM.br ? Math.min(GM.N, GM.br.base + GM.br.at) : Math.min(GM.N, c.i));
+const atNow = (c) => (c.br && GM.br ? GM.br.base + GM.br.at : Math.min(GM.N, c.i));
 /* the moves of a branch, each one a step that can be gone back to */
 const brSteps = (cls = 'sl') => `<p class="seq ${cls}">${GM.br.moves.map((x, k) => `<button type="button" data-a="brgo" data-v="${k + 1}" class="${x.side === GM.self ? 'y' : 'o'}" aria-current="${k + 1 === GM.br.at}">${mv(x.ja)}</button>`).join('')}</p>`;
 function drawTop(c) {
@@ -266,37 +270,26 @@ function drawTop(c) {
   if (!ra || GM.quiz) return;
   const i = c.br ? GM.br.base : c.i, m = c.br ? null : markOf(i), at = atNow(c), end = !c.br && i === N;
   const cap = c.br ? `<em class="brt">分岐</em>${GM.br.base + GM.br.at}手目・${nameOf(c.by)}` : i ? `${i}手目・${nameOf(c.by)}` : '開始局面';
-  const ev = c.w == null ? '' : end ? '終局' : c.mate ? '詰み' : `評価値 ${cpText(c.cp)}`, was = m && c.w != null ? pct(wAt(i - 1)) : null;
+  const ev = c.w == null ? '' : end ? '終局' : c.mate ? '詰み' : `評価値 ${cpText(c.cp)}`, was = m && c.w != null && !c.re ? pct(wAt(i - 1)) : null;
   patch(ra, `<div class="mv"><small>${cap}${tag(m)}</small><b>${c.ja ? mv(c.ja) : '初手から'}</b></div>
     <div class="pc-n" aria-label="${youN()}の勝率">${c.w == null ? '<b class="na">–</b>' : `<small>${ev}</small><b id="pcn"${was != null && was !== pct(c.w) ? ` data-was="${was}"` : ''}>${pct(c.w)}<i>%</i></b>`}</div>`);
   patch($('#brb'), c.br ? `<small>${GM.br.base ? `${GM.br.base}手目` : '初手'}から<i>の分岐</i></small>${brSteps()}<button type="button" class="bt sm" data-a="leave">${ic('return')}本譜へ</button>` : '');
   const cur = c.br && $('#brb [aria-current=true]');
   if (cur) { const l = cur.parentElement, a = cur.getBoundingClientRect(), b = l.getBoundingClientRect(); if (a.left < b.left + 4 || a.right > b.right - 4) l.scrollLeft += a.left - b.left - b.width / 2 + a.width / 2; }
   $('#con').classList.toggle('brw', wideBr());
-  const sc = $('#scr'), y = gy(c.w == null ? 50 : c.w) + '%', hd = $('.head', sc);
-  sc.setAttribute('aria-valuenow', GM.ply); sc.setAttribute('aria-valuetext', `${GM.ply}手目${c.w == null ? '' : ` 勝率${pct(c.w)}%`}`);
-  hd.style.left = `clamp(10px, ${at / N * 100}%, calc(100% - 10px))`;
+  Live.aim(topNow !== c && !topNow);
+  const sc = $('#scr'), y = gy(restW(c)) + '%', hd = $('.head', sc), x = Live.x(at), W = Live.W;
+  sc.setAttribute('aria-valuenow', Math.min(N, at)); sc.setAttribute('aria-valuetext', `${c.br ? '分岐 ' : ''}${at}手目${c.w == null ? '' : ` 勝率${pct(c.w)}%`}`);
+  hd.style.left = `clamp(10px, ${x * 100}%, calc(100% - 10px))`;
   /* with the raft on, the line hangs from it down to the move numbers; the plain knob slides on a full-height line */
   if (hd.firstChild) hd.firstChild.style.top = y; else hd.style.top = y;
-  drawBrl(c);
   topNow = c; Rider.to(c, at);
-  $$('.mk', sc).forEach((k) => k.classList.toggle('under', Math.abs(k.dataset.i - at) / N * sc.clientWidth < (UI.crew ? 25 : 14)));
-  $$('.tk', sc).forEach((k) => k.classList.toggle('under', Math.abs(k.textContent - at) / N * sc.clientWidth < 13));
+  $$('.mk', sc).forEach((k) => k.classList.toggle('under', Math.abs(Live.x(+k.dataset.i) - x) * W < (UI.crew ? 25 : 14)));
+  $$('.tk,.vg-k', sc).forEach((k) => k.classList.toggle('under', Math.abs(Live.x(+k.textContent) - x) * W < (c.br && UI.crew && restW(c) < 36 ? 33 : 13)));
   patch($('#rc'), rowC(c, i, m));
 }
-/* a branch leaves the graph as a dashed line of its own, up to where the raft is */
-function drawBrl(c) {
-  const s = $('#scr .brl');
-  if (!s) return;
-  let d = '';
-  if (c.br) {
-    const b = GM.br, x = (k) => (Math.min(GM.N, b.base + k) / GM.N * 100).toFixed(2), w0 = b.base <= evTo(GM.g) ? wAt(b.base) : 50;
-    let y = gy(w0);
-    d = `M${x(0)} ${y.toFixed(1)}`;
-    for (let k = 1; k <= b.at; k++) { const q = b.moves[k - 1]; if (q.cp != null) y = gy(wSelf(q.cp)); d += `L${x(k)} ${y.toFixed(1)}`; }
-  }
-  for (const p of $$('path', s)) p.setAttribute('d', d);
-}
+/* how high the raft sits: at the value, or where the last one was while a branch has none */
+const restW = (c) => { const w = c.w != null ? c.w : c.br && GM.br ? Live.w(GM.br.base + GM.br.at) : null; return w == null ? 50 : w; };
 
 /* ---------- the one card under the graph ---------- */
 const card = (act, v, cls, icon, b, s) => `<button type="button" class="alt ${cls}" data-a="${act}" data-v="${v}">${icon ? ic(icon) : ''}<span><b>${b}</b>${s}</span></button>`;
@@ -384,29 +377,43 @@ function gameJob(j, what, g) {
 /* ---------- dragging the strip, pulling the panel, holding a step button ---------- */
 function bindScrub() {
   const s = $('#scr');
-  const at = (e) => { const r = s.getBoundingClientRect(); return Math.round((e.clientX - off - r.left) / r.width * GM.N); };
-  let on = false, off = 0, x0 = 0, held = false, pin = 0;
+  let on = false, off = 0, x0 = 0, held = false, pin = 0, br = null;
+  const at = (e) => { const r = s.getBoundingClientRect(); return clamp(Live.at((e.clientX - off - r.left) / r.width), 0, 9999); };
+  /* along the line that is on the graph: through the moves of a branch, and out of it to the left of where it began */
+  const move = (i) => {
+    const b = GM.br;
+    if (b && i > b.base) { const k = Math.min(i - b.base, b.moves.length); if (k !== b.at) { rtOff(); b.at = k; Stage.unpick(); Stage.el.classList.add('fast'); tick(); show(); } }
+    else if (i !== GM.ply || b) go(i, { fast: true });
+  };
   s.onpointerdown = (e) => {
-    on = true; off = 0; held = false; x0 = e.clientX; pin = 0;
+    on = true; off = 0; held = false; x0 = e.clientX; pin = 0; br = GM.br;
     /* taking hold of the raft must not make it jump under the finger; letting go without moving makes it hop */
-    const r = UI.crew && $('.rider', s) ? $('.rider .hull', s).getBoundingClientRect() : null, box = s.getBoundingClientRect();
-    if (r && !GM.br && Math.abs(e.clientX - r.left - r.width / 2) < 28 && e.clientY < r.bottom + 14) { held = true; off = e.clientX - box.left - GM.ply / GM.N * s.clientWidth; }
+    const r = UI.crew && $('.rider', s) ? $('.rider .hull', s).getBoundingClientRect() : null, box = s.getBoundingClientRect(), here3 = topNow ? Live.x(atNow(topNow)) * box.width : 0;
+    if (r && Math.abs(e.clientX - r.left - r.width / 2) < 28 && e.clientY < r.bottom + 14) { held = true; off = e.clientX - box.left - here3; }
     try { s.setPointerCapture(e.pointerId); } catch (x) { /* synthetic pointer */ }
     s.classList.add('drag'); stopAuto();
     if (held) return;
     /* a mark is a small target: a touch near one goes to exactly that move */
-    for (const k of $$('.mk:not(.under)', s)) { const b = k.getBoundingClientRect(), d = Math.hypot(e.clientX - b.left - b.width / 2, e.clientY - b.top - b.height / 2); if (d < 21 && (!pin || d < pin.d)) pin = { d, i: +k.dataset.i }; }
-    const i = pin ? pin.i : clamp(at(e), 0, GM.N);
-    if (Math.abs(i - GM.ply) > 6) sweep(i); else go(i, { fast: true });
+    for (const k of $$('.mk:not(.under,.off)', s)) { const b = k.getBoundingClientRect(), d = Math.hypot(e.clientX - b.left - b.width / 2, e.clientY - b.top - b.height / 2); if (d < 21 && (!pin || d < pin.d)) pin = { d, i: +k.dataset.i }; }
+    const i = pin ? pin.i : at(e);
+    /* past the end of a branch there is only the pale line of the game: touching it goes back there */
+    if (br && !pin && i > br.base && (e.clientX - box.left) / box.width < Live.x(br.base + br.moves.length) + 14 / box.width) { move(i); return; }
+    if (Math.abs(i - GM.ply) > 6) sweep(clamp(i, 0, GM.N)); else go(i, { fast: true });
   };
   s.onpointermove = (e) => {
     if (!on) return;
     if (held || pin) { if (Math.abs(e.clientX - x0) < (pin ? 9 : 4)) return; held = false; pin = 0; }
     if (GM.auto) { if (!e.buttons) return; stopAuto(); }
-    if (at(e) !== GM.ply || GM.br) go(at(e), { fast: true });
+    move(at(e));
   };
-  s.onpointerup = s.onpointercancel = () => { if (!on) return; on = false; s.classList.remove('drag'); if (held) { Rider.hop(); return; } if (!GM.auto) landed(); };
-  s.onkeydown = (e) => { const d = { ArrowLeft: -1, ArrowRight: 1, PageDown: -10, PageUp: 10 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); go(GM.ply + d); } else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); e.stopPropagation(); go(e.key === 'Home' ? 0 : GM.N); } };
+  s.onpointerup = s.onpointercancel = () => {
+    if (!on) return;
+    on = false; s.classList.remove('drag');
+    if (held) { Rider.hop(); return; }
+    if (br && (!GM.br || GM.auto)) leftBranch(br);   // still on its way there: it leaves the branch with its first step
+    if (!GM.auto) landed();
+  };
+  s.onkeydown = (e) => { const d = { ArrowLeft: -1, ArrowRight: 1, PageDown: -10, PageUp: 10 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); if (GM.br && Math.abs(d) < 2) step(d); else go(GM.ply + d); } else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); e.stopPropagation(); go(e.key === 'Home' ? 0 : GM.N); } };
 }
 function bindHold() {
   for (const b of $$('[data-step]', $('#con'))) {

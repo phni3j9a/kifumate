@@ -150,18 +150,56 @@ const three = (t) => t.until('three moves after a while', () => document.querySe
 part('deep', {}, async (t) => {
   await t.jump('hold'); await t.shows('.lvc', '深く読んだ結果'); const a = await moves(t), first = a[0]; t.is('one move at first', a.length, 1);
   await three(t); t.ok('another move is in front now', (await moves(t))[0] !== first, (await moves(t)).join()); t.is('an arrow for each', await t.n_('#stage .arr path'), 3);
-  await t.shows('.pc-n', '72%'); t.has('and in one line below', await t.text('.svd'), '72%');
+  await t.until('the big number follows it', () => Math.abs(+document.querySelector('.pc-n').innerText.match(/(\d+)\s*%/)[1] - parseInt(document.querySelector('.lvl li[data-u] .lvr').innerText.match(/(\d+)\s*%/)[1])) <= 2); t.has('the saved value stays in one line below', await t.text('.svd'), '72%');
   const d = async () => +(await t.text('.dpt')).match(/\d+/)[0], d0 = await d(); await t.wait(1200); t.ok('it goes on reading', await d() > d0, `${d0} → ${await d()}`);
   t.ok('any of them can be chosen', await t.again(() => t.tap(`.lvl li[data-u="${first}"] .lvr`), async () => await chosen(t) === first)); t.ok('with its line', await t.seen('.lvl .on .lvx .bt')); t.is('the board shows that one', await t.p.evaluate(() => document.querySelectorAll('#stage .arr .soft').length), 1);
   await t.tap('[data-step="1"]'); t.is('a move on', await t.ply(), 72); await t.until('the reading follows', (u) => { const l = [...document.querySelectorAll('.lvl li[data-u]')].map((x) => x.dataset.u); return l.length && !l.includes(u); }, first);
   await t.tap('.lvc [data-a=deep]'); await t.wait(100); t.is('ended', await t.n_('.lvc'), 0); t.ok('it can be started again', await t.seen('.deep'));
-  await t.tap('[data-step="-1"]'); await t.tap('.deep'); await t.until('the first answer', () => document.querySelectorAll('.lvl li[data-u]').length === 1, null, 3000); await t.tap('.lvl .lvr'); await three(t); await t.wait(500);
+  await t.tap('[data-step="-1"]'); await t.tap('.deep'); await t.until('the first answer', () => document.querySelectorAll('.lvl li[data-u]').length === 1, null, 3000); await t.tap(`.lvl li[data-u="${first}"] .lvr`); await three(t); await t.wait(500);
   t.is('a chosen move stays chosen when others pass it', await chosen(t), first); t.ok('wherever it stands', (await moves(t)).indexOf(first) > 0, (await moves(t)).join());
   await t.tap('.grab'); await t.wait(400); t.has('the closed panel keeps it in one card', await t.text('#rc'), '深さ'); await t.tap('#rc .alt'); await t.wait(300); t.ok('which opens it again', await t.seen('.lvc'));
   /* leaving the app ends it; one press takes it up again. A branch goes on by itself */
   const away = (v) => t.p.evaluate((h) => { Object.defineProperty(document, 'hidden', { value: h, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, v);
   await away(true); await t.wait(100); t.is('leaving the app ends the reading', await t.n_('.lvc'), 0); await away(false); await t.shows('#toast', 'アプリを離れたので'); await t.tap('#toast button'); await t.shows('.lvc', '深く読んだ結果'); await t.until('the first answer again', () => document.querySelector('.lvx [data-a=rtline]'));
   await t.tap('.lvx [data-a=rtline]'); await t.shows('#ra', '分岐', 4000); await t.until('the line is played', () => /7[5-9]手目/.test(document.querySelector('#ra').innerText), null, 9000); await t.tap('.brb [data-a=leave]'); await t.wait(200); t.is('back', await t.ply(), 71); t.is('a branch ends the reading', await t.n_('.lvc'), 0);
+});
+/* what the graph shows now: the points its line ends or passes at (0–100 both ways), and what else is drawn */
+const line = (t) => t.p.evaluate(() => {
+  const s = document.querySelector('#scr'), w = document.querySelector('#scr .wv'), l = w.querySelector('.vgr .g-l').getAttribute('d'), pt = l ? [...l.matchAll(/(?:^M|C[\d.-]+ [\d.-]+ [\d.-]+ [\d.-]+ )([\d.-]+) ([\d.-]+)/g)].map((m) => [+m[1], (96 - m[2]) / .92]) : [], n = (q) => [...w.querySelectorAll(q)].filter((e) => (e.localName === 'path' ? e.getAttribute('d') : getComputedStyle(e).display !== 'none')).length;
+  const b = w.querySelector('.vg-b'), r = document.querySelector('#scr .rider .hull').getBoundingClientRect(), box = s.getBoundingClientRect();
+  return { on: w.classList.contains('vg'), pt, end: pt[pt.length - 1] || [0, 0], num: +(document.querySelector('.pc-n').innerText.match(/(\d+)\s*%/) || [])[1], pale: n('.vgr .vg-g') + n('.vgr .vg-r'), hatch: n('.vgr .vg-h'), dots: n('.vgr .vg-d'), name: n('.vg-n'), base: b ? parseFloat(b.style.left) : null, saved: getComputedStyle(w.querySelector('.art:not(.vgr)')).visibility,
+    dashed: [...w.querySelectorAll('.vgr path')].filter((p) => getComputedStyle(p).strokeDasharray !== 'none').length, raft: (r.left + r.width / 2 - box.left) / box.width * 100, inside: r.left > box.left - 9 && r.right < box.right + 9 };
+});
+const near = (a, b, e = 2.5) => Math.abs(a - b) <= e;
+part('graph-in-a-branch', {}, async (t) => {
+  await t.jump('branch'); await t.until('three candidates', () => document.querySelectorAll('#rc .brq[data-u]').length === 3); await t.wait(700); let g = await line(t); const base = +(await t.text('.vg-k.b'));
+  t.ok('the graph is drawn again', g.on && g.saved === 'hidden'); t.is('as one line, not a dotted one', g.dashed, 0); t.ok('the game stays behind it, with its name', g.pale === 1 && g.name === 1, JSON.stringify([g.pale, g.name])); t.ok('the line ends at the value of the branch', near(g.end[1], g.num) && g.end[0] > g.base, JSON.stringify([g.end, g.num])); t.ok('and the raft is there', near(g.raft, g.end[0]), `${g.raft} ${g.end[0]}`);
+  for (let i = 0; i < 2; i++) { const x = g.end[0]; await t.again(() => t.tap('#rc .brq.on'), async () => (await t.text('#ra')).includes(`${base + 2 + i}手目`)); await t.wait(1500); g = await line(t); t.ok('a move more, and the line goes on', g.end[0] > x + 4 && near(g.end[1], g.num), JSON.stringify([x, g.end, g.num])); }
+  /* the finger runs along the new line: inside the branch it stays there, to the left of it the game is back */
+  const b = await t.p.locator('#scr').boundingBox(), step = (g.end[0] - g.base) / 3, touch = (x) => t.p.touchscreen.tap(b.x + b.width * x / 100, b.y + b.height * .4);
+  await touch(g.base + step); await t.shows('#ra', `${base + 1}手目`); t.has('still the branch', await t.text('#ra'), '分岐'); await t.wait(500); const h = await line(t); t.ok('its later moves stay on the graph', near(h.end[0], g.end[0]), `${h.end[0]} ${g.end[0]}`);
+  await t.p.locator('#scr').focus(); await t.p.keyboard.press('ArrowRight'); await t.shows('#ra', `${base + 2}手目`); t.has('the arrow keys too', await t.text('#ra'), '分岐');
+  await touch(g.base * .5); await t.gone('.brt'); await t.shows('#toast', '本譜にもどりました'); await t.until('the graph of the game is back', () => !document.querySelector('#scr .wv.vg') && getComputedStyle(document.querySelector('.vgr')).visibility === 'hidden' && getComputedStyle(document.querySelector('#scr .art')).visibility === 'visible'); t.is('with every mark', await t.n_('#scr .mk.off'), 0);
+  await t.tap('#toast button'); await t.shows('#ra', '分岐'); await t.wait(900); t.ok('and the branch can be had again', near((await line(t)).end[0], g.end[0]));
+  /* without values: hatched, and no line that would look like one */
+  await t.jump('brfree'); await t.shows('#ra', '分岐'); await t.wait(900); g = await line(t); t.ok('free: what nobody read is hatched', g.on && g.hatch === 1 && near(g.end[0], g.base, .5), JSON.stringify([g.hatch, g.end, g.base])); t.ok('and the raft is past the line', g.raft > g.base + 3, `${g.raft} ${g.base}`);
+});
+part('graph-at-the-ends', { calm: true }, async (t) => {
+  /* past the last move, and in a game without any analysis */
+  await t.side('mplan', 'paid'); await t.jump('hold'); await t.shows('.lvc', '深く読んだ結果'); await t.tap('.lvc [data-a=deep]'); await t.tap('.grab'); await t.p.locator('#scr').focus(); await t.p.keyboard.press('End'); await t.wait(200); const n = await t.ply();
+  const tryAny = async () => { for (const r of 'ghfedciba') for (const f of '726384951') { await t.sq(f + r); if (await t.n_('.dots i')) { const d = await t.p.evaluate(() => { const e = document.querySelector('.dots i').getBoundingClientRect(); return [e.left + e.width / 2, e.top + e.height / 2]; }); await t.p.touchscreen.tap(...d); await t.wait(150); if (await t.seen('.pro')) await t.tap('.pro button', 1); return; } } };
+  await tryAny(); await t.shows('#ra', `${n + 1}手目`); await t.wait(200); let g = await line(t); t.ok('a move after the end has room', g.on && g.base < 65 && g.inside, JSON.stringify([g.base, g.raft]));
+  await t.tap('#rc .sw2'); await t.until('it gets a value', () => /\d\s*%/.test(document.querySelector('.pc-n').innerText)); await t.wait(200); g = await line(t); t.ok('and the line goes there', g.end[0] > g.base && near(g.end[1], g.num), JSON.stringify([g.end, g.num]));
+  await t.jump('none'); await t.side('mplan', 'paid'); const own = game('tsugumi-1114').m.split(' ')[0], alt = own === '7g7f' ? '2g2f' : '7g7f'; await t.move(alt, false); await t.wait(200); t.ok('nothing is known: the paper stays hatched', !(await line(t)).on);
+  await t.tap('#rc .sw2'); await t.until('it gets a value', () => /\d\s*%/.test(document.querySelector('.pc-n').innerText)); await t.until('and the graph begins', () => document.querySelector('#scr .wv.vg .vg-d[d^=M]')); await t.tap('#rc [data-a=leave]'); await t.wait(200); t.ok('and is gone with the branch', !(await line(t)).on);
+});
+part('graph-while-reading', {}, async (t) => {
+  await t.jump('hold'); await three(t); await t.wait(700); const i = 71, N = +(await t.p.locator('#scr').getAttribute('aria-valuemax')); let g = await line(t); const at = () => g.pt[i] || [0, 0];
+  t.ok('the point that is read moves', g.on && !near(at()[1], 72, 8) && near(at()[1], g.num) && near(at()[0], i / N * 100, .6), JSON.stringify([at(), g.num])); t.ok('nothing dashed', !g.dashed); const w = g.num; t.ok('what was saved is seen behind it', g.pale >= 1);
+  await t.tap('[data-step="1"]'); await t.until('the next one is read', () => document.querySelectorAll('.lvl li[data-u]').length); await t.wait(500); g = await line(t); t.ok('the first one stays as it was read', near(at()[1], w, 3), JSON.stringify([at(), w]));
+  await t.tap('[role=tab][data-v=kifu]'); t.ok('the list of moves says the same', near(parseInt(await t.text(`.mvs [data-v="${i}"] em`)), w, 3), await t.text(`.mvs [data-v="${i}"] em`)); await t.tap('[role=tab][data-v=read]');
+  await t.tap('.lvc [data-a=deep]'); await t.until('ended: the saved graph is back', () => !document.querySelector('#scr .wv.vg')); await t.tap('[data-step="-1"]'); await t.shows('.pc-n', '72%');
+  await t.tap('.deep'); await three(t); t.ok('reading again rewrites it again', (await line(t)).on); await t.tap('.lvx [data-a=rtline]'); await t.shows('#ra', '分岐', 4000); await t.wait(300); await t.tap('.brb [data-a=leave]'); await t.shows('.pc-n', '72%'); await t.wait(500); t.ok('a branch ends it too', !(await line(t)).on);
 });
 part('deep-from-the-list', {}, async (t) => {
   await t.side('mplan', 'paid'); await t.jump('key'); await t.wait(1900);

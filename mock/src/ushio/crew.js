@@ -36,11 +36,11 @@ const Rider = {
     const el = this.el;
     if (!el || !el.isConnected) return;
     const box = el.parentElement, W = box.clientWidth, H = box.clientHeight, half = parseFloat(getComputedStyle(el).getPropertyValue('--rz')) * .6, first = this.x < 0;
-    this.tx = clamp(at / GM.N * W, half, W - half + 1); this.ty = gy(c.w == null ? 50 : c.w) / 100 * H;
+    this.tx = clamp(Live.x(at) * W, half, W - half + 1); this.ty = gy(restW(c)) / 100 * H;
     let s = 0;
-    if (c.w != null && !c.br) { const v = (i) => { const w = wAt(clamp(i, 0, GM.N)); return w == null ? c.w : w; }; s = (v(at - 2) - v(at + 2)) * .92 / 100 * H / (4 / GM.N * W); }
+    if (c.w != null) { const r = c.br ? 1 : 2, v = (i) => { const w = Live.w(Math.max(0, i)); return w == null ? c.w : w; }; s = (v(at - r) - v(at + r)) * .92 / 100 * H / ((Live.x(at + r) - Live.x(at - r)) * W || 1); }
     this.ta = clamp(Math.atan(s) * 40, -13, 13);
-    const fast = Stage.el.classList.contains('fast'), was = this.w; this.w = c.w == null ? 50 : c.w;
+    const fast = Stage.el.classList.contains('fast'), was = this.w; this.w = restW(c);
     clearTimeout(this.ft);
     const face = () => { if (GM.g && el.isConnected && !(c.br && !GM.br)) setFace(el, faceOf(c)); };   // the game may have been closed in the meantime
     if (fast) this.ft = setTimeout(face, 110); else face();
@@ -49,7 +49,7 @@ const Rider = {
     this.run();
   },
   /* the strip changed size: go straight to the new spot */
-  fit() { if (this.el && GM.g && topNow && this.x >= 0) { this.x = -1; this.vy = this.va = 0; this.to(topNow, atNow(topNow)); } },
+  fit() { if (this.el && GM.g && topNow && this.x >= 0) { this.x = -1; this.vy = this.va = 0; Live.aim(true); this.to(topNow, atNow(topNow)); } },
   run() {
     if (this.raf) return;
     let last = performance.now();

@@ -114,7 +114,7 @@ function tabKifu() {
   const br = b ? `<div class="kbr"><small>分岐</small>${brSteps('')}</div>` : '';
   let h = `<button type="button" data-a="jump" data-v="0" aria-current="${!cur && !b}" class="st"><small>0</small><b>開始局面</b></button>${b && !b.base ? br : ''}`;
   for (let i = 1; i <= GM.N; i++) {
-    const w = i <= to ? wAt(i) : null, m = markOf(i);
+    const w = i <= to ? (rereads().has(i) ? wSelf(rereads().get(i)) : wAt(i)) : null, m = markOf(i);
     h += `<button type="button" data-a="jump" data-v="${i}" aria-current="${i === cur && !b}"><small>${i}</small><b>${mv(GM.P[i].move.ja)}</b>${stamp(m)}${w == null ? '' : `<span class="db" aria-hidden="true"><i class="${w >= 50 ? 'y' : 'o'}" style="width:${(Math.abs(w - 50)).toFixed(0)}%"></i></span><em>${pct(w)}%</em>`}</button>${b && b.base === i ? br : ''}`;
   }
   return `<div class="kfh"><button type="button" class="bt sm" data-a="jump" data-v="0">${ic('first')}最初へ</button><button type="button" class="bt sm ink" data-a="play">${ic(playing ? 'pause' : 'play')}${playing ? '止める' : '再生'}</button><button type="button" class="bt sm" data-a="jump" data-v="${GM.N}">最後へ${ic('last')}</button></div><div class="mvs">${h}<p class="end">${GM.N}手 ${esc(GM.g.end)}・${resText(GM.g)}</p></div>`;

@@ -55,11 +55,18 @@
 .nowave{position:absolute;left:0;right:0;top:calc(9px - var(--sky));font-size:13px;line-height:1.4;font-weight:700;text-align:center;-webkit-text-stroke:5px #fff;paint-order:stroke fill}
 /* what up and down mean, and which move is where */
 .ax{position:absolute;z-index:1;left:9px;display:flex;align-items:center;gap:4px;padding:2px 5px 2px 0;font:700 11px/1 var(--u);background:#fff;pointer-events:none}.ax:before{content:'';width:9px;height:9px;border-radius:50%;border:1.5px solid var(--ink);background:var(--you)}.ax.t{top:calc(6px - var(--sky))}.ax.b{bottom:3px}.ax.b:before{background:var(--opp)}
-.tk{position:absolute;bottom:5px;transform:translateX(-50%);font:700 10.5px/1 var(--u);color:var(--sub);pointer-events:none}.tk.under{opacity:0}
+.tk,.vg-k{position:absolute;bottom:5px;transform:translateX(-50%);font:700 10.5px/1 var(--u);color:var(--sub);-webkit-text-stroke:3px #fff;paint-order:stroke fill;pointer-events:none}.tk.under{opacity:0}
 .head{position:absolute;top:-6px;bottom:0;width:2.5px;margin-left:-1.25px;background:var(--ink);pointer-events:none}
 .head i{position:absolute;left:50%;width:21px;height:21px;border-radius:50%;background:var(--mint);border:var(--ed);transform:translate(-50%,-50%);transition:transform .15s}.drag .head i{transform:translate(-50%,-50%) scale(1.35)}
 .reveal .mk{animation:mkin .42s calc(.25s + var(--i)*.09s) var(--boing) backwards}@keyframes mkin{from{transform:translate(-50%,-190%) scale(.2);opacity:0}}
-.brl{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}.brl path{fill:none;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}.brl .w{stroke:#fff;stroke-width:7.500}.brl .l{stroke:var(--mint3);stroke-width:3.5;stroke-dasharray:1 7}
+/* the graph while a branch or 深く読む is rewriting it: drawn over the saved one, which steps aside */
+.vgr,.vgn{pointer-events:none}.vgn{position:absolute;inset:0}.wv:not(.vg)>.vgr,.vg>.art:not(.vgr),.vg>:is(.nowave,.rst),.lo>.ax.b,#scr :is(.mk,.tk).off{visibility:hidden}.vg>.vgn>*{animation:fin .3s}
+#scr .vgr path{fill:none;stroke-linecap:round;stroke-linejoin:round}#scr .vgr .g-yy{fill:var(--you)}#scr .vgr .g-oo{fill:var(--opp)}#scr .vgr>svg{overflow:visible;clip-path:inset(calc(1px - var(--sky)) 0 0 0)}
+.vg-g,.vg-r{stroke:var(--ink);stroke-width:2;stroke-opacity:.5}.vg-o{stroke:var(--ink);stroke-width:8.5}.vg-d{stroke:var(--mint);stroke-width:4.5}
+.vg-h{position:absolute;top:calc(var(--sky)*-1);bottom:0;background:repeating-linear-gradient(135deg,#fff 0 9px,#f3edda 9px 18px)}
+.vg-b{position:absolute;top:calc(var(--sky)*-1);bottom:0;width:0;border-left:1.5px solid var(--ink);opacity:.4}
+.vg-k{transition:opacity .15s}.vg-k.b{-webkit-text-stroke:0;bottom:2px;padding:3px 6px;border-radius:9px;background:var(--ink);color:#fff}.vg-k.under{opacity:0}
+.vg-n{position:absolute;right:7px;transform:translateY(-50%);font:700 11px/1 var(--u);color:var(--sub);-webkit-text-stroke:4px #fff;paint-order:stroke fill}
 .rst{position:absolute;top:calc(8px - var(--sky));padding-left:8px;font:700 11.5px/1.2 var(--u);white-space:nowrap;-webkit-text-stroke:4px #fff;paint-order:stroke fill}
 
 /* ---------- the card under the graph ---------- */
@@ -73,7 +80,7 @@
 .bar{display:flex;align-items:center;gap:4px;padding:8px 8px calc(8px + var(--sb));flex:none}
 .bar [role=tablist]{flex:1;display:flex}.bar [role=tab]{flex:1;height:44px;font-size:14px;font-weight:700;border-radius:22px;white-space:nowrap}.bar [aria-selected=true]{background:var(--ink);color:#fff}
 .stp-b{width:52px;height:44px;border-radius:22px;border:var(--ed);box-shadow:var(--lip);margin-bottom:4px;background:#fff;display:grid;place-items:center;flex:none;touch-action:none}
-#con.up .rc{display:none}#con.up #scr{--sky:25px;--rz:33px;height:74px}#con.up #scr:not(:has(.rider)){--sky:9px}#con.up .bar{padding-bottom:8px}#con.up :is(.mk,.ax,.tk,.rst,.nowave){display:none}
+#con.up .rc{display:none}#con.up #scr{--sky:25px;--rz:33px;height:74px}#con.up #scr:not(:has(.rider)){--sky:9px}#con.up .bar{padding-bottom:8px}#con.up :is(.mk,.ax,.tk,.rst,.nowave,.vg-k,.vg-n){display:none}
 
 /* ---------- the four views ---------- */
 /* while a branch is on the board: where it left the game, and the way back */

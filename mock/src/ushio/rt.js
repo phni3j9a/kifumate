@@ -2,9 +2,10 @@
    Two ways in, both on the paid plan. 「深く読む」 reads a position of the game: it starts only when it is asked for, follows
    the moves from then on, and ends with 「終了」, with a branch, or when the game or the app is left. In a branch there is a switch
    instead: while it is on, every new position is read by itself. One move is there at once; up to three candidates follow and
-   go on getting deeper. None of it is saved, and the saved analysis and the graph stay as they were.
+   go on getting deeper. The graph, the big number and the water follow it for as long as it lasts (live.js); none of it is saved,
+   and the marks stay those of the saved analysis.
    st: off | prep | run | rest | offline | limit | busy */
-const RT = { hold: false, on: false, st: 'off', d: 0, l: [], sel: null, tok: 0, t: 0, key: '', grip: false, low: false, jam: false, nap: false };   // jam, nap: turned away, or taking its break at once (画面と状態の一覧)
+const RT = { hold: false, on: false, st: 'off', d: 0, l: [], sel: null, tok: 0, t: 0, key: '', grip: false, low: false, jam: false, nap: false, re: new Map() };   // jam, nap: turned away, or taking its break at once (画面と状態の一覧)
 const REST = { auto: 30, hold: 300 };   // seconds without a move before it takes a break
 const DEEP = 40;
 const rtActive = () => (GM.br ? RT.on : RT.hold);
@@ -91,6 +92,7 @@ function rtGo() {
       RT.l = rtSort(goal.map((x) => ({ ...x, cp: Math.round(x.goal + (Math.abs(x.goal) >= 3000 ? 0 : Math.sin(x.s + RT.d * 2.3) * 330 / (RT.d - 4))) })), c.side);
       if (RT.sel && !RT.l.some((x) => x.usi === RT.sel)) RT.sel = null;
       if (auto && GM.br) { const m = GM.br.moves[GM.br.at - 1]; m.cp = RT.l[0].cp; m.rt = RT.d; m.next = rtSel(); tell(here()); }
+      if (!auto) { RT.re.set(c.i, RT.l[0].cp); tell(here()); }
       rtDraw(); rtArrows();
       if (RT.nap && RT.l.length > 1) { RT.nap = false; RT.st = 'rest'; rtDraw(); return; }
       RT.t = setTimeout(deeper, RT.nap ? 150 : 150 + Math.max(0, RT.d - 9) ** 2 * 7);
@@ -157,6 +159,7 @@ A.deep = () => {
 A.deepat = (v) => { if (paid()) deepFrom(+v); else A.rtinfo(v); };
 function deepFrom(i) {
   const here2 = !GM.br && GM.ply === i;
+  if (!RT.hold) RT.re.clear();
   RT.hold = true; koma(.4); buzz(8);
   if (GM.br) { GM.br = null; show(); }
   setOpen(true, 'read'); $('#cb').scrollTop = 0;

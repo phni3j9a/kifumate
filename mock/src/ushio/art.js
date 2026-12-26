@@ -15,20 +15,28 @@ function series(g) {
 const SC = { strip: [4, 96], hero: [38, 74], cover: [38, 90], row: [12, 88], end: [8, 60] };
 const gy = (w, k = 'strip') => SC[k][1] - w * (SC[k][1] - SC[k][0]) / 100;
 /* one smooth line through every move that never overshoots a value (monotone cubic); n: how many moves the full width stands for */
-function curve(ws, k, N) {
-  const n = ws.length - 1, h = 100 / (N || n || 1), y = ws.map((w) => gy(w, k)), d = y.slice(1).map((v, i) => v - y[i]), f = (v) => v.toFixed(2);
-  if (n < 1) return `M0 ${f(y[0])}h.01`;
-  const m = y.map((_, i) => (i === 0 ? d[0] : i === n ? d[n - 1] : d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i])));
-  let s = `M0 ${f(y[0])}`;
-  for (let i = 0; i < n; i++) s += `C${f((i + 1 / 3) * h)} ${f(y[i] + m[i] / 3)} ${f((i + 2 / 3) * h)} ${f(y[i + 1] - m[i + 1] / 3)} ${f((i + 1) * h)} ${f(y[i + 1])}`;
+const curve = (ws, k, N) => { const h = 100 / (N || ws.length - 1 || 1); return wave(ws.map((w, i) => [i * h, gy(w, k)])); };
+function wave(p) {
+  const n = p.length - 1, f = (v) => v.toFixed(2);
+  if (n < 1) return n < 0 ? '' : `M${f(p[0][0])} ${f(p[0][1])}h.01`;
+  const d = p.slice(1).map((q, i) => (q[1] - p[i][1]) / Math.max(1e-6, q[0] - p[i][0]));
+  const m = p.map((_, i) => (i === 0 ? d[0] : i === n ? d[n - 1] : d[i - 1] * d[i] <= 0 ? 0 : 2 * d[i - 1] * d[i] / (d[i - 1] + d[i])));
+  let s = `M${f(p[0][0])} ${f(p[0][1])}`;
+  for (let i = 0; i < n; i++) { const h = (p[i + 1][0] - p[i][0]) / 3; s += `C${f(p[i][0] + h)} ${f(p[i][1] + m[i] * h)} ${f(p[i + 1][0] - h)} ${f(p[i + 1][1] - m[i + 1] * h)} ${f(p[i + 1][0])} ${f(p[i + 1][1])}`; }
   return s;
+}
+/* the space between a line and the middle: yellow above it, blue below */
+function tint(p, m) {
+  if (p.length < 2) return '';
+  const c = wave(p), a = p[0][0].toFixed(2), b = p[p.length - 1][0].toFixed(2);
+  return `<svg width="100" height="${m}" viewBox="0 0 100 ${m}" preserveAspectRatio="none"><path class="g-yy" d="${c}L${b} 101L${a} 101Z"/></svg><svg y="${m}" width="100" height="${100 - m}" viewBox="0 ${m} 100 ${100 - m}" preserveAspectRatio="none"><path class="g-oo" d="${c}L${b} -1L${a} -1Z"/></svg>`;
 }
 /* The graph: one ink line, the even line across the middle, and the space between the two filled with the
    colour of whoever is ahead. Yellow above the middle is the user's lead, blue below it the opponent's. */
 function graph(ws, k = 'strip', N = 0) {
-  const c = curve(ws, k, N), m = gy(50, k), x = N ? (ws.length - 1) / N * 100 : 100, X = x.toFixed(2);
+  const c = curve(ws, k, N), m = gy(50, k), x = N ? (ws.length - 1) / N * 100 : 100, X = x.toFixed(2), h = 100 / (N || ws.length - 1 || 1);
   return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><rect class="g-o" width="${X}" height="100"/><path class="g-y" d="${c}L${X} 101L0 101Z"/>
-    <svg width="100" height="${m}" viewBox="0 0 100 ${m}" preserveAspectRatio="none"><path class="g-yy" d="${c}L${X} 101L0 101Z"/></svg><svg y="${m}" width="100" height="${100 - m}" viewBox="0 ${m} 100 ${100 - m}" preserveAspectRatio="none"><path class="g-oo" d="${c}L${X} -1L0 -1Z"/></svg>
+    ${tint(ws.map((w, i) => [i * h, gy(w, k)]), m)}
     <path class="g-m" d="M0 ${m}H100"/><path class="g-l" d="${c}"/></svg>`;
 }
 /* a game as a picture. Where nothing is known yet the paper stays hatched */
