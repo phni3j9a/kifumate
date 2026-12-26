@@ -56,6 +56,7 @@ import {
 import {
   candidateRows,
   comparisonPair,
+  followedLine,
   preferredResult,
   readingText,
   resolveRealtimeSelection,
@@ -121,6 +122,16 @@ function PlayerName({
     </View>
   );
 }
+
+/** リアルタイム解析で読んだ評価値。画面のグラフにだけ使い、保存した結果は変えない */
+interface Reads {
+  main: Readonly<Record<number, number>>;
+  branch: Readonly<Record<string, number>>;
+}
+const NO_READS: Reads = { main: {}, branch: {} };
+/** 分岐の `count` 手目の局面 */
+const branchKey = (branch: Branch, count: number) =>
+  [branch.base, ...branch.moves.slice(0, count).map((m) => m.usi)].join(" ");
 
 export default function GameScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -213,6 +224,20 @@ function GameView({ id }: { id: string }) {
   }, [isBranch, rt.hold, rt.quota]);
   const rtResult =
     rtKey === rt.positionKey && isBranch !== rt.hold ? rt.result : null;
+  // 本譜の分は「深く読む」を終えるまで、分岐の分はこの画面を閉じるまで覚えておく
+  const [reads, setReads] = useState(NO_READS);
+  const readNow = cp(rtResult?.score);
+  const readAt = branch && branchKey(branch, branch.at);
+  if (!rt.hold && reads.main !== NO_READS.main)
+    setReads({ ...reads, main: NO_READS.main });
+  else if (readNow !== null && readAt === null && reads.main[ply] !== readNow)
+    setReads({ ...reads, main: { ...reads.main, [ply]: readNow } });
+  else if (
+    readNow !== null &&
+    readAt !== null &&
+    reads.branch[readAt] !== readNow
+  )
+    setReads({ ...reads, branch: { ...reads.branch, [readAt]: readNow } });
   const rtBusy =
     isBranch &&
     rt.enabled &&
@@ -460,6 +485,7 @@ function GameView({ id }: { id: string }) {
     r.reading = readingText(position, r.pv);
   });
   let branchRow: CandidateRow | undefined;
+  let branchGraph: (number | null)[] = [];
   if (branch) {
     const baseResult = results.find((r) => r.ply === branch.base);
     const atBase =
@@ -470,8 +496,15 @@ function GameView({ id }: { id: string }) {
       ...(atBase?.mate ? [{ pv: atBase.mate.pv, score: atBase.score }] : []),
       ...(atBase?.candidates || []),
     ];
-    const matching = lines.find((l) =>
-      branch.moves.slice(0, branch.at).every((m, i) => l.pv[i] === m.usi),
+    const usis = branch.moves.map((m) => m.usi);
+    const matching = followedLine(lines, usis.slice(0, branch.at));
+    // 読んだ値がなければ、保存した読み筋に沿うあいだはその値。いま読んでいる局面は、結果が届くまで描かない
+    branchGraph = usis.map(
+      (_, i) =>
+        reads.branch[branchKey(branch, i + 1)] ??
+        (rtBusy && i + 1 === branch.at
+          ? null
+          : cp(followedLine(lines, usis.slice(0, i + 1))?.score)),
     );
     if (matching) {
       const pv = matching.pv.slice(branch.at),
@@ -680,7 +713,9 @@ function GameView({ id }: { id: string }) {
     if (!row.move) return;
     commit(row.move);
   }
-  function deepReadAt(target: number) {
+  /** 勝負所の手は、指す前の局面から読む。代わりの手を比べられるように */
+  function deepReadAt(marked: number) {
+    const target = Math.max(0, marked - 1);
     setSheet(null);
     if (rt.paid === false) {
       realtimeInfo();
@@ -694,6 +729,9 @@ function GameView({ id }: { id: string }) {
     else if (["offline", "failed", "off"].includes(rt.status))
       rtController.retry();
   }
+  // 深く読んでいる局面の次の手が、勝負所の手か
+  const reading =
+    rt.hold && !branch ? turns.find((t) => t.ply === ply + 1) : undefined;
   const isFavorite = !!(favorite ?? game.favorite);
   async function fav() {
     setSheet(null);
@@ -969,6 +1007,9 @@ function GameView({ id }: { id: string }) {
           realtimeResult={rtResult}
           realtimeRows={rtRows}
           realtimeSelected={rtSelected}
+          realtimeNote={
+            reading && `${reading.ply}手目 ${reading.text} を指す前の局面`
+          }
           onSelectRealtime={(i) => {
             const usi = rtRows[i]?.move?.usi;
             if (usi) setRealtimePick({ key: rtSelectionKey, usi });
@@ -1105,9 +1146,13 @@ function GameView({ id }: { id: string }) {
             labels={own ? ["あなた", "相手"] : ["先手", "後手"]}
             own={own}
             branch={
-              branch ? { base: branch.base, at: branch.at, value } : undefined
+              branch
+                ? { base: branch.base, at: branch.at, values: branchGraph }
+                : undefined
             }
+            reads={branch ? undefined : reads.main}
             onPly={jumpMain}
+            onBranch={step}
           />
         </View>
         <View style={s.spb} />
@@ -1217,7 +1262,7 @@ function GameView({ id }: { id: string }) {
                   : "none"
           }
           list={turns}
-          ply={ply}
+          ply={reading?.ply ?? ply}
           own={own}
           you={own ? "あなた" : sideOf(self)}
           opponent={own ? "相手" : "後手"}

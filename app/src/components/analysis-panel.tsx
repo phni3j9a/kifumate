@@ -90,6 +90,7 @@ export function AnalysisPanel({
   realtimeResult,
   realtimeRows = [],
   realtimeSelected = 0,
+  realtimeNote,
   onSelectRealtime,
   resumeRealtime,
   retryRealtime,
@@ -111,6 +112,8 @@ export function AnalysisPanel({
   realtimeResult?: RealtimeResult | null;
   realtimeRows?: CandidateRow[];
   realtimeSelected?: number;
+  /** どの局面を読んでいるかの説明 */
+  realtimeNote?: string;
   onSelectRealtime?: (i: number) => void;
   resumeRealtime?: () => void;
   retryRealtime?: () => void;
@@ -517,6 +520,14 @@ export function AnalysisPanel({
                   ? `深く読んだ結果${depthLabel}`
                   : "リアルタイム解析"}
               </Text>
+              {!!realtimeNote && (
+                <Text
+                  numberOfLines={1}
+                  style={font(500, 11.5, 1.45, colors.ink2)}
+                >
+                  {realtimeNote}
+                </Text>
+              )}
               {realtimeResult && (
                 <View
                   style={{ flexDirection: "row", alignItems: "center", gap: 5 }}

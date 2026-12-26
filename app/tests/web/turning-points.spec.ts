@@ -1,11 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { Color, Record as ShogiRecord } from "tsshogi";
-import {
-  analysisInput,
-  pointsFor,
-  startPly,
-} from "../../src/analysis/display";
+import { analysisInput, pointsFor, startPly } from "../../src/analysis/display";
 import { writeKif } from "../../src/core/kif";
 import { fakeAnalysis, sampleResults } from "../helpers/fake-analysis";
 import { seedSavedAnalysis } from "../helpers/seed-saved-analysis";
@@ -78,12 +74,12 @@ test("勝負所の一覧：未解析・解析中の案内、解析後は印の�
   );
   await expect(page.getByText("好手", { exact: true })).toHaveCount(0);
   await expect(page.getByText("深読み", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /5秒ずつ深く読みます/ })).toHaveCount(
-    0,
-  );
-  await expect(page.getByRole("button", { name: /深読みは、有料プラン/ })).toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByRole("button", { name: /5秒ずつ深く読みます/ }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /深読みは、有料プラン/ }),
+  ).toHaveCount(0);
 
   // 行を押すと、その手を指した局面へ移る（最初の悪手から開くときと同じ）
   await rows(page).nth(6).click();
@@ -133,9 +129,9 @@ test("勝負所の一覧：保存済みの深読みがある手には結果を�
   await entry(page).click();
   await expect(page.getByText("先手の勝率", { exact: true })).toBeVisible();
   await expect(page.getByText("深読み", { exact: true })).toHaveCount(3);
-  await expect(page.getByRole("button", { name: /5秒ずつ深く読みます/ })).toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByRole("button", { name: /5秒ずつ深く読みます/ }),
+  ).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: /精密解析でやり直しますか/ }),
   ).toHaveCount(0);
@@ -184,9 +180,9 @@ test("勝負所の一覧：印の付いた手がない対局は、その旨を�
     ),
   ).toBeVisible();
   await expect(rows(page)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /5秒ずつ深く読みます/ })).toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByRole("button", { name: /5秒ずつ深く読みます/ }),
+  ).toHaveCount(0);
 });
 
 test("勝負所の一覧：開いたまま初回の解析が終わったら、案内の前に一覧を閉じ、「見てみる」で最初の悪手の盤が見える", async ({
@@ -271,44 +267,53 @@ async function openSavedGame(page: Page) {
   await expect(entry(page)).toHaveAccessibleName(/^勝負所の一覧、\d+手$/);
 }
 
-test("勝負所の各手から深く読む：有料は同じ局面へ移り、保持中・休止中の解析をその場で開始・再開する", async ({
+test("勝負所の各手から深く読む：有料はその手を指す前の局面へ移り、保持中・休止中の解析をその場で開始・再開する", async ({
   page,
 }) => {
   const fake = await fakeAnalysis(page);
   await openSavedGame(page);
   const deep = (ply: number) =>
-    page.getByRole("button", { name: `${ply}手目を深く読む`, exact: true });
+    page.getByRole("button", {
+      name: `${ply}手目を指す前の局面を深く読む`,
+      exact: true,
+    });
   const board = (ply: number) =>
     page.getByRole("img", { name: `${ply}手目の盤面`, exact: true });
 
   await entry(page).click();
   await deep(54).click();
   await expect(page.getByRole("heading", { name: /^勝負所/ })).toHaveCount(0);
-  await expect(board(54)).toBeVisible();
+  // 代わりの手を比べられるように、悪手を指す前の局面を読む
+  await expect(board(53)).toBeVisible();
+  await expect(page.getByText("54手目 △1五角 を指す前の局面")).toBeVisible();
   await expect.poll(() => fake.rt.requests.length).toBe(1);
   expect(fake.rt.requests[0]).toMatchObject({
     method: "POST",
     input: { hold: true },
   });
-  expect(fake.rt.requests[0]!.input.moves).toHaveLength(54);
+  expect(fake.rt.requests[0]!.input.moves).toHaveLength(53);
   expect(fake.rt.requests[0]!.input.moves.at(-1)).toBe(
-    sample.positions[54].move.usi,
+    sample.positions[53].move.usi,
   );
   await expect(page.getByText("深く読んだ結果（深さ10）")).toBeVisible();
 
   // 保持中に別の行を押すと、新しいPOSTではなくその局面へのPUTになる。
   fake.rt.status = "paused";
   await entry(page).click();
+  // いま読んでいる手の行を強調する
+  await expect(
+    page.getByRole("button", { name: /^54手目 △1五角/ }),
+  ).toHaveAttribute("aria-selected", "true");
   await deep(44).click();
-  await expect(board(44)).toBeVisible();
+  await expect(board(43)).toBeVisible();
   await expect.poll(() => fake.rt.requests.length).toBe(2);
   expect(fake.rt.requests[1]).toMatchObject({
     method: "PUT",
     input: { hold: true },
   });
-  expect(fake.rt.requests[1]!.input.moves).toHaveLength(44);
+  expect(fake.rt.requests[1]!.input.moves).toHaveLength(43);
   expect(fake.rt.requests[1]!.input.moves.at(-1)).toBe(
-    sample.positions[44].move.usi,
+    sample.positions[43].move.usi,
   );
   await expect(page.getByText("休止中", { exact: true })).toBeVisible();
 
@@ -321,7 +326,7 @@ test("勝負所の各手から深く読む：有料は同じ局面へ移り、�
     method: "PUT",
     input: { hold: true },
   });
-  expect(fake.rt.requests[2]!.input.moves).toHaveLength(44);
+  expect(fake.rt.requests[2]!.input.moves).toHaveLength(43);
   await expect(page.getByText("休止中", { exact: true })).toHaveCount(0);
 
   // 通信失敗で局面を保持したままでも、同じ行から再試行できる。
@@ -333,8 +338,13 @@ test("勝負所の各手から深く読む：有料は同じ局面へ移り、�
   await entry(page).click();
   await deep(54).click();
   await expect(page.getByText("深く読んだ結果（深さ10）")).toBeVisible();
-  expect(fake.rt.requests.at(-1)?.input.moves).toHaveLength(54);
+  expect(fake.rt.requests.at(-1)?.input.moves).toHaveLength(53);
   expect(fake.rt.requests.at(-1)?.input.hold).toBe(true);
+  // 1手進めると、その手を指した局面を読み、説明は消える
+  await button(page, "1手進む").click();
+  await expect(board(54)).toBeVisible();
+  await expect.poll(() => fake.rt.requests.at(-1)?.input.moves.length).toBe(54);
+  await expect(page.getByText(/を指す前の局面$/)).toHaveCount(0);
   expect(fake.errors).toEqual([]);
 });
 
@@ -349,7 +359,10 @@ test("勝負所の各手から深く読む：無料はシートを閉じて有�
     .getAttribute("aria-label");
   await entry(page).click();
   await page
-    .getByRole("button", { name: "54手目を深く読む", exact: true })
+    .getByRole("button", {
+      name: "54手目を指す前の局面を深く読む",
+      exact: true,
+    })
     .click();
   await expect(page.getByRole("heading", { name: /^勝負所/ })).toHaveCount(0);
   await expect(
@@ -388,11 +401,14 @@ test("勝負所の各手から深く読む：権利確認中に押して無料�
   await openSavedGame(page);
   await entry(page).click();
   await page
-    .getByRole("button", { name: "54手目を深く読む", exact: true })
+    .getByRole("button", {
+      name: "54手目を指す前の局面を深く読む",
+      exact: true,
+    })
     .click();
   await expect(button(page, "終了")).toBeVisible();
   await expect(
-    page.getByRole("img", { name: "54手目の盤面", exact: true }),
+    page.getByRole("img", { name: "53手目の盤面", exact: true }),
   ).toBeVisible();
   releaseEntitlement();
   releaseRealtime();

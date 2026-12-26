@@ -49,11 +49,13 @@ export function TurningPointsSheet({
   /** none：未解析、running：解析中・解析待ち、partial：復元した途中結果、done：解析済み */
   state: "none" | "running" | "partial" | "done";
   list: TurningPoint[];
+  /** 強調する行。盤に出ている手、または、その手前を深く読んでいる手 */
   ply: number;
   own: boolean;
   you: string;
   opponent: string;
   onJump: (ply: number) => void;
+  /** その手を指す前の局面を、リアルタイム解析で読む */
   onDeepRead: (ply: number) => void;
 }) {
   const [row, setRow] = useState<{ y: number; height: number } | null>(null);
@@ -184,7 +186,7 @@ export function TurningPointsSheet({
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`${t.ply}手目を深く読む`}
+                  accessibilityLabel={`${t.ply}手目を指す前の局面を深く読む`}
                   onPress={() => onDeepRead(t.ply)}
                   style={s.actionRow}
                 >

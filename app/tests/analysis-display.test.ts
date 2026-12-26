@@ -6,6 +6,8 @@ import {
   analysisInput,
   candidateRows,
   cp,
+  followedLine,
+  graphScale,
   pointsFor,
   readingText,
   resolveRealtimeSelection,
@@ -47,6 +49,48 @@ test("API入力に名前を含めず、開始局面と本譜だけ（現在の�
   assert.equal(i.moves.length, 5);
   assert.equal(r.current.ply, 2);
   assert.equal(i.initial, r.initialPosition.sfen);
+});
+test("グラフの目盛り：本譜は等間隔、分岐では分かれた手から右だけ1手の幅を広げ、位置から手数へ戻せる", () => {
+  const near = (a: number, b: number) =>
+    assert.ok(Math.abs(a - b) < 1e-9, `${a} と ${b}`);
+  const plain = graphScale(100, 35, 335);
+  assert.deepEqual([0, 50, 100].map(plain.x), [35, 185, 335]);
+  near(plain.ply(185), 50);
+
+  // 100手の真ん中から3手。本譜のままなら1手3px
+  const s = graphScale(100, 35, 335, { base: 50, count: 3 });
+  assert.equal(s.x(50), 185);
+  assert.equal(s.step, 26);
+  assert.equal(s.x(53) - s.x(50), 78);
+  for (const ply of [0, 25, 50, 51, 53, 55]) near(s.ply(s.x(ply)), ply);
+
+  // 終わり近く・最終手・開始局面・長い手順のどれでも、分岐は右端までに収まり、場所がなくならない
+  for (const [total, base, count] of [
+    [100, 95, 2],
+    [100, 100, 1],
+    [100, 0, 4],
+    [120, 60, 40],
+    [5, 2, 3],
+    [1, 1, 1],
+  ] as const) {
+    const s = graphScale(total, 35, 335, { base, count });
+    assert.ok(s.x(base) >= 35 && s.x(base) <= 335 - 150, `${base}手目から`);
+    assert.ok(s.x(base + count) <= 335, `${count}手の分岐`);
+    assert.ok(s.step > 0);
+    near(s.ply(s.x(base + count)), base + count);
+  }
+  // 開始局面からの分岐では、左に置く本譜がない
+  assert.equal(graphScale(100, 35, 335, { base: 0, count: 2 }).ply(20), 0);
+});
+test("保存した読み筋は、分岐の手順がそのまま続いているあいだだけ使う", () => {
+  const lines = [
+    { pv: ["7g7f", "3c3d"], id: 1 },
+    { pv: ["7g7f", "8c8d", "2g2f"], id: 2 },
+  ];
+  assert.equal(followedLine(lines, ["7g7f"])?.id, 1);
+  assert.equal(followedLine(lines, ["7g7f", "8c8d"])?.id, 2);
+  assert.equal(followedLine(lines, ["7g7f", "3c3d", "2g2f"]), undefined);
+  assert.equal(followedLine(lines, ["2g2f"]), undefined);
 });
 test("先手評価を自分の側へ変換し、探索のmateスコアを詰み確定とはしない", () => {
   const score: Score = { kind: "mate", value: null, winner: "gote" };

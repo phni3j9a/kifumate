@@ -217,6 +217,54 @@ export function phaseRanges(record: ShogiRecord) {
   ];
 }
 
+/** 分岐のグラフで、分かれた手から右に最低限とる幅と、1手の幅 */
+const BRANCH_AREA = 150,
+  BRANCH_STEP = 26;
+/**
+ * グラフの横の目盛り（手数と位置の対応）。数手の分岐は100手を超えるグラフの中では点にしか見えないので、
+ * 分岐を描くときは、分かれた手から右だけ1手の幅を広げる。
+ */
+export function graphScale(
+  total: number,
+  left: number,
+  right: number,
+  branch?: { base: number; count: number },
+) {
+  const step = (right - left) / Math.max(1, total);
+  if (!branch)
+    return {
+      step,
+      x: (ply: number) => left + step * ply,
+      ply: (x: number) => (x - left) / step,
+    };
+  const { base, count } = branch;
+  const from = Math.max(
+    left,
+    Math.min(left + step * base, right - BRANCH_AREA),
+  );
+  const before = base ? (from - left) / base : 0;
+  const wide = Math.min(
+    Math.max(step, BRANCH_STEP),
+    (right - from - 16) / (count + 0.6),
+  );
+  return {
+    step: wide,
+    x: (ply: number) =>
+      ply <= base ? left + before * ply : from + wide * (ply - base),
+    ply: (x: number) =>
+      x > from
+        ? base + (x - from) / wide
+        : before
+          ? Math.min(base, (x - left) / before)
+          : base,
+  };
+}
+/** 保存した読み筋のうち、分岐の手順がそのまま続いているもの */
+export const followedLine = <T extends { pv: string[] }>(
+  lines: T[],
+  moves: string[],
+) => lines.find((l) => moves.every((usi, i) => l.pv[i] === usi));
+
 export interface CandidateRow {
   label: string;
   text: string;

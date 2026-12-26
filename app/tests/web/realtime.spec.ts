@@ -1,6 +1,10 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { analysisInput, readingText } from "../../src/analysis/display";
+import {
+  analysisInput,
+  graphScale,
+  readingText,
+} from "../../src/analysis/display";
 import { readKif } from "../../src/core/kif";
 import { fakeAnalysis, makeResults } from "../helpers/fake-analysis";
 import { seedSavedAnalysis } from "../helpers/seed-saved-analysis";
@@ -30,6 +34,41 @@ const move = async (p: Page, f: number, from: number, to: number) => {
   await p.getByTestId(`square-${f}-${from}`).click();
   await p.getByTestId(`square-${f}-${to}`).click();
 };
+const graphOf = (p: Page) => p.getByRole("slider", { name: /形勢グラフ/ });
+/** グラフに描かれたもの。属性の並び順は、結果より先にグラフが出たかどうかで変わるので、そろえて比べる */
+const drawing = (p: Page) =>
+  graphOf(p).evaluate((el) =>
+    [...el.querySelectorAll("*")]
+      .map((e) =>
+        [
+          e.tagName,
+          ...[...e.attributes].map((a) => `${a.name}=${a.value}`).sort(),
+          e.children.length ? "" : e.textContent,
+        ].join(" "),
+      )
+      .join("\n"),
+  );
+/** グラフの線が通る点の数。値のある局面の数と同じになる */
+const linePoints = async (p: Page) =>
+  (
+    (await graphOf(p)
+      .locator('path[fill="none"][stroke-linecap="round"]')
+      .first()
+      .getAttribute("d")) ?? ""
+  ).split(/[ML]/).length - 1;
+/** グラフの中での手数の位置。余白は graph.tsx の padL・padR と同じ */
+async function plyOnGraph(
+  p: Page,
+  total: number,
+  branch?: { base: number; count: number },
+) {
+  const box = (await graphOf(p).boundingBox())!;
+  const scale = graphScale(total, 35, box.width - 10, branch);
+  return (ply: number) => ({
+    x: box.x + scale.x(ply),
+    y: box.y + box.height / 2,
+  });
+}
 async function open(p: Page) {
   await p.goto("/");
   await button(p, "棋譜を取り込む").click();
@@ -173,9 +212,14 @@ test("グラフで本譜へ飛ぶと解析を停止し、2手の分岐を一度�
   await move(page, 2, 7, 6);
   await move(page, 3, 3, 4);
   await expect.poll(() => fake.rt.requests.at(-1)?.input.moves.length).toBe(2);
-  const graph = page.getByRole("slider", { name: /形勢グラフ/ });
-  await graph.click();
+  await expect.poll(() => linePoints(page)).toBe(2);
+  // 分岐の線の先には、本譜の続きだけがある
+  const mainEnd = (await plyOnGraph(page, 5, { base: 0, count: 2 }))(5);
+  await page.mouse.click(mainEnd.x, mainEnd.y);
   await expect.poll(() => fake.rt.stops).toBe(1);
+  await expect(
+    page.getByRole("img", { name: "5手目の盤面", exact: true }),
+  ).toBeVisible();
   const undo = button(page, "分岐に戻る");
   await button(page, "深く読む").click();
   await expect.poll(() => fake.rt.requests.at(-1)?.input.hold).toBe(true);
@@ -196,7 +240,7 @@ test("グラフで本譜へ飛ぶと解析を停止し、2手の分岐を一度�
   await expect(
     page.getByRole("img", { name: "分岐1手目の盤面" }),
   ).toBeVisible();
-  await graph.click();
+  await page.mouse.click(mainEnd.x, mainEnd.y);
   await expect(undo).toBeVisible();
   await button(page, "戻る").click();
   await expect(page.getByRole("tab", { name: "棋譜" })).toBeVisible();
@@ -206,7 +250,7 @@ test("グラフで本譜へ飛ぶと解析を停止し、2手の分岐を一度�
   );
 });
 
-test("本譜では深く読むまで送信せず、結果・矢印だけを更新し、保存済みの候補とグラフは保つ", async ({
+test("本譜では深く読むまで送信せず、結果・矢印・グラフを更新し、保存済みの候補は保つ。終えるとグラフも戻る", async ({
   page,
 }) => {
   const fake = await fakeAnalysis(page);
@@ -217,8 +261,7 @@ test("本譜では深く読むまで送信せず、結果・矢印だけを更�
   await button(page, "1手進む").click();
   await button(page, "1手戻る").click();
   expect(fake.rt.requests).toHaveLength(0);
-  const graph = page.getByRole("slider", { name: /形勢グラフ/ });
-  const savedGraph = await graph.innerHTML();
+  const savedGraph = await drawing(page);
   const arrow = page
     .getByRole("img", { name: "開始局面の盤面", exact: true })
     .locator('line[stroke="#19C6A5"][stroke-width="15"]');
@@ -253,7 +296,8 @@ test("本譜では深く読むまで送信せず、結果・矢印だけを更�
     method: "POST",
     input: { moves: [], hold: true },
   });
-  const deepGraph = await graph.innerHTML();
+  const deepGraph = await drawing(page);
+  expect(deepGraph).not.toBe(savedGraph);
   fake.rt.result = {
     ...result,
     depth: 14,
@@ -265,7 +309,8 @@ test("本譜では深く読むまで送信せず、結果・矢印だけを更�
   };
   await expect(page.getByText("深く読んだ結果（深さ14）")).toBeVisible();
   await expect(page.getByText(/2六歩.+77/)).toBeVisible();
-  expect(await graph.innerHTML()).toBe(deepGraph);
+  // 読み進むと、グラフもその値に変わる
+  await expect.poll(() => drawing(page)).not.toBe(deepGraph);
   await expect(button(page, "最善")).toBeVisible();
   expect(fake.requests).toHaveLength(1);
   expect(fake.rt.requests).toHaveLength(1);
@@ -292,11 +337,160 @@ test("本譜では深く読むまで送信せず、結果・矢印だけを更�
   await expect(button(page, "深く読む")).toBeVisible();
   await expect(page.getByText(/深く読んだ結果/)).toHaveCount(0);
   await expect(arrow).toHaveAttribute("x2", savedArrow!);
-  expect(await graph.innerHTML()).toBe(savedGraph);
+  await expect.poll(() => drawing(page)).toBe(savedGraph);
   await page.reload();
   await expect(button(page, "最善")).toBeVisible();
-  expect(await graph.innerHTML()).toBe(savedGraph);
+  expect(await drawing(page)).toBe(savedGraph);
   expect(fake.rt.requests).toHaveLength(4);
+  expect(fake.errors).toEqual([]);
+});
+
+/** 開始局面から5手の、保存済みの解析がある対局を開く */
+async function openAnalyzed(page: Page, mode: "std" | "precise" = "std") {
+  await open(page);
+  const input = { ...analysisInput(readKif(kif)), mode };
+  await seedSavedAnalysis(page, {
+    ...input,
+    results: makeResults(input),
+    jobId: "saved",
+  });
+  await page.reload();
+  await expect(button(page, "最善")).toBeVisible();
+}
+const board = (page: Page, name: string) =>
+  page.getByRole("img", { name: `${name}の盤面`, exact: true });
+
+test("深く読むあいだに進めた局面は、読んだ値のままグラフに残り、終えると消える", async ({
+  page,
+}) => {
+  const fake = await fakeAnalysis(page);
+  await openAnalyzed(page);
+  await button(page, "1手進む").click();
+  await expect(board(page, "1手目")).toBeVisible();
+  const saved = await drawing(page);
+  await button(page, "1手戻る").click();
+  fake.rt.result = rtResult(0, 12, [
+    { move: "2g2f", score: 900, pv: ["2g2f"] },
+  ]);
+  await button(page, "深く読む").click();
+  await expect(page.getByText("深く読んだ結果（深さ12）")).toBeVisible();
+  fake.rt.result = rtResult(1, 13, [{ move: "3c3d", score: 25, pv: ["3c3d"] }]);
+  await button(page, "1手進む").click();
+  await expect(page.getByText("深く読んだ結果（深さ13）")).toBeVisible();
+  // 1手目の値は保存した解析と同じ。それでも0手目の描き変えが残っている
+  await expect.poll(() => drawing(page)).not.toBe(saved);
+  expect(await linePoints(page)).toBe(6);
+  await button(page, "終了").click();
+  await expect.poll(() => drawing(page)).toBe(saved);
+  // もう一度始めても、前に読んだ値は出てこない
+  await button(page, "深く読む").click();
+  await expect(page.getByText("深く読んだ結果（深さ13）")).toBeVisible();
+  const again = await drawing(page);
+  await button(page, "終了").click();
+  await expect.poll(() => fake.rt.stops).toBe(2);
+  fake.rt.result = undefined;
+  await page.reload();
+  await expect(button(page, "最善")).toBeVisible();
+  await button(page, "1手進む").click();
+  fake.rt.result = rtResult(1, 13, [{ move: "3c3d", score: 25, pv: ["3c3d"] }]);
+  await button(page, "深く読む").click();
+  await expect(page.getByText("深く読んだ結果（深さ13）")).toBeVisible();
+  await expect.poll(() => drawing(page)).toBe(again);
+  expect(fake.errors).toEqual([]);
+});
+
+test("分岐のあいだは形勢グラフを分岐の値に描き変え、触って分岐の中も本譜も動ける。本譜に戻ると元のグラフに戻る", async ({
+  page,
+}) => {
+  const fake = await fakeAnalysis(page);
+  await openAnalyzed(page);
+  const graph = graphOf(page);
+  const label = (text: string) => graph.getByText(text, { exact: true });
+  await button(page, "1手進む").click();
+  await button(page, "1手進む").click();
+  const saved = await drawing(page);
+  expect(await linePoints(page)).toBe(6);
+
+  // 2手目から3手。本譜の2手目までと、分岐の3手をひとつの線でつなぐ
+  await move(page, 2, 7, 6);
+  await expect.poll(() => linePoints(page)).toBe(4);
+  await move(page, 8, 3, 4);
+  await expect.poll(() => linePoints(page)).toBe(5);
+  await move(page, 2, 6, 5);
+  await expect.poll(() => linePoints(page)).toBe(6);
+  await expect(label("分岐")).toBeVisible();
+  await expect(label("終盤")).toHaveCount(0);
+  // 点線で足すのではなく、線そのものを描き変える
+  await expect(graph.locator("[stroke-dasharray]")).toHaveCount(0);
+  const tried = await drawing(page);
+
+  // 分岐の線に触れると、分岐の中を動く。端を越えてなぞっても分岐から出ない
+  const at = await plyOnGraph(page, 5, { base: 2, count: 3 });
+  await page.mouse.click(at(3).x, at(3).y);
+  await expect(board(page, "分岐1手目")).toBeVisible();
+  await page.mouse.move(at(3).x, at(3).y);
+  await page.mouse.down();
+  await page.mouse.move(at(4).x, at(4).y, { steps: 3 });
+  await expect(board(page, "分岐2手目")).toBeVisible();
+  await page.mouse.move(at(5).x + 9, at(5).y, { steps: 3 });
+  await expect(board(page, "分岐3手目")).toBeVisible();
+  await page.mouse.move(at(0).x, at(0).y, { steps: 3 });
+  await expect(board(page, "分岐1手目")).toBeVisible();
+  await page.mouse.up();
+  // 戻っても、先の手の値は残っている
+  await expect.poll(() => linePoints(page)).toBe(6);
+  await button(page, "最後へ").click();
+  await expect.poll(() => drawing(page)).toBe(tried);
+
+  // 分かれた手より左に触れると本譜へ戻る。目盛りが変わっても、指の下の手が飛ばない
+  await page.mouse.move(at(1).x, at(1).y);
+  await page.mouse.down();
+  await expect(board(page, "1手目")).toBeVisible();
+  await page.mouse.move(at(1).x + 2, at(1).y);
+  await expect(board(page, "1手目")).toBeVisible();
+  await page.mouse.up();
+  await expect(label("分岐")).toHaveCount(0);
+  await button(page, "1手進む").click();
+  await expect(board(page, "2手目")).toBeVisible();
+  await expect.poll(() => drawing(page)).toBe(saved);
+  expect(fake.errors).toEqual([]);
+});
+
+test("未解析の対局の分岐でも、読んだ値でグラフを描く", async ({ page }) => {
+  const fake = await fakeAnalysis(page);
+  await open(page);
+  const graph = graphOf(page);
+  const hint = graph.getByText("解析すると、ここに形勢グラフが出ます");
+  await expect(hint).toHaveCount(2); // 白いふちどりと文字
+  await move(page, 2, 7, 6);
+  await expect(graph.getByText("分岐", { exact: true })).toBeVisible();
+  await expect(hint).toHaveCount(0);
+  await button(page, "本譜に戻る").first().click();
+  await expect(hint).toHaveCount(2);
+  expect(fake.errors).toEqual([]);
+});
+
+test("無料の分岐：値が出ないあいだは保存したグラフのままにし、保存した読み筋に沿えばその値で描く", async ({
+  page,
+}) => {
+  const fake = await fakeAnalysis(page);
+  fake.paid = false;
+  await openAnalyzed(page, "precise");
+  const saved = await drawing(page);
+  await move(page, 1, 7, 6);
+  await expect(board(page, "分岐1手目")).toBeVisible();
+  await expect(page.getByText("評価値は出ません")).toBeVisible();
+  expect(await drawing(page)).toBe(saved);
+  await button(page, "本譜に戻る").first().click();
+
+  await button(page, "2位").click();
+  await button(page, "この手を盤で試す").click();
+  await expect(board(page, "分岐1手目")).toBeVisible();
+  await expect(graphOf(page).getByText("分岐", { exact: true })).toBeVisible();
+  expect(await linePoints(page)).toBe(2);
+  await button(page, "本譜に戻る").first().click();
+  await expect.poll(() => drawing(page)).toBe(saved);
+  expect(fake.rt.requests).toEqual([]);
   expect(fake.errors).toEqual([]);
 });
 
