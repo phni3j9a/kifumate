@@ -50,6 +50,8 @@ const Rider = {
   },
   /* the strip changed size: go straight to the new spot */
   fit() { if (this.el && GM.g && topNow && this.x >= 0) { this.x = -1; this.vy = this.va = 0; Live.aim(true); this.to(topNow, atNow(topNow)); } },
+  /* the strip is changing its height: stay on the line */
+  follow() { if (this.el && GM.g && topNow && this.x >= 0) this.to(topNow, atNow(topNow)); },
   run() {
     if (this.raf) return;
     let last = performance.now();

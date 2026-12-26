@@ -2,7 +2,10 @@
    Two full-size fields carry the same grid, one in the opponent's blue and one in the user's yellow;
    names and buttons stand in front of both. The yellow one is clipped along the waterline, so everything drawn on it changes
    colour exactly where the water reaches. The waterline is the win rate. */
-const U = { x: 12, y: 52, cw: 40, ch: 43.5, w: 384, h: 488 };
+/* the pieces in hand stand in a column on either side of the board: the opponent's at the upper left, the user's at the lower
+   right. The names are one line each, above and below. All the height that is left goes to the graph.
+   tr: where the two stands begin, hs: from one piece in hand to the next, nm: the line of a name */
+const U = { x: 41, y: 34, cw: 40, ch: 43.5, w: 450, h: 450, tr: [4, 413], tw: 33, hs: 41, nm: 20 };
 const HAND = 'RBGSNLP';
 
 /* a spring for the level, plus waves that swell with the change and die away */
@@ -71,7 +74,7 @@ const Stage = {
     const dots = [[3, 3], [6, 3], [3, 6], [6, 6]].map(([a, b]) => `<circle cx="${U.x + a * U.cw}" cy="${U.y + b * U.ch}" r="2.600"/>`).join('');
     const field = (c) => `<div class="fld ${c}">
       <svg class="gauge"></svg>
-      <div class="ug"><svg class="grid" viewBox="0 0 ${U.w} ${U.h}"><rect x="${U.x}" y="${U.y}" width="${U.cw * 9}" height="${U.ch * 9}" rx="9"/><path d="${lines}"/>${dots}<g class="co"></g></svg></div></div>`;
+      <div class="ug"><svg class="grid" viewBox="0 0 ${U.w} ${U.h}"><rect x="${U.x}" y="${U.y}" width="${U.cw * 9}" height="${U.ch * 9}" rx="9"/><path d="${lines}"/>${dots}<g class="co"></g><rect class="ty"/><rect class="ty"/></svg></div></div>`;
     $('#stage').innerHTML = `${field('opp')}<div class="fld mid"></div>${field('own')}<svg class="foam"><path/><path/></svg>
       <div class="ug"><div class="nm no" data-nm="o"></div><div class="nm ny" data-nm="y"></div></div>
       <div class="hd"><span class="hb">${ic('back')}</span><span class="ht" data-nm="t"></span><span class="hb">${ic('more')}</span></div>
@@ -90,12 +93,12 @@ const Stage = {
   },
   say(k, html) { for (const n of $$(`[data-nm="${k}"]`, this.el)) if (n._h !== html) { n._h = html; n.innerHTML = html; } },
   xy(f, r) { const b = this.bottom === 's'; return [U.x + (b ? 9 - f : f - 1) * U.cw, U.y + (b ? r - 1 : 9 - r) * U.ch]; },
-  /* where each piece in hand sits: the user's at the lower right, the opponent's at the upper left */
+  /* where each piece in hand stands, rook first, pawns last: the opponent's from the top down, the user's down to the last rank */
   slots(st) {
     const out = {};
     for (const s of ['s', 'g']) {
-      const ks = [...HAND].filter((k) => st.some((p) => p.hand && p.side === s && p.k === k)), own = s === this.bottom, step = 31;
-      ks.forEach((k, i) => { out[s + k] = own ? [U.x + 360 - (ks.length - i) * step - 3, U.y + 391.5 + 3] : [U.x - 5 + i * step, -1]; });
+      const ks = [...HAND].filter((k) => st.some((p) => p.hand && p.side === s && p.k === k)), own = s === this.bottom, x = U.tr[+own] + U.tw / 2 - U.cw / 2, y = own ? U.y + U.ch * 9 - ks.length * U.hs - 4 : U.y + 4;
+      ks.forEach((k, i) => { out[s + k] = [x, y + i * U.hs - 1]; });
     }
     return out;
   },
@@ -106,16 +109,26 @@ const Stage = {
     st.forEach((p, i) => {
       const d = this.nodes[i], own = p.side === this.bottom, sz = SZ[p.k], b = d.lastChild, t = face(p, this.bottom);
       let x, y, s = sz;
-      if (p.hand) { [x, y] = sl[p.side + p.k]; s = .8; n[p.side + p.k] = (n[p.side + p.k] || 0) + 1; } else [x, y] = this.xy(p.f, p.r);
+      if (p.hand) { [x, y] = sl[p.side + p.k]; s = .86; n[p.side + p.k] = (n[p.side + p.k] || 0) + 1; } else [x, y] = this.xy(p.f, p.r);
       d.style.transform = `translate(${x}px,${y}px) rotate(${own ? 0 : 180}deg) scale(${s})`;
       if (b.textContent !== t) b.textContent = t;
       d.className = `pc ${own ? 'a' : 'b'}${p.prom ? ' pr' : ''}${last && !p.hand && last.to === toSq(p.f, p.r) ? ' last' : ''}`;
     });
-    for (const c of $$('.cnt', this.el)) { const k = c.dataset.k, v = n[k]; c.hidden = !(v > 1); if (v > 1) { c.textContent = v; c.style.transform = `translate(${sl[k][0] + 25}px,${sl[k][1] + (k[0] === this.bottom ? 24 : 1)}px)`; } }
+    for (const c of $$('.cnt', this.el)) { const k = c.dataset.k, v = n[k]; c.hidden = !(v > 1); if (v > 1) { c.textContent = v; c.style.transform = `translate(${sl[k][0] + 23}px,${sl[k][1] + (k[0] === this.bottom ? 28 : -1)}px)`; } }
+    this.stands(sl);
     let h = '';
     if (last) { for (const q of [last.from, last.to]) if (q) { const [x, y] = this.xy(...sq(q)); h += `<i class="${q === last.to ? 'to' : 'fr'}" style="transform:translate(${x}px,${y}px)"></i>`; } }
     $('.hls', this.el).innerHTML = h;
     this.arrow(null); this.badge(null); this.dots(null);
+  },
+  /* a stand is as long as it has to be; without pieces there is none */
+  stands(sl) {
+    for (const g of $$('.grid', this.el)) $$('.ty', g).forEach((r, own) => {
+      const n = Object.keys(sl).filter((k) => (k[0] === this.bottom) === !!own).length, h = n * U.hs + 8;
+      if (r._n === n) return;
+      r._n = n; r.style.display = n ? '' : 'none';
+      for (const [a, v] of Object.entries({ x: U.tr[own], y: own ? U.y + U.ch * 9 - h : U.y, width: U.tw, height: h, rx: 9 })) r.setAttribute(a, v);
+    });
   },
   /* a stamp on the piece that just moved */
   badge(m) {
@@ -127,7 +140,7 @@ const Stage = {
   /* where a move starts and where it lands; null when the piece is not in hand */
   ends(usi, side) {
     const c = ([x, y]) => [x + U.cw / 2, y + U.ch / 2], h = usi[1] === '*' ? this.slots(this.st)[side + usi[0]] : null;
-    return usi[1] === '*' && !h ? null : [h ? [h[0] + 20, h[1] + 18] : c(this.xy(...sq(usi.slice(0, 2)))), c(this.xy(...sq(usi.slice(2, 4))))];
+    return usi[1] === '*' && !h ? null : [h ? c(h) : c(this.xy(...sq(usi.slice(0, 2)))), c(this.xy(...sq(usi.slice(2, 4))))];
   },
   /* the outline of an arrow for one move; k0: how thick */
   arrowD(usi, side, k0 = 1) {
@@ -167,18 +180,22 @@ const Stage = {
     const n = $('#pcn');
     if (n) n.firstChild.data = clamp(Math.round(l === this.tide?.to ? this.w : this.wOf(l)), 0, 100);
   },
-  /* p: 0 = the board fills the stage, 1 = the panel is pulled up and the board steps back */
+  /* the height the stage would like to have: the board as wide as the screen allows */
+  want: () => U.h * (PH.clientWidth - 2) / U.w,
+  /* p: 0 = the board fills the stage, 1 = the panel is pulled up and the board steps back; when it gets small, the two lines
+     with the names make way */
   layout(H, consoleTop, p, still) {
     this.W = PH.clientWidth; this.H = consoleTop + 24; this.p = p;
     this.el.style.height = this.H + 'px';
     const hd = $('.hd', this.el).offsetHeight, room = consoleTop - hd - 4;
-    this.s = Math.min((this.W - 6) / U.w, room / U.h);
-    const x = (this.W - U.w * this.s) / 2, y = hd + Math.max(0, (room - U.h * this.s) / 2);
+    const k = clamp((.7 - room / U.h) / .08, 0, 1), h = U.h - 2 * U.nm * k;
+    this.s = Math.min((this.W - 2) / U.w, room / h);
+    const x = (this.W - U.w * this.s) / 2, y = hd + Math.max(0, (room - h * this.s) / 2) - U.nm * k * this.s;
     this.y50 = y + (U.y + U.ch * 4.5) * this.s;
     for (const g of $$('.ug', this.el)) g.style.transform = `translate(${x}px,${y}px) scale(${this.s})`;
-    this.el.classList.toggle('far', this.s < .7);
+    this.el.classList.toggle('far', k > 0);
     let g = '';
-    for (let i = 1; i < 20; i++) { const yy = this.yOf(i * 5).toFixed(1); g += `<path d="M0 ${yy}h${i === 10 ? 13 : i % 2 ? 4 : 7}" ${i === 10 ? 'class="c"' : ''}/>`; }
+    for (let i = 1; i < 20; i++) { const yy = this.yOf(i * 5).toFixed(1); g += `<path d="M0 ${yy}h${i === 10 ? 13 : i % 2 ? 2.5 : 4.5}" ${i === 10 ? 'class="c"' : ''}/>`; }
     for (const s of $$('.gauge', this.el)) s.innerHTML = g;
     this.tide.set(this.yOf(this.w), still);
   },
@@ -186,7 +203,7 @@ const Stage = {
     this.bottom = bottom;
     const b = bottom === 's';
     let h = '';
-    for (let i = 1; i <= 9; i++) { h += `<text x="${U.x + (b ? 9 - i : i - 1) * U.cw + 20}" y="${U.y - 3.500}">${i}</text><text class="k" x="${U.x + 366.500}" y="${U.y + (b ? i - 1 : 9 - i) * U.ch + 25}">${KAN[i]}</text>`; }
+    for (let i = 1; i <= 9; i++) { h += `<text x="${U.x + (b ? 9 - i : i - 1) * U.cw + 20}" y="${U.y - 3.500}">${i}</text><text class="k" x="${U.x + 366}" y="${U.y + (b ? i - 1 : 9 - i) * U.ch + 25}">${KAN[i]}</text>`; }
     for (const g of $$('.co', this.el)) g.innerHTML = h;
   },
 
@@ -206,7 +223,7 @@ const Stage = {
       if (i >= 0 && !(this.pick && this.pick.i === i)) this.take(i); else this.unpick();
       return;
     }
-    const sl = this.slots(this.st), hit = Object.entries(sl).find(([k, [a, c]]) => k[0] === side && x >= a + 3 && x < a + 36 && y >= c - 4 && y < c + 46);
+    const sl = this.slots(this.st), low = side === this.bottom, hit = Object.entries(sl).find(([k, [, c]]) => k[0] === side && (low ? x > U.x + 364 : x < U.x - 1) && y >= c + 1 && y < c + 1 + U.hs);
     if (hit) { const i = this.st.findIndex((p) => p.hand && p.side === side && p.k === hit[0][1]); if (this.pick && this.pick.i === i) this.unpick(); else this.take(i); } else this.unpick();
   },
   take(i) {
@@ -228,7 +245,7 @@ const Stage = {
     if (mustPromote(c, r)) { done(base + '+'); return; }
     const w = $('.pro', this.el), [x, y] = this.xy(f, r);
     w.innerHTML = `<button type="button" aria-label="成る"><span class="r">${KJP[p.k]}</span>成る</button><button type="button" aria-label="成らない"><span>${KJ[p.k]}</span>不成</button>`;
-    w.style.left = clamp(x - 42, 6, U.w - 130) + 'px'; w.style.top = (y > 200 ? y - 78 : y + 50) + 'px'; w.hidden = false;
+    w.style.left = clamp(x - 42, 6, U.w - 136) + 'px'; w.style.top = (y > 200 ? y - 78 : y + 50) + 'px'; w.hidden = false;
     w.firstChild.onclick = () => done(base + '+'); w.lastChild.onclick = () => done(base);
   },
 };

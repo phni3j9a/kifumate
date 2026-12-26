@@ -42,14 +42,14 @@ class Page {
     return this.p.evaluate((q) => {
       const u = document.querySelector('#ugp'), r = u.getBoundingClientRect(), s = new DOMMatrix(getComputedStyle(u).transform).a, b = +document.querySelector('#stage .co text').getAttribute('x') > 300;
       const f = +q[0], k = 'abcdefghi'.indexOf(q[1]) + 1;
-      return [r.left + (12 + (b ? 9 - f : f - 1) * 40 + 20) * s, r.top + (52 + (b ? k - 1 : 9 - k) * 43.5 + 21) * s];
+      return [r.left + (41 + (b ? 9 - f : f - 1) * 40 + 20) * s, r.top + (34 + (b ? k - 1 : 9 - k) * 43.5 + 21) * s];
     }, q);
   }
   async sq(q) { this.at = `square ${q}`; await this.p.touchscreen.tap(...(await this.spot(q))); await this.wait(70); }
   /* a piece in hand is found by its letter on the screen: the upright ones are the lower player's */
   async hand(kanji, low = true) {
     this.at = `hand ${kanji}`;
-    const at = await this.p.evaluate(([k, low]) => { const b = document.querySelector('#stage .grid rect').getBoundingClientRect(), e = [...document.querySelectorAll('#stage .pc')].find((x) => { const r = x.getBoundingClientRect(), y = r.top + r.height / 2; return x.textContent === k && (low ? y > b.bottom : y < b.top); }); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, [kanji, low]);
+    const at = await this.p.evaluate(([k, low]) => { const b = document.querySelector('#stage .grid rect').getBoundingClientRect(), e = [...document.querySelectorAll('#stage .pc')].find((x) => { const r = x.getBoundingClientRect(), m = r.left + r.width / 2; return x.textContent === k && (low ? m > b.right : m < b.left); }); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, [kanji, low]);
     if (!this.ok(`${kanji} is in hand`, at)) return;
     await this.p.touchscreen.tap(...at); await this.wait(70);
   }
@@ -96,6 +96,38 @@ part('raft', {}, async (t) => {
   [x, y] = await hull(); await t.p.mouse.move(x, y); await t.p.mouse.down(); await t.p.mouse.move(x + 70, y, { steps: 6 }); await t.p.mouse.up(); await t.wait(200); t.ok('pulling the raft moves on', await t.ply() > 50, await t.ply());
   await t.tap('.hl-b'); await t.gone('#game'); await t.tap('.top [data-v=settings]'); await t.tap('[data-a=crew]'); await t.tap('.sp [data-a=pop]'); await t.gone('.sp');
   await t.tap('.hero .hop'); await t.stops(43); t.is('no raft', await t.n_('.rider'), 0); t.is('a plain knob instead', await t.n_('.head i'), 1);
+});
+/* the pieces in hand stand beside the board, and the height that saves belongs to the graph */
+const table = (t) => t.p.evaluate(async () => {
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); await Promise.all(document.getAnimations().filter((a) => a.transitionProperty === 'transform').map((a) => a.finished.catch(() => 0)));   // until every piece has arrived
+  const box = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height }; }, ph = box(document.querySelector('.phone')), b = box(document.querySelector('#stage .grid rect')), st = [...document.querySelectorAll('.fld.own .ty')].map((e) => (e.style.display === 'none' ? null : box(e)));
+  const hs = [...document.querySelectorAll('#stage .pc')].map((e) => ({ k: e.textContent, own: e.classList.contains('a'), ...box(e.querySelector('.fc')) })).filter((x) => x.r < b.l + 4 || x.l > b.r - 4), bad = [];
+  for (const x of hs) { const m = st[+x.own]; if (x.own !== x.l > b.r - 4) bad.push(`${x.k} is on the wrong side`); if (x.l < ph.l - 1 || x.r > ph.r + 1) bad.push(`${x.k} leaves the screen`); if (!m || x.l < m.l - 1 || x.r > m.r + 1 || x.t < m.t - 1 || x.b > m.b + 1) bad.push(`${x.k} is off its stand`); if (hs.some((y) => y.own === x.own && y.k !== x.k && y.t < x.b - 1 && y.b > x.t + 1)) bad.push(`${x.k} lies on another`); }
+  for (const m of st) if (m && (m.t < b.t - 1 || m.b > b.b + 1)) bad.push('a stand is longer than the board');
+  return { bad, kinds: [0, 1].map((o) => new Set(hs.filter((x) => +x.own === o).map((x) => x.k)).size), board: Math.round(b.w), graph: Math.round(document.querySelector('#scr').getBoundingClientRect().height), con: Math.round(document.querySelector('#con').getBoundingClientRect().top), low: b.b };
+});
+part('stands', { calm: true }, async (t) => {
+  let most = 0;
+  for (const v of ['game', 'hold']) {
+    await t.jump(v); await t.wait(v === 'hold' ? 1900 : 300); if (v === 'hold') { await t.tap('.lvc [data-a=deep]'); await t.tap('.grab'); } await t.p.locator('#scr').focus(); await t.p.keyboard.press('End'); const n = await t.ply(), bad2 = new Set();
+    for (let i = n; i > n - 100; i -= 3) { for (let k = 0; k < 3; k++) await t.p.keyboard.press('ArrowLeft'); const a = await table(t); a.bad.forEach((x) => bad2.add(`${i}: ${x}`)); most = Math.max(most, ...a.kinds); }
+    t.is(`${v}: every piece in hand has its place`, [...bad2].join(' / '), '');
+  }
+  t.ok('up to five kinds in one hand were seen', most >= 5, most);
+  /* the board keeps its size in a branch; the graph has gained, on every phone */
+  for (const [w, h, board, graph] of [[393, 852, 310, 190], [430, 932, 340, 232], [375, 812, 294, 172], [393, 700, 248, 146], [360, 640, 232, 126]]) {
+    await t.p.setViewportSize({ width: w, height: h }); await t.jump('branch'); await t.wait(1500); const b = await table(t); await t.tap('#rc [data-a=leave]'); await t.wait(150); const a = await table(t);
+    t.ok(`${w}×${h}: board and graph`, a.board >= board && a.graph >= graph && b.graph >= a.graph - 54, JSON.stringify([a.board, a.graph, b.graph])); t.ok(`${w}×${h}: a branch leaves the board alone`, Math.abs(a.board - b.board) <= 2 && Math.abs(a.con - b.con) <= 3, JSON.stringify([a.board, b.board, a.con, b.con])); t.ok(`${w}×${h}: nothing is hidden under the panel`, a.low <= a.con + 1, `${a.low} ${a.con}`);
+  }
+  await t.p.setViewportSize({ width: 393, height: 852 });
+});
+part('pull-the-panel', {}, async (t) => {
+  /* the graph gives up its height little by little while the panel is pulled, and the raft stays on the line */
+  await t.jump('game'); await t.wait(1900); const g = await t.p.locator('.grab').boundingBox(), h = () => t.p.locator('#scr').evaluate((e) => e.getBoundingClientRect().height), h0 = await h(), x = g.x + g.width / 2, y = g.y + 8, seen = [];
+  await t.p.mouse.move(x, y); await t.p.mouse.down(); for (const d of [20, 60, 100, 140]) { await t.p.mouse.move(x, y - d, { steps: 3 }); await t.wait(60); seen.push(await h()); }
+  t.ok('step by step', seen[0] > h0 - 40 && seen.every((v, i) => !i || v < seen[i - 1]), `${h0} → ${seen.map(Math.round)}`); await t.p.mouse.up(); await t.wait(700); const h1 = await h(); t.ok('and settles', h1 < seen[3] + 1 && h1 > 100, h1);
+  const off2 = () => t.p.evaluate(() => { const s = document.querySelector('#scr'), a = s.querySelector('.art').getBoundingClientRect(), r = document.querySelector('.rider').getBoundingClientRect(), w = +document.querySelector('.pc-n').innerText.match(/(\d+)\s*%/)[1]; return Math.abs(r.top - a.top - a.height * (96 - w * .92) / 100); });
+  t.ok('the raft is on the line', await off2() < 3, await off2()); await t.tap('.grab'); await t.wait(1100); t.is('back to its full height', Math.round(await h()), Math.round(h0)); t.ok('with the raft still on the line', await off2() < 3, await off2());
 });
 part('branch', {}, async (t) => {
   await t.jump('none'); await t.wait(700);
@@ -171,10 +203,28 @@ const line = (t) => t.p.evaluate(() => {
     dashed: [...w.querySelectorAll('.vgr path')].filter((p) => getComputedStyle(p).strokeDasharray !== 'none').length, raft: (r.left + r.width / 2 - box.left) / box.width * 100, inside: r.left > box.left - 9 && r.right < box.right + 9 };
 });
 const near = (a, b, e = 2.5) => Math.abs(a - b) <= e;
+/* the colours that are really on the screen: whatever lies over the graph, or keeps it from being drawn, shows up here */
+const paint = async (t) => {
+  const png = (await t.p.locator('#scr').screenshot()).toString('base64');
+  return t.p.evaluate(async (d) => {
+    const im = new Image(); im.src = 'data:image/png;base64,' + d; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'); x.drawImage(im, 0, 0);
+    const p = x.getImageData(0, 0, c.width, c.height).data, near = (i, r, g, b) => Math.abs(p[i] - r) + Math.abs(p[i + 1] - g) + Math.abs(p[i + 2] - b) < 40, cols = { you: 0, opp: 0 };
+    for (let u = 0; u < c.width; u++) { let y = 0, o = 0; for (let v = 0; v < c.height; v++) { const i = (v * c.width + u) * 4; y += near(i, 255, 207, 46); o += near(i, 106, 165, 255); } cols.you += y > 2; cols.opp += o > 2; }
+    return Object.fromEntries(Object.entries(cols).map(([k, v]) => [k, Math.round(v / c.width * 100)]));   // in how many of a hundred columns
+  }, png);
+};
+part('the-graph-is-drawn', { calm: true }, async (t) => {
+  for (const [plan, v, ms, you, opp, w, h] of [['free', 'game', 900, 12, 8], ['free', 'game', 900, 12, 8, 360, 640], ['free', 'brfree', 1500, 5, 5], ['paid', 'branch', 700, 5, 5], ['paid', 'branch', 3200, 5, 5], ['paid', 'hold', 2600, 12, 8], ['paid', 'key', 900, 12, 8]]) {
+    await t.p.setViewportSize({ width: w || 393, height: h || 852 }); await t.side('mplan', plan); await t.jump(v); await t.wait(ms); const c = await paint(t);
+    t.ok(`${v}${w ? ` ${w}×${h}` : ''}: yellow and blue are on the screen`, c.you >= you && c.opp >= opp, JSON.stringify(c));
+  }
+  await t.p.setViewportSize({ width: 393, height: 852 });
+});
 part('graph-in-a-branch', {}, async (t) => {
   await t.jump('branch'); await t.until('three candidates', () => document.querySelectorAll('#rc .brq[data-u]').length === 3); await t.wait(700); let g = await line(t); const base = +(await t.text('.vg-k.b'));
   t.ok('the graph is drawn again', g.on && g.saved === 'hidden'); t.is('as one line, not a dotted one', g.dashed, 0); t.ok('the game stays behind it, with its name', g.pale === 1 && g.name === 1, JSON.stringify([g.pale, g.name])); t.ok('the line ends at the value of the branch', near(g.end[1], g.num) && g.end[0] > g.base, JSON.stringify([g.end, g.num])); t.ok('and the raft is there', near(g.raft, g.end[0]), `${g.raft} ${g.end[0]}`);
   for (let i = 0; i < 2; i++) { const x = g.end[0]; await t.again(() => t.tap('#rc .brq.on'), async () => (await t.text('#ra')).includes(`${base + 2 + i}手目`)); await t.wait(1500); g = await line(t); t.ok('a move more, and the line goes on', g.end[0] > x + 4 && near(g.end[1], g.num), JSON.stringify([x, g.end, g.num])); }
+  t.ok('the numbers do not fade in again with every value', !(await t.p.evaluate(() => document.querySelector('.vgn').classList.contains('fresh'))));
   /* the finger runs along the new line: inside the branch it stays there, to the left of it the game is back */
   const b = await t.p.locator('#scr').boundingBox(), step = (g.end[0] - g.base) / 3, touch = (x) => t.p.touchscreen.tap(b.x + b.width * x / 100, b.y + b.height * .4);
   await touch(g.base + step); await t.shows('#ra', `${base + 1}手目`); t.has('still the branch', await t.text('#ra'), '分岐'); await t.wait(500); const h = await line(t); t.ok('its later moves stay on the graph', near(h.end[0], g.end[0]), `${h.end[0]} ${g.end[0]}`);
@@ -330,7 +380,7 @@ async function other(t, i) {
   const no = new Set([MV[i - 1], ...cands(i)].map((u) => u.slice(0, 4)));
   for (const q of ['9i', '1i', '7h', '5h', '2h', '8h', '6h', '9g', '1g', '5g', '6g', '7g']) {
     await t.sq(q);
-    const to = await t.p.evaluate(() => { const b = +document.querySelector('#stage .co text').getAttribute('x') > 300; return [...document.querySelectorAll('.dots i')].map((e) => { const c = Math.round((parseFloat(e.style.left) - 12) / 40), r = Math.round((parseFloat(e.style.top) - 52) / 43.5); return b ? `${9 - c}${'abcdefghi'[r]}` : `${c + 1}${'abcdefghi'[8 - r]}`; }); });
+    const to = await t.p.evaluate(() => { const b = +document.querySelector('#stage .co text').getAttribute('x') > 300; return [...document.querySelectorAll('.dots i')].map((e) => { const c = Math.round((parseFloat(e.style.left) - 41) / 40), r = Math.round((parseFloat(e.style.top) - 34) / 43.5); return b ? `${9 - c}${'abcdefghi'[r]}` : `${c + 1}${'abcdefghi'[8 - r]}`; }); });
     const x = to.find((y) => !no.has(q + y)); if (x) { await t.sq(x); if (await t.seen('.pro')) await t.tap('.pro button', 1); return; }
     await t.sq(q);
   }

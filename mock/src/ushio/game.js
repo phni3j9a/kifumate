@@ -244,6 +244,7 @@ function drawCon() {
     <div class="bar"><button type="button" class="stp-b" data-step="-1" aria-label="1手戻る">${ic('back')}</button><div role="tablist">${CT.map(([k, t]) => `<button type="button" role="tab" data-a="ctab" data-v="${k}" aria-selected="${GM.open && GM.tab === k}">${t}</button>`).join('')}</div><button type="button" class="stp-b" data-step="1" aria-label="1手進む">${ic('next')}</button></div>
     <div class="brb" id="brb"></div><div class="cb" id="cb"></div>`;
   Rider.mount(UI.crew ? $('.rider') : null);
+  new ResizeObserver(() => Rider.follow()).observe($('#scr'));
   bindScrub(); bindGrab(); bindHold();
 }
 /* the strip: the cover's graph again, with the user's own mistakes pinned to the line */
@@ -424,13 +425,30 @@ function bindHold() {
     b.onclick = () => { if (!held) step(d); held = false; };
   }
 }
-const LAY = { compact: 0, top: 0 };
+const LAY = { compact: 0, top: 0, g: 126, u: 104, gb: 52 };
 function measure() {
   const H = PH.clientHeight, hd = $('.hd', Stage.el) ? $('.hd', Stage.el).offsetHeight : 48, con = $('#con');
   PH.classList.toggle('small', H - (PH.classList.contains('off') ? 28 : 0) < 740);
-  const need = con.hidden ? $('#qz').offsetHeight : $('.bar', con).offsetTop + $('.bar', con).offsetHeight;
-  LAY.H = H; LAY.compact = H - need; LAY.top = Math.max(hd + U.h * .5, hd + (H - hd) * .34);
+  const want = Stage.want();
+  let need;
+  if (con.hidden) {
+    /* 次の一手 has no graph: there the panel itself takes what the board leaves */
+    const q = $('#qz'), m = Math.round(H - hd - want - 34);
+    q.style.minHeight = m > 260 ? m + 'px' : ''; q.classList.toggle('roomy', m > 310);
+    need = q.offsetHeight;
+  } else {
+    /* the graph takes what the board leaves, and never less than a third of what the two share. In a branch the card below it
+       grows by as much as the graph gives up (--gb), so the board keeps its size */
+    const bar = $('.bar', con), gb = parseFloat(getComputedStyle(con).getPropertyValue('--gb')), rest = bar.offsetTop + bar.offsetHeight - $('#scr').offsetHeight - (con.classList.contains('brw') ? gb : 0), both = H - hd - rest;
+    Object.assign(LAY, { gb, g: Math.round(clamp(both - want - 6, both * .32, 250)), u: Math.round(clamp((H - hd) * .135, 88, 120)) });
+    con.style.setProperty('--gh', LAY.g + 'px'); con.style.setProperty('--gu', LAY.u + 'px');
+    con.classList.toggle('tall', LAY.g > 165);
+    need = rest + LAY.g;
+  }
+  LAY.H = H; LAY.compact = H - need; LAY.top = hd + Math.max(204, (H - hd) * .29);
 }
+/* the height the graph has, or is on its way to */
+const graphH = () => (GM.open ? LAY.u : LAY.g - (wideBr() ? LAY.gb : 0));
 function relayout(still) {
   if ($('#game').hidden) return;
   const con = $('#con');
@@ -458,17 +476,17 @@ A.grab = () => { if (grabbed) { grabbed = false; return; } setOpen(!GM.open); };
 function bindGrab() {
   const con = $('#con'), hs = [$('.grab', con), $('#ra')];
   for (const h of hs) {
-    let y0 = 0, on = false, moved = false, base = 0;
+    let y0 = 0, on = false, moved = false, base = 0, lo = 0;
     h.onpointerdown = (e) => { on = true; moved = false; y0 = e.clientY; base = GM.open ? LAY.top : LAY.compact; try { h.setPointerCapture(e.pointerId); } catch (x) { /* synthetic pointer */ } };
     h.onpointermove = (e) => {
       if (!on) return;
       const dy = e.clientY - y0;
       if (!moved && Math.abs(dy) < 6) return;
-      if (!moved) { moved = true; con.classList.add('noanim'); Stage.el.classList.add('noanim'); if (!GM.open) { con.classList.add('up'); Rider.fit(); drawTab(true); } }
+      if (!moved) { moved = true; lo = LAY.g - (wideBr() ? LAY.gb : 0); con.classList.add('noanim'); Stage.el.classList.add('noanim'); if (!GM.open) { con.classList.add('up'); Rider.fit(); drawTab(true); } }
       const y = clamp(base + dy, LAY.top, LAY.compact);
-      con.style.transform = `translateY(${y}px)`; Stage.layout(LAY.H, y, 0, true);
+      con.style.transform = `translateY(${y}px)`; $('#scr').style.height = lo + (LAY.u - lo) * (LAY.compact - y) / Math.max(1, LAY.compact - LAY.top) + 'px'; Stage.layout(LAY.H, y, 0, true);
     };
-    h.onpointerup = h.onpointercancel = (e) => { if (!on) return; on = false; if (!moved) return; grabbed = h.classList.contains('grab'); setTimeout(() => { grabbed = false; }, 60); const dy = e.clientY - y0; setOpen(GM.open ? dy < 60 : dy < -50); };
+    h.onpointerup = h.onpointercancel = (e) => { if (!on) return; on = false; if (!moved) return; grabbed = h.classList.contains('grab'); setTimeout(() => { grabbed = false; }, 60); $('#scr').style.height = ''; const dy = e.clientY - y0; setOpen(GM.open ? dy < 60 : dy < -50); };
   }
 }
 

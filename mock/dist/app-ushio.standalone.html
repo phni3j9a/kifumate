@@ -154,7 +154,7 @@ button:disabled{opacity:.38;cursor:default}
 @keyframes bob{50%{transform:translateY(3px) rotate(1.8deg)}}@keyframes spl{0%{transform:translate(0,0)}55%{transform:translate(calc(var(--x)*.8),var(--y));opacity:1}100%{transform:translate(var(--x),12px);opacity:0}}
 @keyframes peek{from{transform:translateY(46%) scaleY(.7);opacity:0}}@keyframes peek2{from{transform:translateX(100%)}}@keyframes nod{0%,86%,100%{rotate:0deg}90%{rotate:-6deg}95%{rotate:5deg}}
 @keyframes fin{from{opacity:0}}@keyframes up{from{opacity:0;transform:translateY(14px)}}@keyframes up2{from{transform:translateY(100%)}}@keyframes side{from{transform:translateX(100%)}}@keyframes sideout{to{transform:translateX(100%)}}@keyframes rise{from{transform:translateY(-60px);opacity:.2}}@keyframes pop{from{transform:scale(0)}}@keyframes pop2{from{transform:scale(.86);opacity:0}}@keyframes pul{to{opacity:.35}}@keyframes ring{to{transform:scale(1.9);opacity:0}}@keyframes stripes{to{background-position:28px 0}}
-@media (prefers-reduced-motion:reduce){*,:before,:after{animation-duration:.01s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01s!important}}
+@media (prefers-reduced-motion:reduce){*,:before,:after{animation-duration:.01s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01s!important}#scr,.ra,.rc,.bar,.grab{transition:none!important}}
 
 /* ---------- what an analysis costs: 今日の1局 is a shogi piece, 解析チケット a ticket ----------
    used up, both stay in place as a dashed outline */
@@ -222,13 +222,13 @@ button:disabled{opacity:.38;cursor:default}
 .cd.one{border:0;padding:4px 0 3px}.cd.one .rk .ic{width:25px;height:25px}.cd.one .cm b{font-size:20px}.seq.sl{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:1px -18px 7px;padding:4px 18px 5px}.seq.sl::-webkit-scrollbar{display:none}.seq.sl button:after{inset:-7px -3px}.seq.sl button{flex:none;min-height:36px;padding:0 11px;font-size:13.5px;white-space:nowrap}.cd.own{border-top:1px solid var(--line)}
 
 /* ---------- a branch on the paid plan: three candidates under a lower graph, so that the board keeps its size ---------- */
-.brw #scr{--sky:25px;--rz:33px;height:74px}.brw .ax{display:none}.brw .rc{flex-direction:column;gap:6px;min-height:119px;align-items:stretch}
+.brw #scr{--sky:28px;--rz:36px;height:calc(var(--gh,126px) - var(--gb))}.brw .rc{flex-direction:column;gap:6px;min-height:119px;align-items:stretch}
 .brc{display:flex;gap:7px;height:54px;flex:none}.brq{position:relative;flex:1 1 0;display:grid;align-content:center;justify-items:center;height:50px;border-radius:15px;border:var(--ed);background:#fff;line-height:1.25;transition:background .15s,box-shadow .1s,transform .1s}.brq b{font-size:15px;white-space:nowrap}.brq span{display:flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700}.brq span i{display:grid;place-items:center;width:16px;height:16px;border-radius:50%;background:var(--ink);color:#fff;font:400 10.5px/1 var(--d)}.brq .ic{width:12px;height:12px}
 .brq.on{background:var(--mint);box-shadow:var(--lip)}.brq.on:active{transform:translateY(4px);box-shadow:0 0 0 var(--ink)}.brq.gh{border-style:dashed;border-color:#c9cbe0;background:repeating-linear-gradient(115deg,#fff 0 12.69px,var(--well) 12.69px 25.38px) 0 0/28px 100%;animation:stripes 1.6s linear infinite}
 .brc>.alt{min-height:50px}.brn{flex:1;display:flex;align-items:center;gap:10px;height:50px;padding:0 13px;border-radius:15px;background:var(--well);font-size:12.5px;line-height:1.35}.brn span{flex:1}.brn b{display:block;font-size:14.5px}
 .brs{display:flex;gap:8px;height:48px;flex:none}.brs :is(.alt,.ret){position:relative}.brs :is(.alt,.ret):after{content:'';position:absolute;inset:-5px -2px -8px}.brs .sw2{overflow:visible}.brs .alt{min-height:44px;padding-block:0;border-radius:15px;background:#fff;font-size:12px}.brs .alt b{font-size:13.5px}.brs .alt.on{background:var(--mint2)}.brs .ret{border-radius:15px;grid-auto-flow:column;gap:5px;min-width:0;padding:0 10px;font-size:13px}
-.small .brw #scr{--sky:19px;--rz:27px;height:58px}.small .brw .rc{min-height:102px;gap:4px;padding-top:7px}.small .brc{height:47px}.small .brq,.small .brn,.small .brc>.alt{height:43px;min-height:43px}.small .brs{height:44px}.small .brs .alt{min-height:40px}.small .brw :is(.ax,.tk,.vg-k,.vg-n){display:none}
-.up.brw #scr{--sky:25px;--rz:33px;height:74px}
+.small .brw #scr{--sky:24px;--rz:32px}.small .brw .rc{min-height:102px;gap:4px;padding-top:7px}.small .brc{height:47px}.small .brq,.small .brn,.small .brc>.alt{height:43px;min-height:43px}.small .brs{height:44px}.small .brs .alt{min-height:40px}.small .brw .ax{display:none}
+#con.up.brw #scr{height:var(--gu,104px)}
 @media (max-width:374px){.brq b{font-size:13.5px}.brs .alt small{display:none}.lvr{grid-template-columns:26px minmax(0,1fr) 52px;gap:9px}.lvx{padding-left:12px}}
 
 /* arrows: the chosen move in mint, the others thin and white; the disc carries the rank */
@@ -251,13 +251,14 @@ button:disabled{opacity:.38;cursor:default}
 .fld{position:absolute;inset:0;color:var(--ink)}.fld.opp{background:var(--opp)}.fld.own{background:var(--you)}.fld.mid{background:var(--you2)}
 .foam{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.foam path{fill:none;stroke:var(--ink);stroke-width:6.5}.foam path+path{stroke:#fff;stroke-width:2.6}
 .gauge{position:absolute;inset:0;width:20px;height:100%}.gauge path{stroke:currentColor;stroke-width:1.5;opacity:.55}.gauge .c{stroke-width:3;opacity:1}
-.ug{position:absolute;left:0;top:0;width:384px;height:488px;transform-origin:0 0;transition:transform .42s var(--ez)}
-.noanim .ug,.noanim.phone #con,#con.noanim{transition:none!important}
-.grid{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:currentColor}.grid path{stroke-width:1.2;opacity:.26}.grid rect{stroke-width:3;fill:rgba(255,255,255,.46)}.grid circle{fill:currentColor;stroke:none;opacity:.5}
+.ug{position:absolute;left:0;top:0;width:450px;height:450px;transform-origin:0 0;transition:transform .42s var(--ez)}
+.noanim .ug,.noanim.phone #con,#con.noanim,.noanim #scr{transition:none!important}
+.grid{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:currentColor}.grid path{stroke-width:1.2;opacity:.26}.grid rect{stroke-width:3;fill:rgba(255,255,255,.46)}.grid .ty{stroke-width:2.4}.grid circle{fill:currentColor;stroke:none;opacity:.5}
 .grid text{fill:currentColor;stroke:none;font:700 10px var(--u);text-anchor:middle;opacity:.8}
-.nm{position:absolute;width:158px;line-height:1.3;transition:opacity .2s}.nm b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.nm span{font-size:12px;opacity:.9}
-.no{right:14px;top:1px;text-align:right}.ny{left:12px;top:448px}
-.nm em{font-weight:700;font-size:11px;line-height:1;padding:3px 7px;border-radius:9px;margin:0 6px;visibility:hidden;background:var(--ink);color:#fff;position:relative}
+.nm{position:absolute;left:41px;width:360px;height:20px;display:flex;align-items:center;gap:8px;line-height:1.3;white-space:nowrap;transition:opacity .2s}.nm b{font-size:16px;overflow:hidden;text-overflow:ellipsis}.nm span{flex:none;font-size:13px;opacity:.9}
+/* each name stands beside its own stand: the opponent's reads from the left, the user's up to the right */
+.no{top:0}.ny{top:430px;flex-direction:row-reverse}
+.nm em{flex:none;font-weight:700;font-size:12px;line-height:1;padding:3px 8px;border-radius:9px;visibility:hidden;background:var(--ink);color:#fff;position:relative}
 #stage:not(.turn-y):not(.ended) .no em,.turn-y:not(.ended) .ny em{visibility:visible}
 .far .nm{opacity:0}
 .hd{position:absolute;left:0;right:0;top:0;padding:var(--st) 4px 0;height:calc(var(--st) + 44px);display:flex;align-items:center;justify-content:space-between}
@@ -289,11 +290,12 @@ button:disabled{opacity:.38;cursor:default}
 #con,#qz{position:absolute;left:0;right:0;top:0;background:var(--paper);border-radius:26px 26px 0 0;box-shadow:0 -3px 0 var(--ink);z-index:5}
 #con{display:flex;flex-direction:column;transition:transform .42s var(--ez)}
 .grab{display:block;position:relative;z-index:1;width:100%;height:20px;flex:none;touch-action:none;cursor:grab}.grab:before{content:'';position:absolute;inset:0 0 -25px}.grab:after{content:'';display:block;width:38px;height:5px;border-radius:3px;background:#cfcddb;margin:0 auto}
-.ra{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;padding:0 18px 9px;flex:none;touch-action:none;min-height:58px}
+.ra{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;padding:0 18px 9px;flex:none;touch-action:none;min-height:66px}
 .mv{display:grid;line-height:1.25}.mv small{display:flex;align-items:center;min-height:21px}.mv small,.pc-n small{font-size:12.5px;color:var(--sub);white-space:nowrap}.mv b{font:700 27px/1.2 var(--u);white-space:nowrap}
 .brt{margin-right:7px;padding:0 9px;height:21px;border-radius:11px;border:2px solid var(--ink);background:var(--mint);color:var(--ink);font:700 12px/17px var(--u)}
 .pc-n{text-align:right;display:grid;line-height:1.2;flex:none}.pc-n b{font:400 44px/.95 var(--d);white-space:nowrap}.pc-n i{font-size:.55em;margin-left:2px}.pc-n .na{color:#8487a6}.pc-n [data-was]:before{content:attr(data-was) '→';font:700 17px/1 var(--u);color:var(--sub);margin-right:5px;vertical-align:4px}
-#scr{--sky:33px;--rz:42px;position:relative;height:126px;flex:none;touch-action:none;cursor:ew-resize;background:#fff;border-block:var(--ed)}#scr:not(:has(.rider)){--sky:27px}
+#con{--gb:50px}.small #con{--gb:37px}#scr{--sky:33px;--rz:42px;position:relative;height:var(--gh,126px);transition:height .42s var(--ez);flex:none;touch-action:none;cursor:ew-resize;background:#fff;border-block:var(--ed)}#scr:not(:has(.rider)){--sky:27px}
+.tall:not(.up,.brw) #scr{--sky:38px;--rz:48px}
 .wv{position:absolute;inset:var(--sky) 0 0}
 #scr .art{position:absolute;inset:0;overflow:visible;background:none}
 /* the hatching of what is not analysed covers the whole strip, up to its top edge */
@@ -307,7 +309,7 @@ button:disabled{opacity:.38;cursor:default}
 .head i{position:absolute;left:50%;width:21px;height:21px;border-radius:50%;background:var(--mint);border:var(--ed);transform:translate(-50%,-50%);transition:transform .15s}.drag .head i{transform:translate(-50%,-50%) scale(1.35)}
 .reveal .mk{animation:mkin .42s calc(.25s + var(--i)*.09s) var(--boing) backwards}@keyframes mkin{from{transform:translate(-50%,-190%) scale(.2);opacity:0}}
 /* the graph while a branch or 深く読む is rewriting it: drawn over the saved one, which steps aside */
-.vgr,.vgn{pointer-events:none}.vgn{position:absolute;inset:0}.wv:not(.vg)>.vgr,.vg>.art:not(.vgr),.vg>:is(.nowave,.rst),.lo>.ax.b,#scr :is(.mk,.tk).off{visibility:hidden}.vg>.vgn>*{animation:fin .3s}
+.vgr,.vgn{pointer-events:none}.vgn{position:absolute;inset:0}.wv:not(.vg)>.vgr,.vg>.art:not(.vgr),.vg>:is(.nowave,.rst),.lo>.ax.b,#scr :is(.mk,.tk).off{visibility:hidden}.vgn.fresh>*{animation:fin .3s}
 #scr .vgr path{fill:none;stroke-linecap:round;stroke-linejoin:round}#scr .vgr .g-yy{fill:var(--you)}#scr .vgr .g-oo{fill:var(--opp)}#scr .vgr>svg{overflow:visible;clip-path:inset(calc(1px - var(--sky)) 0 0 0)}
 .vg-g,.vg-r{stroke:var(--ink);stroke-width:2;stroke-opacity:.5}.vg-o{stroke:var(--ink);stroke-width:8.5}.vg-d{stroke:var(--mint);stroke-width:4.5}
 .vg-h{position:absolute;top:calc(var(--sky)*-1);bottom:0;background:repeating-linear-gradient(135deg,#fff 0 9px,#f3edda 9px 18px)}
@@ -317,7 +319,7 @@ button:disabled{opacity:.38;cursor:default}
 .rst{position:absolute;top:calc(8px - var(--sky));padding-left:8px;font:700 11.5px/1.2 var(--u);white-space:nowrap;-webkit-text-stroke:4px #fff;paint-order:stroke fill}
 
 /* ---------- the card under the graph ---------- */
-.rc{display:flex;gap:8px;align-items:stretch;padding:11px 14px 0;min-height:67px;flex:none}
+.rc{display:flex;gap:8px;align-items:stretch;padding:11px 14px 0;min-height:69px;flex:none}
 .alt{flex:1;display:flex;align-items:center;gap:11px;text-align:left;min-height:52px;padding:5px 13px;border-radius:18px;border:var(--ed);box-shadow:var(--lip);margin-bottom:4px;background:var(--mint);font-size:12.5px;line-height:1.35;overflow:hidden}.alt span{flex:1;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.alt b{display:block;font-size:15.5px;overflow:hidden;text-overflow:ellipsis}
 .alt .ic{width:20px;height:20px}.alt.q{background:#fff}.alt.go{background:var(--you)}.alt.in{background:var(--well);border-color:transparent;box-shadow:none}
 /* an analysis at work: slowly moving stripes behind the words */
@@ -327,7 +329,7 @@ button:disabled{opacity:.38;cursor:default}
 .bar{display:flex;align-items:center;gap:4px;padding:8px 8px calc(8px + var(--sb));flex:none}
 .bar [role=tablist]{flex:1;display:flex}.bar [role=tab]{flex:1;height:44px;font-size:14px;font-weight:700;border-radius:22px;white-space:nowrap}.bar [aria-selected=true]{background:var(--ink);color:#fff}
 .stp-b{width:52px;height:44px;border-radius:22px;border:var(--ed);box-shadow:var(--lip);margin-bottom:4px;background:#fff;display:grid;place-items:center;flex:none;touch-action:none}
-#con.up .rc{display:none}#con.up #scr{--sky:25px;--rz:33px;height:74px}#con.up #scr:not(:has(.rider)){--sky:9px}#con.up .bar{padding-bottom:8px}#con.up :is(.mk,.ax,.tk,.rst,.nowave,.vg-k,.vg-n){display:none}
+#con.up .rc{display:none}#con.up #scr{--sky:28px;--rz:36px;height:var(--gu,104px)}#con.up .bar{padding-bottom:8px}#con.up :is(.ax,.rst,.nowave){display:none}
 
 /* ---------- the four views ---------- */
 /* while a branch is on the board: where it left the game, and the way back */
@@ -371,6 +373,9 @@ button:disabled{opacity:.38;cursor:default}
 /* the face looks out from behind the buttons */
 .qi .qb{position:relative;z-index:1}.qi p{padding-right:98px;min-height:88px}.ql{align-self:flex-start;margin:-22px 0 -4px;display:inline-flex;align-items:center;gap:5px;font-size:14px;position:relative;z-index:2}.ql .ic{width:15px;height:15px}.qi:has(.ql) p{min-height:76px}
 .qf{position:absolute;right:-4px;width:112px;height:118px;object-fit:contain;object-position:50% 100%;pointer-events:none;bottom:calc(100% - 9px);z-index:-1;animation:peek .5s var(--ez) backwards}#qz h2{font:400 25px/1.25 var(--d)}#qz p{font-size:15px;margin-top:-4px}
+#qz.roomy{padding-top:26px}#qz.roomy h2{font-size:29px}#qz.roomy p{font-size:17px;line-height:1.75;padding-right:88px}.roomy .qf{width:158px;height:166px}
+/* two rows of buttons leave less room beside the text */
+.roomy .qi:has(.qb~.bt,.qb~.qb) .qf{width:118px;height:124px}#qz.roomy .qi:has(.qb~.bt,.qb~.qb) p{padding-right:104px}
 .qb{display:flex;gap:8px;margin-top:auto}.qb .bt{flex:1;padding:0 10px}#qz.ok .bt.ink{background:var(--you)}
 .qdone #stage{visibility:hidden}
 #qz.done{inset:0;border-radius:0;padding:0;z-index:20;overflow:hidden;overflow:clip;background:var(--opp2)}#qz.done .bg{position:absolute;inset:29% 0 0;animation:fin .5s;overflow:visible;background:none}
@@ -382,7 +387,7 @@ button:disabled{opacity:.38;cursor:default}
 .qd ul{order:2;background:#fff;border-radius:20px;border:var(--ed);padding:4px 16px;position:relative;z-index:1}.qd li{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.qd li:last-child{border:0}.qd li small{flex:1;color:var(--sub);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.qd li b{font-size:16px;white-space:nowrap}.qd .ok .ic{color:var(--mint3);stroke-width:3.2}.qd .ng .ic{color:var(--sub)}
 .qd .qb{order:3;margin-top:12px;position:relative;z-index:1}
 
-.small #qz.done .bg{top:41%}.small #qz .qs{font-size:26px}.small .qs b{font-size:124px}.small #scr{--sky:28px;--rz:36px;height:100px}.small .ra{min-height:50px;padding-bottom:7px}.small .mv b{font-size:23px}.small .pc-n b{font-size:36px}.small .rc{padding-top:8px;min-height:60px}.small .alt{min-height:48px}.small .grab{height:15px}.small .grab:before{bottom:-30px}.small .bar{padding-top:6px;padding-bottom:calc(6px + var(--sb))}.small #qz{padding-top:15px;min-height:calc(206px + var(--sb))}.small #qz h2{font-size:21px}.small #qz p{font-size:14px}.small .qi{gap:9px}
+.small #qz.done .bg{top:41%}.small #qz .qs{font-size:26px}.small .qs b{font-size:124px}.small #scr{--sky:28px;--rz:36px}.small .ra{min-height:57px;padding-bottom:7px}.small .mv b{font-size:23px}.small .pc-n b{font-size:36px}.small .rc{padding-top:8px;min-height:65px}.small .alt{min-height:48px}.small .grab{height:15px}.small .grab:before{bottom:-30px}.small .bar{padding-top:6px;padding-bottom:calc(6px + var(--sb))}.small #qz{padding-top:15px;min-height:calc(206px + var(--sb))}.small #qz h2{font-size:21px}.small #qz p{font-size:14px}.small .qi{gap:9px}
 @media (max-width:374px){.bar [role=tab]{font-size:13px}.stp-b{width:44px}.mv b{font-size:23px}.alt{padding-inline:11px;gap:9px}.kr{grid-template-columns:26px minmax(0,1fr);gap:7px}.kr .lv{display:none}.kg.bt{padding:0 9px 0 7px;font-size:12.5px}.kx{padding-left:12px}.mvs>button{grid-template-columns:26px minmax(0,1fr) 20px 64px 36px;gap:7px}.gi{padding:10px}}
 
 /* ---------- tabs ---------- */
@@ -1252,7 +1257,10 @@ const face = (p, bottom) => (p.k === 'K' ? (p.side === bottom ? '玉' : '王') :
    Two full-size fields carry the same grid, one in the opponent's blue and one in the user's yellow;
    names and buttons stand in front of both. The yellow one is clipped along the waterline, so everything drawn on it changes
    colour exactly where the water reaches. The waterline is the win rate. */
-const U = { x: 12, y: 52, cw: 40, ch: 43.5, w: 384, h: 488 };
+/* the pieces in hand stand in a column on either side of the board: the opponent's at the upper left, the user's at the lower
+   right. The names are one line each, above and below. All the height that is left goes to the graph.
+   tr: where the two stands begin, hs: from one piece in hand to the next, nm: the line of a name */
+const U = { x: 41, y: 34, cw: 40, ch: 43.5, w: 450, h: 450, tr: [4, 413], tw: 33, hs: 41, nm: 20 };
 const HAND = 'RBGSNLP';
 
 /* a spring for the level, plus waves that swell with the change and die away */
@@ -1321,7 +1329,7 @@ const Stage = {
     const dots = [[3, 3], [6, 3], [3, 6], [6, 6]].map(([a, b]) => `<circle cx="${U.x + a * U.cw}" cy="${U.y + b * U.ch}" r="2.600"/>`).join('');
     const field = (c) => `<div class="fld ${c}">
       <svg class="gauge"></svg>
-      <div class="ug"><svg class="grid" viewBox="0 0 ${U.w} ${U.h}"><rect x="${U.x}" y="${U.y}" width="${U.cw * 9}" height="${U.ch * 9}" rx="9"/><path d="${lines}"/>${dots}<g class="co"></g></svg></div></div>`;
+      <div class="ug"><svg class="grid" viewBox="0 0 ${U.w} ${U.h}"><rect x="${U.x}" y="${U.y}" width="${U.cw * 9}" height="${U.ch * 9}" rx="9"/><path d="${lines}"/>${dots}<g class="co"></g><rect class="ty"/><rect class="ty"/></svg></div></div>`;
     $('#stage').innerHTML = `${field('opp')}<div class="fld mid"></div>${field('own')}<svg class="foam"><path/><path/></svg>
       <div class="ug"><div class="nm no" data-nm="o"></div><div class="nm ny" data-nm="y"></div></div>
       <div class="hd"><span class="hb">${ic('back')}</span><span class="ht" data-nm="t"></span><span class="hb">${ic('more')}</span></div>
@@ -1340,12 +1348,12 @@ const Stage = {
   },
   say(k, html) { for (const n of $$(`[data-nm="${k}"]`, this.el)) if (n._h !== html) { n._h = html; n.innerHTML = html; } },
   xy(f, r) { const b = this.bottom === 's'; return [U.x + (b ? 9 - f : f - 1) * U.cw, U.y + (b ? r - 1 : 9 - r) * U.ch]; },
-  /* where each piece in hand sits: the user's at the lower right, the opponent's at the upper left */
+  /* where each piece in hand stands, rook first, pawns last: the opponent's from the top down, the user's down to the last rank */
   slots(st) {
     const out = {};
     for (const s of ['s', 'g']) {
-      const ks = [...HAND].filter((k) => st.some((p) => p.hand && p.side === s && p.k === k)), own = s === this.bottom, step = 31;
-      ks.forEach((k, i) => { out[s + k] = own ? [U.x + 360 - (ks.length - i) * step - 3, U.y + 391.5 + 3] : [U.x - 5 + i * step, -1]; });
+      const ks = [...HAND].filter((k) => st.some((p) => p.hand && p.side === s && p.k === k)), own = s === this.bottom, x = U.tr[+own] + U.tw / 2 - U.cw / 2, y = own ? U.y + U.ch * 9 - ks.length * U.hs - 4 : U.y + 4;
+      ks.forEach((k, i) => { out[s + k] = [x, y + i * U.hs - 1]; });
     }
     return out;
   },
@@ -1356,16 +1364,26 @@ const Stage = {
     st.forEach((p, i) => {
       const d = this.nodes[i], own = p.side === this.bottom, sz = SZ[p.k], b = d.lastChild, t = face(p, this.bottom);
       let x, y, s = sz;
-      if (p.hand) { [x, y] = sl[p.side + p.k]; s = .8; n[p.side + p.k] = (n[p.side + p.k] || 0) + 1; } else [x, y] = this.xy(p.f, p.r);
+      if (p.hand) { [x, y] = sl[p.side + p.k]; s = .86; n[p.side + p.k] = (n[p.side + p.k] || 0) + 1; } else [x, y] = this.xy(p.f, p.r);
       d.style.transform = `translate(${x}px,${y}px) rotate(${own ? 0 : 180}deg) scale(${s})`;
       if (b.textContent !== t) b.textContent = t;
       d.className = `pc ${own ? 'a' : 'b'}${p.prom ? ' pr' : ''}${last && !p.hand && last.to === toSq(p.f, p.r) ? ' last' : ''}`;
     });
-    for (const c of $$('.cnt', this.el)) { const k = c.dataset.k, v = n[k]; c.hidden = !(v > 1); if (v > 1) { c.textContent = v; c.style.transform = `translate(${sl[k][0] + 25}px,${sl[k][1] + (k[0] === this.bottom ? 24 : 1)}px)`; } }
+    for (const c of $$('.cnt', this.el)) { const k = c.dataset.k, v = n[k]; c.hidden = !(v > 1); if (v > 1) { c.textContent = v; c.style.transform = `translate(${sl[k][0] + 23}px,${sl[k][1] + (k[0] === this.bottom ? 28 : -1)}px)`; } }
+    this.stands(sl);
     let h = '';
     if (last) { for (const q of [last.from, last.to]) if (q) { const [x, y] = this.xy(...sq(q)); h += `<i class="${q === last.to ? 'to' : 'fr'}" style="transform:translate(${x}px,${y}px)"></i>`; } }
     $('.hls', this.el).innerHTML = h;
     this.arrow(null); this.badge(null); this.dots(null);
+  },
+  /* a stand is as long as it has to be; without pieces there is none */
+  stands(sl) {
+    for (const g of $$('.grid', this.el)) $$('.ty', g).forEach((r, own) => {
+      const n = Object.keys(sl).filter((k) => (k[0] === this.bottom) === !!own).length, h = n * U.hs + 8;
+      if (r._n === n) return;
+      r._n = n; r.style.display = n ? '' : 'none';
+      for (const [a, v] of Object.entries({ x: U.tr[own], y: own ? U.y + U.ch * 9 - h : U.y, width: U.tw, height: h, rx: 9 })) r.setAttribute(a, v);
+    });
   },
   /* a stamp on the piece that just moved */
   badge(m) {
@@ -1377,7 +1395,7 @@ const Stage = {
   /* where a move starts and where it lands; null when the piece is not in hand */
   ends(usi, side) {
     const c = ([x, y]) => [x + U.cw / 2, y + U.ch / 2], h = usi[1] === '*' ? this.slots(this.st)[side + usi[0]] : null;
-    return usi[1] === '*' && !h ? null : [h ? [h[0] + 20, h[1] + 18] : c(this.xy(...sq(usi.slice(0, 2)))), c(this.xy(...sq(usi.slice(2, 4))))];
+    return usi[1] === '*' && !h ? null : [h ? c(h) : c(this.xy(...sq(usi.slice(0, 2)))), c(this.xy(...sq(usi.slice(2, 4))))];
   },
   /* the outline of an arrow for one move; k0: how thick */
   arrowD(usi, side, k0 = 1) {
@@ -1417,18 +1435,22 @@ const Stage = {
     const n = $('#pcn');
     if (n) n.firstChild.data = clamp(Math.round(l === this.tide?.to ? this.w : this.wOf(l)), 0, 100);
   },
-  /* p: 0 = the board fills the stage, 1 = the panel is pulled up and the board steps back */
+  /* the height the stage would like to have: the board as wide as the screen allows */
+  want: () => U.h * (PH.clientWidth - 2) / U.w,
+  /* p: 0 = the board fills the stage, 1 = the panel is pulled up and the board steps back; when it gets small, the two lines
+     with the names make way */
   layout(H, consoleTop, p, still) {
     this.W = PH.clientWidth; this.H = consoleTop + 24; this.p = p;
     this.el.style.height = this.H + 'px';
     const hd = $('.hd', this.el).offsetHeight, room = consoleTop - hd - 4;
-    this.s = Math.min((this.W - 6) / U.w, room / U.h);
-    const x = (this.W - U.w * this.s) / 2, y = hd + Math.max(0, (room - U.h * this.s) / 2);
+    const k = clamp((.7 - room / U.h) / .08, 0, 1), h = U.h - 2 * U.nm * k;
+    this.s = Math.min((this.W - 2) / U.w, room / h);
+    const x = (this.W - U.w * this.s) / 2, y = hd + Math.max(0, (room - h * this.s) / 2) - U.nm * k * this.s;
     this.y50 = y + (U.y + U.ch * 4.5) * this.s;
     for (const g of $$('.ug', this.el)) g.style.transform = `translate(${x}px,${y}px) scale(${this.s})`;
-    this.el.classList.toggle('far', this.s < .7);
+    this.el.classList.toggle('far', k > 0);
     let g = '';
-    for (let i = 1; i < 20; i++) { const yy = this.yOf(i * 5).toFixed(1); g += `<path d="M0 ${yy}h${i === 10 ? 13 : i % 2 ? 4 : 7}" ${i === 10 ? 'class="c"' : ''}/>`; }
+    for (let i = 1; i < 20; i++) { const yy = this.yOf(i * 5).toFixed(1); g += `<path d="M0 ${yy}h${i === 10 ? 13 : i % 2 ? 2.5 : 4.5}" ${i === 10 ? 'class="c"' : ''}/>`; }
     for (const s of $$('.gauge', this.el)) s.innerHTML = g;
     this.tide.set(this.yOf(this.w), still);
   },
@@ -1436,7 +1458,7 @@ const Stage = {
     this.bottom = bottom;
     const b = bottom === 's';
     let h = '';
-    for (let i = 1; i <= 9; i++) { h += `<text x="${U.x + (b ? 9 - i : i - 1) * U.cw + 20}" y="${U.y - 3.500}">${i}</text><text class="k" x="${U.x + 366.500}" y="${U.y + (b ? i - 1 : 9 - i) * U.ch + 25}">${KAN[i]}</text>`; }
+    for (let i = 1; i <= 9; i++) { h += `<text x="${U.x + (b ? 9 - i : i - 1) * U.cw + 20}" y="${U.y - 3.500}">${i}</text><text class="k" x="${U.x + 366}" y="${U.y + (b ? i - 1 : 9 - i) * U.ch + 25}">${KAN[i]}</text>`; }
     for (const g of $$('.co', this.el)) g.innerHTML = h;
   },
 
@@ -1456,7 +1478,7 @@ const Stage = {
       if (i >= 0 && !(this.pick && this.pick.i === i)) this.take(i); else this.unpick();
       return;
     }
-    const sl = this.slots(this.st), hit = Object.entries(sl).find(([k, [a, c]]) => k[0] === side && x >= a + 3 && x < a + 36 && y >= c - 4 && y < c + 46);
+    const sl = this.slots(this.st), low = side === this.bottom, hit = Object.entries(sl).find(([k, [, c]]) => k[0] === side && (low ? x > U.x + 364 : x < U.x - 1) && y >= c + 1 && y < c + 1 + U.hs);
     if (hit) { const i = this.st.findIndex((p) => p.hand && p.side === side && p.k === hit[0][1]); if (this.pick && this.pick.i === i) this.unpick(); else this.take(i); } else this.unpick();
   },
   take(i) {
@@ -1478,7 +1500,7 @@ const Stage = {
     if (mustPromote(c, r)) { done(base + '+'); return; }
     const w = $('.pro', this.el), [x, y] = this.xy(f, r);
     w.innerHTML = `<button type="button" aria-label="成る"><span class="r">${KJP[p.k]}</span>成る</button><button type="button" aria-label="成らない"><span>${KJ[p.k]}</span>不成</button>`;
-    w.style.left = clamp(x - 42, 6, U.w - 130) + 'px'; w.style.top = (y > 200 ? y - 78 : y + 50) + 'px'; w.hidden = false;
+    w.style.left = clamp(x - 42, 6, U.w - 136) + 'px'; w.style.top = (y > 200 ? y - 78 : y + 50) + 'px'; w.hidden = false;
     w.firstChild.onclick = () => done(base + '+'); w.lastChild.onclick = () => done(base);
   },
 };
@@ -1535,6 +1557,8 @@ const Rider = {
   },
   /* the strip changed size: go straight to the new spot */
   fit() { if (this.el && GM.g && topNow && this.x >= 0) { this.x = -1; this.vy = this.va = 0; Live.aim(true); this.to(topNow, atNow(topNow)); } },
+  /* the strip is changing its height: stay on the line */
+  follow() { if (this.el && GM.g && topNow && this.x >= 0) this.to(topNow, atNow(topNow)); },
   run() {
     if (this.raf) return;
     let last = performance.now();
@@ -2180,6 +2204,7 @@ function drawCon() {
     <div class="bar"><button type="button" class="stp-b" data-step="-1" aria-label="1手戻る">${ic('back')}</button><div role="tablist">${CT.map(([k, t]) => `<button type="button" role="tab" data-a="ctab" data-v="${k}" aria-selected="${GM.open && GM.tab === k}">${t}</button>`).join('')}</div><button type="button" class="stp-b" data-step="1" aria-label="1手進む">${ic('next')}</button></div>
     <div class="brb" id="brb"></div><div class="cb" id="cb"></div>`;
   Rider.mount(UI.crew ? $('.rider') : null);
+  new ResizeObserver(() => Rider.follow()).observe($('#scr'));
   bindScrub(); bindGrab(); bindHold();
 }
 /* the strip: the cover's graph again, with the user's own mistakes pinned to the line */
@@ -2360,13 +2385,30 @@ function bindHold() {
     b.onclick = () => { if (!held) step(d); held = false; };
   }
 }
-const LAY = { compact: 0, top: 0 };
+const LAY = { compact: 0, top: 0, g: 126, u: 104, gb: 52 };
 function measure() {
   const H = PH.clientHeight, hd = $('.hd', Stage.el) ? $('.hd', Stage.el).offsetHeight : 48, con = $('#con');
   PH.classList.toggle('small', H - (PH.classList.contains('off') ? 28 : 0) < 740);
-  const need = con.hidden ? $('#qz').offsetHeight : $('.bar', con).offsetTop + $('.bar', con).offsetHeight;
-  LAY.H = H; LAY.compact = H - need; LAY.top = Math.max(hd + U.h * .5, hd + (H - hd) * .34);
+  const want = Stage.want();
+  let need;
+  if (con.hidden) {
+    /* 次の一手 has no graph: there the panel itself takes what the board leaves */
+    const q = $('#qz'), m = Math.round(H - hd - want - 34);
+    q.style.minHeight = m > 260 ? m + 'px' : ''; q.classList.toggle('roomy', m > 310);
+    need = q.offsetHeight;
+  } else {
+    /* the graph takes what the board leaves, and never less than a third of what the two share. In a branch the card below it
+       grows by as much as the graph gives up (--gb), so the board keeps its size */
+    const bar = $('.bar', con), gb = parseFloat(getComputedStyle(con).getPropertyValue('--gb')), rest = bar.offsetTop + bar.offsetHeight - $('#scr').offsetHeight - (con.classList.contains('brw') ? gb : 0), both = H - hd - rest;
+    Object.assign(LAY, { gb, g: Math.round(clamp(both - want - 6, both * .32, 250)), u: Math.round(clamp((H - hd) * .135, 88, 120)) });
+    con.style.setProperty('--gh', LAY.g + 'px'); con.style.setProperty('--gu', LAY.u + 'px');
+    con.classList.toggle('tall', LAY.g > 165);
+    need = rest + LAY.g;
+  }
+  LAY.H = H; LAY.compact = H - need; LAY.top = hd + Math.max(204, (H - hd) * .29);
 }
+/* the height the graph has, or is on its way to */
+const graphH = () => (GM.open ? LAY.u : LAY.g - (wideBr() ? LAY.gb : 0));
 function relayout(still) {
   if ($('#game').hidden) return;
   const con = $('#con');
@@ -2394,17 +2436,17 @@ A.grab = () => { if (grabbed) { grabbed = false; return; } setOpen(!GM.open); };
 function bindGrab() {
   const con = $('#con'), hs = [$('.grab', con), $('#ra')];
   for (const h of hs) {
-    let y0 = 0, on = false, moved = false, base = 0;
+    let y0 = 0, on = false, moved = false, base = 0, lo = 0;
     h.onpointerdown = (e) => { on = true; moved = false; y0 = e.clientY; base = GM.open ? LAY.top : LAY.compact; try { h.setPointerCapture(e.pointerId); } catch (x) { /* synthetic pointer */ } };
     h.onpointermove = (e) => {
       if (!on) return;
       const dy = e.clientY - y0;
       if (!moved && Math.abs(dy) < 6) return;
-      if (!moved) { moved = true; con.classList.add('noanim'); Stage.el.classList.add('noanim'); if (!GM.open) { con.classList.add('up'); Rider.fit(); drawTab(true); } }
+      if (!moved) { moved = true; lo = LAY.g - (wideBr() ? LAY.gb : 0); con.classList.add('noanim'); Stage.el.classList.add('noanim'); if (!GM.open) { con.classList.add('up'); Rider.fit(); drawTab(true); } }
       const y = clamp(base + dy, LAY.top, LAY.compact);
-      con.style.transform = `translateY(${y}px)`; Stage.layout(LAY.H, y, 0, true);
+      con.style.transform = `translateY(${y}px)`; $('#scr').style.height = lo + (LAY.u - lo) * (LAY.compact - y) / Math.max(1, LAY.compact - LAY.top) + 'px'; Stage.layout(LAY.H, y, 0, true);
     };
-    h.onpointerup = h.onpointercancel = (e) => { if (!on) return; on = false; if (!moved) return; grabbed = h.classList.contains('grab'); setTimeout(() => { grabbed = false; }, 60); const dy = e.clientY - y0; setOpen(GM.open ? dy < 60 : dy < -50); };
+    h.onpointerup = h.onpointercancel = (e) => { if (!on) return; on = false; if (!moved) return; grabbed = h.classList.contains('grab'); setTimeout(() => { grabbed = false; }, 60); $('#scr').style.height = ''; const dy = e.clientY - y0; setOpen(GM.open ? dy < 60 : dy < -50); };
   }
 }
 
@@ -2511,7 +2553,7 @@ const Live = {
     this.key = key; this.sc = sc;
     /* the name at the lower left gives way when the branch leaves the game there */
     $('.wv', sc).classList.toggle('lo', br && t.X * W < 122);
-    const H = br ? $('.vgr', sc).clientHeight : 0;
+    const H = br ? graphH() - parseFloat(getComputedStyle(sc).getPropertyValue('--sky')) - 5 : 0;
     for (const k of $$('.mk,.tk', sc)) { const i = +(k.dataset.i || k.textContent); k.classList.toggle('off', br && i > t.b - (k.matches('.tk') ? 14 / W / Math.max(1e-4, t.b ? t.X / t.b : 1) : 0)); k.style.left = (this.x(i) * 100).toFixed(2) + '%'; }
     let h = '';
     if (br) {
@@ -2523,7 +2565,7 @@ const Live = {
       /* its name stands clear of the pale line, of the middle, and of the branch once that has come so far */
       if (y != null && this.x(t.b + t.n) < 1 - 62 / W) { const l = px(y); h += `<span class="vg-n" style="top:${(l - mid > 25 ? l - 11 : Math.min(l, mid) - 11).toFixed(1)}px">本譜</span>`; }
     }
-    const n = $('.vgn', sc); if (n._h !== h) { n._h = h; n.innerHTML = h; }
+    const n = $('.vgn', sc); if (n._h !== h) { n.classList.toggle('fresh', !n._h); n._h = h; n.innerHTML = h; }   // they fade in once, not with every new value
   },
 };
 /* the part of a line between two places, cut where they fall between its points */

@@ -94,7 +94,7 @@ const Live = {
     this.key = key; this.sc = sc;
     /* the name at the lower left gives way when the branch leaves the game there */
     $('.wv', sc).classList.toggle('lo', br && t.X * W < 122);
-    const H = br ? $('.vgr', sc).clientHeight : 0;
+    const H = br ? graphH() - parseFloat(getComputedStyle(sc).getPropertyValue('--sky')) - 5 : 0;
     for (const k of $$('.mk,.tk', sc)) { const i = +(k.dataset.i || k.textContent); k.classList.toggle('off', br && i > t.b - (k.matches('.tk') ? 14 / W / Math.max(1e-4, t.b ? t.X / t.b : 1) : 0)); k.style.left = (this.x(i) * 100).toFixed(2) + '%'; }
     let h = '';
     if (br) {
@@ -106,7 +106,7 @@ const Live = {
       /* its name stands clear of the pale line, of the middle, and of the branch once that has come so far */
       if (y != null && this.x(t.b + t.n) < 1 - 62 / W) { const l = px(y); h += `<span class="vg-n" style="top:${(l - mid > 25 ? l - 11 : Math.min(l, mid) - 11).toFixed(1)}px">本譜</span>`; }
     }
-    const n = $('.vgn', sc); if (n._h !== h) { n._h = h; n.innerHTML = h; }
+    const n = $('.vgn', sc); if (n._h !== h) { n.classList.toggle('fresh', !n._h); n._h = h; n.innerHTML = h; }   // they fade in once, not with every new value
   },
 };
 /* the part of a line between two places, cut where they fall between its points */
